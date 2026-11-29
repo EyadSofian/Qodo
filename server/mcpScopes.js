@@ -117,7 +117,7 @@ export const SECTIONS = {
         '/api/schedule/*', '/api/ai-templates', '/api/svg-templates', '/api/svg-templates/*', '/api/studio/*', '/api/ai/*',
         '/api/reference-design/*', '/api/social/content/*', '/api/social/assets/*', '/api/social/linkedin/*',
       ],
-      tools: [],
+      tools: ['pulse_content_media'],
     },
     team: {
       ar: 'الفريق والإعدادات والاستخدام',

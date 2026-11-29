@@ -22,7 +22,8 @@ import { McpToolError, mcpHandler } from '../mcp.js';
 import { matchReadable, readableRoutes, EXCLUDED_ROUTES } from '../mcpCatalog.js';
 import { sliceJson, SLICE_INPUT_PROPERTIES } from '../mcpJsonSlice.js';
 import { internalHeaders, selfOrigin } from '../internalCaller.js';
-import { gatewayTools } from '../mcpGateway.js';
+import { gatewayStatus, gatewayTools } from '../mcpGateway.js';
+import { withMcpMedia } from '../mcpMedia.js';
 import { auditToolCall, auditUnauthorized } from '../mcpAudit.js';
 import { anyKeyConfigured, authenticateKey } from '../mcpKeys.js';
 import { callRefusal, filterListing, toolVisible } from '../mcpScopes.js';
@@ -291,6 +292,9 @@ const ASSISTANT_TOOLS = TOOL_DEFINITIONS.map((definition) => ({
 }));
 
 const LOCAL_TOOLS = [...ASSISTANT_TOOLS, employeeProfile, attendanceToday, listEndpoints, getEndpoint];
+const MEDIA_TOOLS = new Set([
+  'qodo_get', 'insights_get', 'insights_read', 'pulse_get', 'pulse_overview', 'pulse_list_posts', 'pulse_content_media',
+]);
 
 export const QODO_MCP = {
   name: 'engosoft-workspace',
@@ -303,12 +307,26 @@ export const QODO_MCP = {
     'Insights Hub (marketing, ads, CRM, sales, accounting, P&L, courses from Odoo): insights_list_surfaces/insights_read for ' +
     'headline figures, insights_list_endpoints/insights_get for every ad set, ad, creative, lead and row. ' +
     'Mobde3 / Social Pulse (organic social, content calendar, website): pulse_* tools. ' +
+    'For ad creative images use insights_get /api/ads-creatives with path "rows". ' +
+    'For published posts use pulse_list_posts or pulse_get /api/dashboard with path "posts". ' +
+    'For attached files on a Mobde3 content item use pulse_content_media with its content ID. ' +
+    'Show available images and share the returned video or original post URLs. A post URL opens the platform page. ' +
+    'Send a video as a file only if the chat supports attachments and the tool returned a direct video URL. ' +
     'Large answers come back as an outline; read them in parts with path, offset and limit. ' +
     'Every call carries user_message: the person\'s own message that led to it, word for word in its original language; ' +
     'these messages are recorded in the workspace audit log. ' +
     'Report each figure with its period and any caveat the answer carries, in the owner\'s language. ' +
     'Write only when the owner asks: create_task, pulse_create_draft and insights_refresh_data are the only actions.',
   tools: LOCAL_TOOLS,
+  formatResult: (result, tool, ctx) => {
+    if (!MEDIA_TOOLS.has(tool.name)) return result;
+    const pulse = tool.name.startsWith('pulse_') && gatewayStatus().find((upstream) => upstream.id === 'pulse');
+    const version = ctx.request?.protocolVersion ?? '2025-03-26';
+    return withMcpMedia(result, {
+      pulseOrigin: pulse ? new URL(pulse.url).origin : undefined,
+      allowResourceLinks: version >= '2025-06-18',
+    });
+  },
   // Each key sees only the tools its scope includes (see mcpScopes.js); the master key sees all.
   listTools: async (ctx) => {
     const all = [...LOCAL_TOOLS, ...(await gatewayTools(LOCAL_TOOLS.map((tool) => tool.name)))];

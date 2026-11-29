@@ -133,6 +133,7 @@ async function answer(spec, message, ctx) {
         const output = await tool.run(args, ctx);
         if (output && typeof output === 'object' && output[RAW_RESULT]) {
           const raw = output[RAW_RESULT];
+          const result = spec.formatResult ? await spec.formatResult(raw, tool, ctx) : raw;
           let parsed = raw?.structuredContent ?? null;
           if (!parsed) {
             try { parsed = JSON.parse(raw?.content?.[0]?.text ?? 'null'); } catch { parsed = null; }
@@ -143,21 +144,18 @@ async function answer(spec, message, ctx) {
             error: raw?.isError ? raw?.content?.[0]?.text : null,
             output: parsed,
           });
-          return { jsonrpc: '2.0', id, result: raw };
+          return { jsonrpc: '2.0', id, result };
         }
         // Existing assistant tools report failures as { error } instead of throwing.
         const failed = Boolean(output && typeof output === 'object' && !Array.isArray(output) && output.error);
         const text = typeof output === 'string' ? output : JSON.stringify(output, null, 1);
         report({ ok: !failed, bytes: text.length, error: failed ? String(output.error) : null, output });
-        return {
-          jsonrpc: '2.0',
-          id,
-          result: {
-            content: [{ type: 'text', text }],
-            ...(output && typeof output === 'object' && !Array.isArray(output) ? { structuredContent: output } : {}),
-            isError: failed,
-          },
+        const result = {
+          content: [{ type: 'text', text }],
+          ...(output && typeof output === 'object' && !Array.isArray(output) ? { structuredContent: output } : {}),
+          isError: failed,
         };
+        return { jsonrpc: '2.0', id, result: spec.formatResult ? await spec.formatResult(result, tool, ctx) : result };
       } catch (error) {
         const known = error instanceof McpToolError;
         if (!known) console.error(`[mcp] ${tool.name} failed:`, error);
@@ -211,7 +209,11 @@ export function mcpHandler(spec, resolveContext) {
 
     const ctx = await resolveContext(req);
     if (ctx && !ctx.error) {
-      ctx.request = { ip: req.ip, userAgent: String(req.headers['user-agent'] || '').slice(0, 200) };
+      ctx.request = {
+        ip: req.ip,
+        userAgent: String(req.headers['user-agent'] || '').slice(0, 200),
+        protocolVersion: req.get('MCP-Protocol-Version'),
+      };
       ctx.key = key;
     }
     if (ctx?.error) return res.status(ctx.status || 503).json({ error: ctx.error });
