@@ -244,6 +244,12 @@ export interface Task {
   priority: TaskPriority;
   /** Everybody who owes the work. Equal partners — there is no lead. */
   assigneeIds: string[];
+  /**
+   * Whole percents of this task's KPI credit, keyed by assignee. Set only on a
+   * split task (marketing, two or more owners); absent means every owner is
+   * credited the whole task. See shared/taskCredit.js.
+   */
+  creditShares?: Record<string, number> | null;
   /** Legacy single-owner field, still present on rows the migration predates. */
   assigneeId?: string | null;
   createdBy: string;
@@ -372,8 +378,15 @@ export interface PerformanceMetrics {
   firstPassRate: number;
   averageScore: number | null;
   scoredTasks: number;
+  /** Effort points credited — a split task contributes only the person's share. */
   effortPoints: number;
   estimatedMinutes: number;
+  /** Effort x score/100 x share, summed over scored tasks. */
+  earnedPoints: number;
+  /** Completed tasks counted by share: two 50% tasks make one. */
+  creditedTasks: number;
+  /** Tasks in this set whose credit is divided between their owners. */
+  sharedTasks: number;
   /**
    * How long finishing takes, start to close, in days. Null when nothing has
    * been timed — an absent measurement rather than a zero.

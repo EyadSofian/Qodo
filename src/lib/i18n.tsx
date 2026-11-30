@@ -622,6 +622,40 @@ const CORE_STRINGS = {
     ar: 'مهمة مشتركة — أي واحد فيهم يقدر يسلّمها، والتقييم بيتسجّل للكل.',
     en: 'Shared task — any of them can hand it in, and the score goes on every record.',
   },
+  'tasks.sharedSplitHint': {
+    ar: 'مهمة مشتركة — أي واحد فيهم يقدر يسلّمها، والـKPI بتاعها بيتقسم عليهم بالنسب اللي تحت.',
+    en: 'Shared task — any of them can hand it in, and its KPI is divided between them as set below.',
+  },
+  'tasks.split.title': { ar: 'تقسيم الـKPI', en: 'KPI split' },
+  'tasks.split.equal': { ar: 'قسّم بالتساوي', en: 'Split equally' },
+  'tasks.split.shareOf': { ar: 'نسبة {name}', en: '{name}’s share' },
+  'tasks.split.explain': {
+    ar: 'كل واحد بياخد نسبته من نقاط المهمة ووزنها في متوسط تقييمه. التقييم نفسه واحد للكل.',
+    en: 'Each person is credited their share of the task’s points and of its weight in their average. The score itself is the same for all.',
+  },
+  'tasks.split.total': {
+    ar: 'المجموع {n}% — لازم يبقى 100% بالظبط.',
+    en: 'Total is {n}% — it has to be exactly 100%.',
+  },
+  'tasks.split.invalid': {
+    ar: 'نسبة كل شخص لازم تكون رقم صحيح من 1 لـ 99.',
+    en: 'Each share has to be a whole number from 1 to 99.',
+  },
+  'tasks.split.locked': {
+    ar: 'المهمة اتقيّمت، فالتقسيم اتقفل. رجّعها للتعديل لو محتاج تغيّره.',
+    en: 'The task is scored, so the split is locked. Send it back for rework to change it.',
+  },
+  'tasks.split.legacy': {
+    ar: 'المهمة دي اتعملت قبل التقسيم، فكل واحد واخدها كاملة. عدّل النسب واحفظ عشان تتقسم.',
+    en: 'This task predates splitting, so each owner is credited in full. Edit the shares and save to split it.',
+  },
+  'tasks.split.chip': { ar: 'KPI مقسوم', en: 'Split KPI' },
+  'performance.earnedPoints': { ar: 'النقاط المكتسبة', en: 'Earned points' },
+  'performance.earnedPointsHint': {
+    ar: 'نقاط الجهد × التقييم × نسبة الشخص في المهمة',
+    en: 'Effort points × score × the person’s share',
+  },
+  'performance.creditedTasks': { ar: 'منجز بالنسبة', en: 'Credited done' },
   'tasks.noAssignees': { ar: 'مفيش حد تقدر تسنده هنا.', en: 'Nobody here you can assign.' },
   'flow.confirmReopen': { ar: 'إعادة فتح «{title}»؟ سيرجع للموظف من جديد.', en: 'Reopen “{title}”? It goes back to the assignee.' },
   'flow.confirmResetPending': {

@@ -25,6 +25,7 @@ import { organizationState } from '../hrModule.js';
 import { requestsFor, stableId } from './recruitment/data.js';
 import { recruitmentTeamFor } from './recruitment/team.js';
 import { performanceTeamFor } from './performanceAccess.js';
+import { creditShareOf } from '../../shared/taskCredit.js';
 
 const QUARTER = /^\d{4}-Q[1-4]$/;
 
@@ -46,6 +47,23 @@ function reviewPercent(review) {
   const got = (review.criteria ?? []).reduce((sum, criterion) => sum + Math.min(Number(criterion.max || 0), Math.max(0, Number(review.scores?.[criterion.id] ?? 0))), 0);
   const answered = (review.criteria ?? []).filter((criterion) => review.scores?.[criterion.id] !== undefined && review.scores?.[criterion.id] !== null).length;
   return { percent: total && answered ? (got / total) * 100 : null, answered, total: (review.criteria ?? []).length };
+}
+
+/**
+ * A person's scored tasks for the month, each weighted by their share of it.
+ * On a marketing task split 50/50 the task counts as half a task here, which is
+ * what keeps two people from both being credited with the whole of it.
+ */
+function taskCredit(tasks, userId) {
+  const shares = tasks.map((task) => creditShareOf(task, userId));
+  const weight = shares.reduce((sum, share) => sum + share, 0);
+  return {
+    count: tasks.length,
+    credited: Math.round(weight * 10) / 10,
+    average: weight
+      ? tasks.reduce((sum, task, index) => sum + Number(task.score || 0) * shares[index], 0) / weight
+      : null,
+  };
 }
 
 export async function performanceOverview(user, { period, quarter } = {}) {
@@ -97,7 +115,7 @@ export async function performanceOverview(user, { period, quarter } = {}) {
       recruitment: teamCodes.has(profile.employeeCode)
         ? { percent: recruiterKpi({ employeeCode: profile.employeeCode, period: month, requests, events, settings, today, calendar: settings.recruitment.calendar }).percent }
         : null,
-      tasks: { count: scored.length, average: scored.length ? scored.reduce((sum, task) => sum + Number(task.score || 0), 0) / scored.length : null },
+      tasks: taskCredit(scored, profile.linkedUserId),
       review: review ? { id: review.id, status: review.status, ...reviewPercent(review) } : null,
     };
   });

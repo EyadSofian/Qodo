@@ -67,6 +67,12 @@ import {
 import attachmentRoutes, { syncAttachmentCount } from './taskFiles.js';
 import { organizationOf } from '../../shared/organization.js';
 import { hrTaskById } from '../../shared/hrPeriodicTasks.js';
+import {
+  creditShareOf,
+  isCreditSplit,
+  resolveCreditShares,
+  sameCreditShares,
+} from '../../shared/taskCredit.js';
 
 const router = Router();
 
@@ -270,13 +276,13 @@ router.get('/export.csv', requirePermission(PERMISSIONS.TASKS_EXPORT), async (re
           'Reference', 'Date', 'Team', 'Sub-team', 'Assigned to', 'Task', 'Description',
           'Objective', 'Definition of done', 'Due date', 'Notes', 'Status', 'Progress',
           'Effort points', 'Estimated minutes', 'Deliverables', 'Submitted on', 'Reviewed on',
-          'Reviewed by', 'Times returned', 'Score', 'Rating',
+          'Reviewed by', 'Times returned', 'Score', 'Rating', 'Credit split',
         ]
       : [
           'المرجع', 'التاريخ', 'الفريق', 'الفريق الفرعي', 'مسندة إلى', 'المهمة', 'الوصف',
           'الهدف', 'تعريف الإنجاز', 'تاريخ التسليم', 'الملاحظات', 'الحالة', 'التقدم',
           'نقاط الجهد', 'الدقائق المقدرة', 'المرفقات', 'تاريخ التسليم الفعلي',
-          'تاريخ المراجعة', 'راجعها', 'مرات الإعادة', 'التقييم', 'التقدير',
+          'تاريخ المراجعة', 'راجعها', 'مرات الإعادة', 'التقييم', 'التقدير', 'تقسيم الـKPI',
         ];
   const rows = tasks.map((task) => {
     const department = task.department ?? DEFAULT_DEPARTMENT;
@@ -307,6 +313,11 @@ router.get('/export.csv', requirePermission(PERMISSIONS.TASKS_EXPORT), async (re
       task.reworkCount ?? 0,
       task.score ?? '',
       band ? band[lang] : '',
+      isCreditSplit(task)
+        ? assigneesOf(task)
+            .map((id) => `${names.get(id) ?? id} ${task.creditShares[id] ?? 0}%`)
+            .join('، ')
+        : '',
     ];
   });
   const csv = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
@@ -358,6 +369,13 @@ router.post('/', requirePermission(PERMISSIONS.TASKS_CREATE), async (req, res) =
       return res.status(400).json({ error: 'assignee_team_mismatch' });
     }
   }
+  // The split is decided with the people: who is on it and for how much.
+  const credit = resolveCreditShares({
+    department,
+    assigneeIds: parsed.value.assigneeIds ?? [],
+    requested: req.body?.creditShares,
+  });
+  if (credit.error) return res.status(400).json({ error: credit.error });
   const stage = parsed.value.stage ?? firstStage(department);
   const initialState = taskState({ department, stage });
   // Review and completion are events with evidence and a verdict. Accepting a
@@ -398,6 +416,7 @@ router.post('/', requirePermission(PERMISSIONS.TASKS_CREATE), async (req, res) =
     ...assignmentLifecycle(parsed.value.assigneeIds ?? [], req.user.id),
     completedAt: isSettledStage(department, stage) ? new Date().toISOString() : null,
     ...parsed.value,
+    creditShares: credit.value,
     organizationId: organizationOf(req.user),
     department,
     stage,
@@ -409,6 +428,7 @@ router.post('/', requirePermission(PERMISSIONS.TASKS_CREATE), async (req, res) =
     await recordAssignment(task, req.user, 'assigned', {
       assigneeIds: assigneesOf(task),
       assignedBy: req.user.id,
+      creditShares: task.creditShares ?? null,
     });
   }
 
@@ -470,6 +490,31 @@ router.patch('/:id', async (req, res) => {
       if (!(await validAssignee(req.user, id, nextDepartment))) {
         return res.status(400).json({ error: 'assignee_team_mismatch' });
       }
+    }
+  }
+
+  // Credit follows the people. It is re-resolved whenever the people, the team
+  // or the split itself is touched, and left exactly as stored otherwise.
+  if (
+    req.body?.creditShares !== undefined ||
+    patch.assigneeIds !== undefined ||
+    nextDepartment !== (task.department ?? DEFAULT_DEPARTMENT)
+  ) {
+    const credit = resolveCreditShares({
+      department: nextDepartment,
+      assigneeIds: nextAssignees,
+      requested: req.body?.creditShares,
+      current: task.creditShares ?? null,
+      currentAssignees,
+    });
+    if (credit.error) return res.status(400).json({ error: credit.error });
+    if (!sameCreditShares(credit.value, task.creditShares ?? null)) {
+      // The verdict has been reported against this split. Moving credit now
+      // would quietly rewrite somebody's KPI; rework clears the score first.
+      if (Number.isFinite(task.score)) {
+        return res.status(409).json({ error: 'credit_split_locked' });
+      }
+      patch.creditShares = credit.value;
     }
   }
 
@@ -581,8 +626,18 @@ router.patch('/:id', async (req, res) => {
       updated,
       req.user,
       assigneesOf(updated).length ? 'assigned' : 'unassigned',
-      { previousAssigneeIds: currentAssignees, assigneeIds: assigneesOf(updated) }
+      {
+        previousAssigneeIds: currentAssignees,
+        assigneeIds: assigneesOf(updated),
+        previousCreditShares: task.creditShares ?? null,
+        creditShares: updated.creditShares ?? null,
+      }
     );
+  } else if (Object.hasOwn(patch, 'creditShares')) {
+    await recordAssignment(updated, req.user, 'credit_split_changed', {
+      previousCreditShares: task.creditShares ?? null,
+      creditShares: updated.creditShares ?? null,
+    });
   } else if (patch.assignments) {
     await recordAssignment(updated, req.user, 'due_date_approved', { dueDate: updated.dueDate });
   }
@@ -1331,6 +1386,7 @@ const PLAN_FIELDS = {
   effortPoints: (task) => task.effortPoints ?? null,
   estimatedMinutes: (task) => task.estimatedMinutes ?? null,
   appId: (task) => task.appId ?? null,
+  creditShares: (task) => task.creditShares ?? null,
 };
 
 /**
@@ -1339,7 +1395,16 @@ const PLAN_FIELDS = {
  * which the dialog does on every ordinary save — read as a change of plan and
  * refused the edit.
  */
-const planValue = (value) => (Array.isArray(value) ? [...value].sort().join(',') : value);
+const planValue = (value) => {
+  if (Array.isArray(value)) return [...value].sort().join(',');
+  if (value && typeof value === 'object') {
+    return Object.keys(value)
+      .sort()
+      .map((key) => `${key}:${value[key]}`)
+      .join(',');
+  }
+  return value;
+};
 
 function changesPlan(patch, task) {
   return Object.entries(PLAN_FIELDS).some(
@@ -1757,8 +1822,9 @@ async function validAssignee(actor, assigneeId, department) {
 }
 
 function performanceFor(person, tasks, workingDates = []) {
-  // A shared task appears in each partner's record carrying the same score —
-  // equal owners, equal credit, which is what "shared" was asked to mean.
+  // A shared task appears in each partner's record. Where the task splits its
+  // credit (marketing), each partner is credited their share of it; elsewhere,
+  // and on tasks filed before the split existed, every partner gets it whole.
   const assigned = tasks.filter((task) => assigneesOf(task).includes(person.id));
   const taskDates = new Set(
     assigned.map((task) => task.taskDate ?? task.createdAt?.slice(0, 10)).filter(Boolean)
@@ -1775,11 +1841,17 @@ function performanceFor(person, tasks, workingDates = []) {
     },
     daysWithoutTasks: idleDates.length,
     idleDates,
-    ...performanceSummary(assigned),
+    ...performanceSummary(assigned, (task) => creditShareOf(task, person.id)),
   };
 }
 
-function performanceSummary(tasks) {
+/**
+ * `shareOf` is how much of each task belongs to whoever this summary is for.
+ * The team-wide summary owns every task whole; a person owns their share. It
+ * weights credit — average score, effort, time, earned points — and leaves the
+ * participation counts and the grade itself alone (see shared/taskCredit.js).
+ */
+function performanceSummary(tasks, shareOf = () => 1) {
   const completed = tasks.filter((task) =>
     isSettledStage(task.department ?? DEFAULT_DEPARTMENT, task.stage)
   );
@@ -1791,8 +1863,8 @@ function performanceSummary(tasks) {
       taskState(task) !== 'signed_off' &&
       !isSettledStage(task.department ?? DEFAULT_DEPARTMENT, task.stage)
   );
-  const scored = tasks.filter((task) => Number.isFinite(task.score));
-  const scoreWeight = (task) => task.effortPoints ?? 1;
+  const scored = tasks.filter((task) => Number.isFinite(task.score) && shareOf(task) > 0);
+  const scoreWeight = (task) => (task.effortPoints ?? 1) * shareOf(task);
   const totalScoreWeight = scored.reduce((sum, task) => sum + scoreWeight(task), 0);
   const withDeadline = completed.filter(
     (task) => task.dueDate && (task.submittedAt || task.completedAt)
@@ -1863,8 +1935,21 @@ function performanceSummary(tasks) {
         ) / 10
       : null,
     scoredTasks: scored.length,
-    effortPoints: tasks.reduce((sum, task) => sum + (task.effortPoints ?? 0), 0),
-    estimatedMinutes: tasks.reduce((sum, task) => sum + (task.estimatedMinutes ?? 0), 0),
+    effortPoints: round1(tasks.reduce((sum, task) => sum + (task.effortPoints ?? 0) * shareOf(task), 0)),
+    estimatedMinutes: Math.round(
+      tasks.reduce((sum, task) => sum + (task.estimatedMinutes ?? 0) * shareOf(task), 0)
+    ),
+    /**
+     * What the scored work was worth to this person: each task's effort (1 when
+     * unsized) times its score as a fraction, times their share. Two people
+     * splitting a 5-point task scored 80 earn 2 each; the team earns 4.
+     */
+    earnedPoints: round1(
+      scored.reduce((sum, task) => sum + scoreWeight(task) * (task.score / 100), 0)
+    ),
+    /** Completed tasks counted by share — two halves make one task. */
+    creditedTasks: round1(completed.reduce((sum, task) => sum + shareOf(task), 0)),
+    sharedTasks: tasks.filter((task) => isCreditSplit(task)).length,
   };
 }
 

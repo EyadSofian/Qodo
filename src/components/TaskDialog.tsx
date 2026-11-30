@@ -31,9 +31,11 @@ import {
   translateStage,
 } from '@shared/departments';
 import {assigneesOf, assignmentRows, isAssignee, isDoer, isReviewer} from '@shared/workflow';
+import { equalCreditShares, splitsCredit } from '@shared/taskCredit';
 import {
   formDraftPayload,
   formFromTask,
+  sameFieldValue,
   mergeServerIntoForm,
   newTaskDraftId,
   restoreFormDraft,
@@ -133,6 +135,7 @@ export function TaskDialog({
     stage,
     priority,
     assigneeIds,
+    creditShares,
     taskDate,
     dueDate,
     effortPoints,
@@ -153,8 +156,10 @@ export function TaskDialog({
   const setNotes = (value: string) => update({ notes: value });
   const setSubteam = (value: string) => update({ subteam: value });
   const setPriority = (value: TaskPriority) => update({ priority: value });
+  // A different set of people is a different split; it starts equal again.
   const setAssigneeIds = (next: (current: string[]) => string[]) =>
-    update((form) => ({ assigneeIds: next(form.assigneeIds) }));
+    update((form) => ({ assigneeIds: next(form.assigneeIds), creditShares: {} }));
+  const setCreditShares = (value: Record<string, number>) => update({ creditShares: value });
   const setTaskDate = (value: string) => update({ taskDate: value });
   const setDueDate = (value: string) => update({ dueDate: value });
   const setEffortPoints = (value: string) => update({ effortPoints: value });
@@ -222,6 +227,7 @@ export function TaskDialog({
       stage: draft?.stage ?? defaultStage ?? firstStage(nextDepartment),
       priority: draft?.priority ?? 'normal',
       assigneeIds: [],
+      creditShares: {},
       taskDate: draft?.taskDate ?? new Date().toISOString().slice(0, 10),
       dueDate: draft?.dueDate ?? '',
       effortPoints: nextEffort ? String(nextEffort) : '',
@@ -332,6 +338,7 @@ export function TaskDialog({
       department: next,
       subteam: '',
       assigneeIds: [],
+      creditShares: {},
     }));
   };
 
@@ -343,6 +350,23 @@ export function TaskDialog({
     (person) =>
       person.department === department && (!subteam || !person.subteam || person.subteam === subteam)
   );
+
+  /**
+   * Marketing divides a shared task's KPI between its owners. `{}` in the form
+   * means "equal"; anything else is a deliberate split, used only while it
+   * still names exactly the people picked.
+   */
+  const splitActive = splitsCredit(department) && assigneeIds.length > 1;
+  const splitMatches =
+    Object.keys(creditShares).length === assigneeIds.length &&
+    assigneeIds.every((id) => Number.isFinite(creditShares[id]));
+  const effectiveShares: Record<string, number> = splitActive
+    ? splitMatches
+      ? creditShares
+      : equalCreditShares(assigneeIds)
+    : {};
+  const splitTotal = assigneeIds.reduce((sum, id) => sum + (effectiveShares[id] ?? 0), 0);
+  const splitDirty = !sameFieldValue(creditShares, editor.base.creditShares);
 
   // Archived work is a record, not work: readable, never editable. The server
   // refuses every write to it anyway; the form stops offering them.
@@ -379,6 +403,12 @@ export function TaskDialog({
     event?.preventDefault();
     if (savingRef.current) return;
     if (!title.trim()) return setError(t('tasks.titleRequired'));
+    if (planEditable && splitActive && splitDirty) {
+      if (assigneeIds.some((id) => !Number.isInteger(effectiveShares[id]) || effectiveShares[id] < 1)) {
+        return setError(t('tasks.split.invalid'));
+      }
+      if (splitTotal !== 100) return setError(t('tasks.split.total', { n: splitTotal }));
+    }
 
     savingRef.current = true;
     setSaving(true);
@@ -403,6 +433,10 @@ export function TaskDialog({
           stage,
           priority,
           assigneeIds,
+          // Sent only when the split itself was edited. Left out, the server
+          // keeps what it stores — or re-splits equally when the people
+          // changed — so an ordinary save never touches a scored task's split.
+          ...(splitActive && splitDirty ? { creditShares: effectiveShares } : {}),
           taskDate,
           dueDate: dueDate || null,
           effortPoints: effortPoints ? Number(effortPoints) : null,
@@ -471,7 +505,11 @@ export function TaskDialog({
           exists to answer at a glance. */}
       <Field
         label={t('tasks.assignees')}
-        hint={assigneeIds.length > 1 ? t('tasks.sharedHint') : undefined}
+        hint={
+          assigneeIds.length > 1
+            ? t(splitsCredit(department) ? 'tasks.sharedSplitHint' : 'tasks.sharedHint')
+            : undefined
+        }
       >
         <div className="grid max-h-52 gap-1 overflow-y-auto rounded-xl border border-surface-line p-1.5">
           {assignees.length === 0 && (
@@ -514,6 +552,22 @@ export function TaskDialog({
           })}
         </div>
       </Field>
+
+      {splitActive && (
+        <CreditSplitEditor
+          people={assigneeIds.map((id) => {
+            const person = directory.find((item) => item.id === id);
+            return { id, name: person?.name ?? '—', avatarColor: person?.avatarColor ?? '#94A3B8' };
+          })}
+          shares={effectiveShares}
+          total={splitTotal}
+          locked={Boolean(current && Number.isFinite(current.score))}
+          legacy={Boolean(current && !current.creditShares && !splitDirty)}
+          disabled={!planEditable}
+          onChange={setCreditShares}
+          onEqual={() => setCreditShares(equalCreditShares(assigneeIds))}
+        />
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('tasks.taskDate')}>
@@ -880,6 +934,8 @@ interface TaskForm {
   stage: string;
   priority: TaskPriority;
   assigneeIds: string[];
+  /** Percent of the KPI per assignee; `{}` means split equally. */
+  creditShares: Record<string, number>;
   taskDate: string;
   dueDate: string;
   effortPoints: string;
@@ -911,12 +967,112 @@ function blankEditor(department: string): Editor {
     stage: '',
     priority: 'normal',
     assigneeIds: [],
+    creditShares: {},
     taskDate: '',
     dueDate: '',
     effortPoints: '',
     progress: 0,
   };
   return { draftId: null, form, base: form };
+}
+
+/* ── KPI split ───────────────────────────────────────────────────── */
+
+/**
+ * Who gets how much of this task's KPI. One row per person: a whole-percent
+ * box and a bar, so 70/30 reads at a glance and a total that is not 100 is
+ * visible before Save is pressed rather than after the server refuses it.
+ */
+function CreditSplitEditor({
+  people,
+  shares,
+  total,
+  locked,
+  legacy,
+  disabled,
+  onChange,
+  onEqual,
+}: {
+  people: { id: string; name: string; avatarColor: string }[];
+  shares: Record<string, number>;
+  total: number;
+  locked: boolean;
+  legacy: boolean;
+  disabled: boolean;
+  onChange: (shares: Record<string, number>) => void;
+  onEqual: () => void;
+}) {
+  const { t } = useI18n();
+  const readOnly = disabled || locked;
+  const balanced = total === 100;
+  return (
+    <section className="rounded-xl border border-surface-line bg-surface-sunken/40 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h4 className="text-[13px] font-semibold text-ink">{t('tasks.split.title')}</h4>
+        {!readOnly && (
+          <button
+            type="button"
+            className="text-[12px] font-semibold text-brand-600 hover:text-brand-700"
+            onClick={onEqual}
+          >
+            {t('tasks.split.equal')}
+          </button>
+        )}
+      </div>
+      <div className="grid gap-2">
+        {people.map((person) => {
+          const share = shares[person.id] ?? 0;
+          return (
+            <div key={person.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+              <Avatar name={person.name} color={person.avatarColor} size={20} />
+              <div className="min-w-0">
+                <p className="truncate text-[12.5px] text-ink">{person.name}</p>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-line">
+                  <div
+                    className={cx('h-full rounded-full transition-[width]', balanced ? 'bg-brand-500' : 'bg-status-warn')}
+                    style={{ width: `${Math.min(100, Math.max(0, share))}%` }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={99}
+                  step={1}
+                  className="field ltr w-16 py-1 text-center text-[13px]"
+                  aria-label={t('tasks.split.shareOf', { name: person.name })}
+                  value={Number.isFinite(share) ? share : ''}
+                  disabled={readOnly}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    const value = raw === '' ? 0 : Math.round(Number(raw));
+                    onChange({ ...shares, [person.id]: Number.isFinite(value) ? value : 0 });
+                  }}
+                />
+                <span className="text-[12px] text-ink-faint">%</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p
+        className={cx(
+          'mt-2 text-[12px]',
+          balanced ? 'text-ink-faint' : 'font-semibold text-status-bad'
+        )}
+      >
+        {locked
+          ? t('tasks.split.locked')
+          : legacy
+            ? t('tasks.split.legacy')
+            : balanced
+              ? t('tasks.split.explain')
+              : t('tasks.split.total', { n: total })}
+      </p>
+    </section>
+  );
 }
 
 /* ── heading ─────────────────────────────────────────────────────── */
