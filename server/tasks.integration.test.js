@@ -1633,7 +1633,7 @@ test('a task with owners is not free for a manager to pick up', () => {
   assert.equal(canStart(manager, unowned), true);
 });
 
-test('two people can own one task, and both carry its score', async () => {
+test('two people can own one task, both carry its score, and Marketing splits its KPI', async () => {
   // A second designer, so the shared task has a real second party rather than
   // the manager standing in for one.
   const second = await create(
@@ -1658,10 +1658,51 @@ test('two people can own one task, and both carry its score', async () => {
       subteam: 'creative',
       assigneeIds: [creative.user.id, second.user.id],
       dueDate: '2099-01-01',
+      effortPoints: 2,
     },
     managerCookie
   );
   assert.deepEqual(task.assigneeIds, [creative.user.id, second.user.id]);
+  // Marketing divides one task's KPI between the people sharing it: 50/50
+  // unless the manager says otherwise.
+  assert.deepEqual(task.creditShares, { [creative.user.id]: 50, [second.user.id]: 50 });
+
+  // A split that does not add up, or names somebody not on the task, is refused.
+  const badTotal = await request(`/tasks/${task.id}`, {
+    method: 'PATCH',
+    cookie: managerCookie,
+    body: { creditShares: { [creative.user.id]: 70, [second.user.id]: 20 } },
+  });
+  assert.equal(badTotal.status, 400);
+  assert.equal(badTotal.data.error, 'credit_shares_total');
+  const stranger = await request(`/tasks/${task.id}`, {
+    method: 'PATCH',
+    cookie: managerCookie,
+    body: { creditShares: { [creative.user.id]: 50, [manager.user.id]: 50 } },
+  });
+  assert.equal(stranger.data.error, 'credit_shares_owner_mismatch');
+  // Moving credit is planning, which an owner does not get to do for themself.
+  const selfServe = await request(`/tasks/${task.id}`, {
+    method: 'PATCH',
+    cookie: creativeCookie,
+    body: { creditShares: { [creative.user.id]: 90, [second.user.id]: 10 } },
+  });
+  assert.equal(selfServe.status, 403);
+
+  const reweighted = await request(`/tasks/${task.id}`, {
+    method: 'PATCH',
+    cookie: managerCookie,
+    body: { creditShares: { [creative.user.id]: 70, [second.user.id]: 30 } },
+  });
+  assert.equal(reweighted.status, 200, JSON.stringify(reweighted.data));
+  assert.deepEqual(reweighted.data.task.creditShares, { [creative.user.id]: 70, [second.user.id]: 30 });
+  // An ordinary save that echoes the same people keeps the split.
+  const echoed = await request(`/tasks/${task.id}`, {
+    method: 'PATCH',
+    cookie: managerCookie,
+    body: { assigneeIds: [second.user.id, creative.user.id], notes: 'نفس الناس' },
+  });
+  assert.deepEqual(echoed.data.task.creditShares, { [creative.user.id]: 70, [second.user.id]: 30 });
 
   // Each partner answers for themselves — the manager assigned both, so both
   // start pending and neither answer speaks for the other.
@@ -1728,6 +1769,23 @@ test('two people can own one task, and both carry its score', async () => {
   const secondRow = overview.data.people.find((entry) => entry.user.id === second.user.id);
   assert.equal(secondRow.averageScore, 90);
   assert.ok(Number.isFinite(overview.data.people.find((entry) => entry.user.id === creative.user.id).averageScore));
+  // The grade is shared whole; the credit is not. 2 effort points x 90% =
+  // 1.8 points for the task, of which the 30% partner earns 0.5 (rounded) and
+  // is credited 0.3 of a completed task.
+  assert.equal(secondRow.completed, 1);
+  assert.equal(secondRow.creditedTasks, 0.3);
+  assert.equal(secondRow.effortPoints, 0.6);
+  assert.equal(secondRow.earnedPoints, 0.5);
+  assert.equal(secondRow.sharedTasks, 1);
+
+  // Once the verdict is in, the split is part of the record.
+  const locked = await request(`/tasks/${task.id}`, {
+    method: 'PATCH',
+    cookie: managerCookie,
+    body: { creditShares: { [creative.user.id]: 50, [second.user.id]: 50 } },
+  });
+  assert.equal(locked.status, 409);
+  assert.equal(locked.data.error, 'credit_split_locked');
 
   // And a stranger to the task still cannot hand it in.
   const outsider = await request(`/tasks/${task.id}/submit`, {

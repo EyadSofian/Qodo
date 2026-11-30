@@ -76,6 +76,7 @@ import {
   timeAgo,
 } from '../lib/utils';
 import { dueDateTone } from '../lib/taskTiming';
+import { isCreditSplit } from '@shared/taskCredit';
 import type {
   PerformanceMetrics,
   PerformanceOverview,
@@ -1264,6 +1265,11 @@ function TaskTable({ tasks, onOpen }: { tasks: Task[]; onOpen: (task: Task) => v
                               {person.name.slice(0, 1)}
                             </span>
                             {person.name}
+                            {isCreditSplit(task) && (
+                              <span className="ltr rounded-md bg-brand-50 px-1 text-[10.5px] font-bold tabular-nums text-brand-700">
+                                {task.creditShares?.[person.id] ?? 0}%
+                              </span>
+                            )}
                           </span>
                         ))}
                       </span>
@@ -1717,7 +1723,7 @@ function PerformancePanel({
             <p className="px-4 py-10 text-center text-[12.5px] text-ink-faint">{t('performance.noData')}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-start">
+              <table className="w-full min-w-[760px] text-start">
                 <thead className="bg-surface-sunken text-[11px] font-bold text-ink-muted">
                   <tr>
                     <th className="px-4 py-2.5 text-start">{t('performance.person')}</th>
@@ -1730,6 +1736,9 @@ function PerformancePanel({
                     <th className="px-3 py-2.5 text-center">{t('performance.overdue')}</th>
                     <th className="px-3 py-2.5 text-center">{t('performance.onTime')}</th>
                     <th className="px-3 py-2.5 text-center">{t('performance.averageScore')}</th>
+                    <th className="px-3 py-2.5 text-center" title={t('performance.earnedPointsHint')}>
+                      {t('performance.earnedPoints')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-line">
@@ -1819,7 +1828,19 @@ function PerformanceRow({
         </Link>
       </td>
       <MetricCell value={person.total} />
-      <MetricCell value={person.completed} className="text-status-ok" />
+      {/* On a split task the person finished the whole thing with someone else,
+          so the count stays whole and the credited share sits beneath it. */}
+      <td className="px-3 py-3 text-center font-bold tabular-nums text-status-ok">
+        {person.completed}
+        {person.sharedTasks > 0 && person.creditedTasks !== person.completed && (
+          <span
+            className="block text-[10px] font-semibold text-ink-faint"
+            title={t('performance.creditedTasks')}
+          >
+            {t('performance.creditedTasks')} {person.creditedTasks}
+          </span>
+        )}
+      </td>
       <MetricCell
         value={person.awaitingReview}
         className={person.awaitingReview ? 'text-accent-600' : 'text-ink-faint'}
@@ -1836,6 +1857,11 @@ function PerformanceRow({
       <MetricCell
         value={person.averageScore ?? '—'}
         className={person.averageScore === null ? 'text-ink-faint' : scoreTextTone(person.averageScore)}
+      />
+      <MetricCell
+        value={person.scoredTasks ? person.earnedPoints : '—'}
+        className={person.scoredTasks ? 'text-brand-600' : 'text-ink-faint'}
+        title={t('performance.earnedPointsHint')}
       />
     </tr>
   );
@@ -1870,6 +1896,9 @@ function emptyMetrics(): PerformanceMetrics {
     scoredTasks: 0,
     effortPoints: 0,
     estimatedMinutes: 0,
+    earnedPoints: 0,
+    creditedTasks: 0,
+    sharedTasks: 0,
     averageDays: null,
     medianDays: null,
     fastestDays: null,
@@ -2048,6 +2077,14 @@ function TaskCard({
           <span className="inline-flex items-center gap-1 text-[11.5px] text-ink-faint">
             <Paperclip size={12} />
             <span className="ltr tabular-nums">{task.attachmentCount}</span>
+          </span>
+        )}
+        {isCreditSplit(task) && (
+          <span
+            className="ltr inline-flex items-center rounded-md bg-brand-50 px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-brand-700"
+            title={t('tasks.split.chip')}
+          >
+            {Object.values(task.creditShares ?? {}).join(' / ')}
           </span>
         )}
         {isDone && task.score !== null && task.score !== undefined && (

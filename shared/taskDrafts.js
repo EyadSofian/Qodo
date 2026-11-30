@@ -193,6 +193,7 @@ export const FORM_FIELDS = [
   'stage',
   'priority',
   'assigneeIds',
+  'creditShares',
   'taskDate',
   'dueDate',
   'effortPoints',
@@ -219,6 +220,8 @@ export function formFromTask(task) {
     stage: task.stage ?? '',
     priority: task.priority ?? 'normal',
     assigneeIds: [...assignees],
+    // `{}` reads as "split equally"; only a deliberate split is carried.
+    creditShares: task.creditShares && typeof task.creditShares === 'object' ? { ...task.creditShares } : {},
     taskDate: task.taskDate ?? '',
     dueDate: task.dueDate ?? '',
     effortPoints: task.effortPoints ? String(task.effortPoints) : '',
@@ -233,7 +236,18 @@ export function sameFieldValue(a, b) {
     const right = [...b].sort();
     return left.every((value, index) => value === right[index]);
   }
+  // The credit split is a plain record; order of its keys means nothing.
+  if (isRecord(a) || isRecord(b)) {
+    const left = isRecord(a) ? a : {};
+    const right = isRecord(b) ? b : {};
+    const keys = Object.keys(left);
+    return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
+  }
   return a === b;
+}
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 export function dirtyFields(form, base) {
@@ -330,6 +344,7 @@ export function restoreNewTaskDraft(initial, payload, { allowedDepartments = nul
     delete values.department;
     delete values.subteam;
     delete values.assigneeIds;
+    delete values.creditShares;
   }
   for (const field of FORM_FIELDS) {
     if (field === 'stage' || field === 'progress' || !(field in values)) continue;

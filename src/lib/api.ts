@@ -528,6 +528,30 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
   cannot_delete_self: { ar: 'لا يمكنك حذف حسابك بنفسك.', en: 'You cannot delete your own account.' },
   unknown_role: { ar: 'هذا الدور غير معروف.', en: 'That role is not recognised.' },
   unknown_assignee: { ar: 'هذا الموظف غير موجود.', en: 'That person does not exist.' },
+  invalid_credit_shares: {
+    ar: 'تقسيم الـKPI غير صالح.',
+    en: 'The KPI split is not valid.',
+  },
+  invalid_credit_share: {
+    ar: 'يجب أن تكون نسبة كل شخص رقمًا صحيحًا من 1 إلى 100.',
+    en: 'Each share must be a whole number from 1 to 100.',
+  },
+  credit_shares_total: {
+    ar: 'يجب أن يكون مجموع النسب 100% بالضبط.',
+    en: 'The shares must add up to exactly 100%.',
+  },
+  credit_shares_owner_mismatch: {
+    ar: 'يجب أن يشمل التقسيم جميع المسؤولين عن المهمة فقط.',
+    en: 'The split must cover exactly the people on the task.',
+  },
+  credit_split_unsupported: {
+    ar: 'تقسيم الـKPI متاح لمهام التسويق فقط.',
+    en: 'KPI splitting is only available on Marketing tasks.',
+  },
+  credit_split_locked: {
+    ar: 'تم تقييم المهمة، لذا أصبح تقسيم الـKPI مقفلًا. أعدها للتعديل أولًا إذا أردت تغييره.',
+    en: 'This task is already scored, so its KPI split is locked. Send it back for rework first to change it.',
+  },
   assignee_team_mismatch: {
     ar: 'الموظف المُسند إليه يجب أن يكون من نفس فريق المهمة.',
     en: 'The assignee must belong to the task’s team.',
