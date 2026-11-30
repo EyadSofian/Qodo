@@ -116,6 +116,8 @@ export function KPIScorecards({
     ? graded.reduce((sum, card) => sum + (card.result.approved.percent ?? 0), 0) / graded.length
     : null;
   const finalised = scorecards.filter((card) => card.status === 'final').length;
+  const departmentOnly = overview.departmentSubjects !== undefined;
+  const canCreate = canManage || Boolean(overview.departmentSubjects?.length);
   const visibleTemplates = overview.templates.filter(
     (template) => audience === 'all' || template.audience === audience
   );
@@ -170,7 +172,7 @@ export function KPIScorecards({
           <button className="btn-ghost btn-sm ms-auto" onClick={() => void load()} aria-label={l('تحديث', 'Refresh')}>
             <RefreshCw size={15} />
           </button>
-          {canManage && (
+          {canCreate && (
             <button className="btn-primary btn-sm" onClick={() => setCreating('')}>
               <Plus size={15} /> {l('بطاقة جديدة', 'New scorecard')}
             </button>
@@ -189,7 +191,7 @@ export function KPIScorecards({
               template={template}
               lang={lang}
               count={overview.scorecards.filter((card) => card.templateId === template.id).length}
-              onStart={canManage ? () => setCreating(template.id) : null}
+              onStart={canCreate ? () => setCreating(template.id) : null}
             />
           ))}
         </div>
@@ -214,17 +216,22 @@ export function KPIScorecards({
           <EmptyState
             icon={<Gauge size={26} />}
             title={l('مفيش بطاقات لسه', 'No scorecards yet')}
-            body={l('اختار بطاقة من فوق وابدأ بيها شهر جديد.', 'Pick a template above and start a month with it.')}
+            body={canCreate
+              ? l('اختار بطاقة من فوق وابدأ بيها شهر جديد.', 'Pick a template above and start a month with it.')
+              : departmentOnly
+                ? l('مفيش موظفين ظاهرين لقسمك حاليًا. لو ده مش المتوقع، راجع مسؤول النظام.', 'No employees are available for your department right now. Contact your administrator if this is unexpected.')
+                : undefined}
           />
         )}
       </section>
 
-      {creating !== null && (
+      {canCreate && creating !== null && (
         <NewScorecard
           lang={lang}
           initialTemplateId={creating}
           templates={overview.templates}
-          subjects={subjects}
+          subjects={overview.departmentSubjects ?? subjects}
+          allowManualSubject={!departmentOnly}
           onClose={() => setCreating(null)}
           onCreated={async (id) => {
             setCreating(null);
@@ -240,6 +247,7 @@ export function KPIScorecards({
           id={openId}
           lang={lang}
           canManage={overview.permissions.canManage}
+          departmentOnly={departmentOnly}
           template={templates.find((item) => item.id === overview.scorecards.find((card) => card.id === openId)?.templateId) ?? null}
           onClose={() => setOpenId(null)}
           onChanged={load}
@@ -442,6 +450,7 @@ function NewScorecard({
   lang,
   templates,
   subjects,
+  allowManualSubject,
   initialTemplateId,
   onClose,
   onCreated,
@@ -450,6 +459,7 @@ function NewScorecard({
   lang: 'ar' | 'en';
   templates: KPITemplateSummary[];
   subjects: Subject[];
+  allowManualSubject: boolean;
   initialTemplateId: string;
   onClose: () => void;
   onCreated: (id: string) => void | Promise<void>;
@@ -521,7 +531,7 @@ function NewScorecard({
                 {subject.name}
               </option>
             ))}
-            <option value="record:">{l('— اسم يدوي (بدون حساب) —', '— Type a name (no account) —')}</option>
+            {allowManualSubject && <option value="record:">{l('— اسم يدوي (بدون حساب) —', '— Type a name (no account) —')}</option>}
           </select>
         </Field>
         {byName && (
@@ -549,6 +559,7 @@ function ScorecardEditor({
   id,
   lang,
   canManage,
+  departmentOnly,
   template,
   onClose,
   onChanged,
@@ -556,6 +567,7 @@ function ScorecardEditor({
   id: string;
   lang: 'ar' | 'en';
   canManage: boolean;
+  departmentOnly: boolean;
   template: KPITemplate | null;
   onClose: () => void;
   onChanged: () => void | Promise<void>;
@@ -590,11 +602,14 @@ function ScorecardEditor({
     if (!card || card.status === 'final') return;
     setBusy(true);
     try {
-      const { scorecard } = await api.patch<{ scorecard: KPIScorecard }>(`/kpi/scorecards/${id}`, body);
+      const { scorecard } = await api.patch<{ scorecard: KPIScorecard }>(`/kpi/scorecards/${id}`, {
+        ...body, expectedUpdatedAt: card.updatedAt,
+      });
       setCard(scorecard);
       await onChanged();
     } catch (requestError) {
       push(errorMessage(requestError, lang), 'bad');
+      await load();
     } finally {
       setBusy(false);
     }
@@ -627,7 +642,7 @@ function ScorecardEditor({
     }
   };
 
-  const editable = canManage && card?.status === 'draft';
+  const editable = (canManage || departmentOnly) && card?.status === 'draft';
   const complete = card?.result.completeness.complete ?? false;
 
   return (
@@ -639,7 +654,7 @@ function ScorecardEditor({
       footer={
         card ? (
           <>
-            {editable && (
+            {canManage && editable && (
               <button className="btn-danger" onClick={() => void remove()} disabled={busy}>
                 <Trash2 size={16} /> {l('حذف', 'Delete')}
               </button>
@@ -686,7 +701,8 @@ function ScorecardEditor({
               template={template}
               card={card}
               lang={lang}
-              editable={editable}
+              editable={editable && !busy}
+              showIncentives={!departmentOnly}
               open={openGroup === group.id}
               onToggle={() => setOpenGroup(openGroup === group.id ? null : group.id)}
               onPatch={patch}
@@ -697,7 +713,7 @@ function ScorecardEditor({
             <textarea
               className="field min-h-24"
               defaultValue={card.notes}
-              disabled={!editable}
+              disabled={!editable || busy}
               onBlur={(event) => {
                 if (event.target.value !== card.notes) void patch({ notes: event.target.value });
               }}
@@ -750,6 +766,7 @@ function GroupPanel({
   card,
   lang,
   editable,
+  showIncentives,
   open,
   onToggle,
   onPatch,
@@ -759,6 +776,7 @@ function GroupPanel({
   card: KPIScorecard;
   lang: 'ar' | 'en';
   editable: boolean;
+  showIncentives: boolean;
   open: boolean;
   onToggle: () => void;
   onPatch: (body: Record<string, unknown>) => Promise<void>;
@@ -767,10 +785,10 @@ function GroupPanel({
   const definition = template?.groups.find((item) => item.id === group.id) ?? null;
   const checklist = definition?.checklist ?? [];
 
-  const setValue = (kpiId: string, key: 'actual' | 'target', raw: string) => {
+  const setValue = (kpiId: string, key: 'actual' | 'target' | 'note', raw: string) => {
     const existing = card.values?.[kpiId] ?? { actual: null, target: null, note: '' };
-    const value = raw.trim() === '' ? null : Number(raw);
-    if (value !== null && !Number.isFinite(value)) return;
+    const value = key === 'note' ? raw.trim() : raw.trim() === '' ? null : Number(raw);
+    if (typeof value === 'number' && !Number.isFinite(value)) return;
     void onPatch({ values: { ...(card.values ?? {}), [kpiId]: { ...existing, [key]: value } } });
   };
 
@@ -817,7 +835,7 @@ function GroupPanel({
       {open && (
         <div className="space-y-4 p-4">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[42rem] text-start text-sm">
+            <table className="w-full min-w-[52rem] text-start text-sm">
               <thead className="text-[11px] font-bold text-ink-faint">
                 <tr>
                   <th className="py-2 text-start">{l('المؤشر', 'Indicator')}</th>
@@ -825,6 +843,7 @@ function GroupPanel({
                   <th className="w-24 py-2 text-start">{l('الفعلي', 'Actual')}</th>
                   <th className="w-20 py-2 text-start">{l('التحقق', 'Achieved')}</th>
                   <th className="w-20 py-2 text-end">{l('الدرجة', 'Score')}</th>
+                  <th className="w-48 py-2 ps-3 text-start">{l('رابط التحقق أو ملاحظة', 'Evidence link or note')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-line">
@@ -880,6 +899,21 @@ function GroupPanel({
                         )}
                       </td>
                       <td className="py-2.5 text-end text-[13px] font-semibold tabular-nums">{formatScore(kpi.score)}</td>
+                      <td className="py-2.5 ps-3">
+                        <input
+                          className="field h-9 px-2 text-[13px]"
+                          aria-label={`${l('رابط التحقق أو ملاحظة', 'Evidence link or note')} — ${kpi.ar}`}
+                          defaultValue={card.values?.[kpi.id]?.note ?? ''}
+                          key={`note-${kpi.id}-${card.values?.[kpi.id]?.note ?? ''}`}
+                          maxLength={500}
+                          disabled={!editable}
+                          onBlur={(event) => {
+                            if (event.target.value.trim() !== (card.values?.[kpi.id]?.note ?? '')) {
+                              setValue(kpi.id, 'note', event.target.value);
+                            }
+                          }}
+                        />
+                      </td>
                     </tr>
                   );
                 })}
@@ -887,7 +921,7 @@ function GroupPanel({
             </table>
           </div>
 
-          {definition?.incentiveBands && (
+          {showIncentives && definition?.incentiveBands && (
             <div className="rounded-xl border border-accent-200 bg-accent-50/50 p-3">
               <div className="flex flex-wrap items-end gap-3">
                 <Field label={l('الحافز الشهري المستهدف (ج.م)', 'Monthly incentive target (EGP)')}>

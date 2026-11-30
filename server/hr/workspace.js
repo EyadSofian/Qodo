@@ -9,7 +9,7 @@
  */
 
 import { find } from '../store.js';
-import { can, PERMISSIONS, performanceOnly } from '../../shared/permissions.js';
+import { can, departmentKpiOnly, PERMISSIONS, performanceOnly } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
 import { localDay } from '../../shared/recruitment/sla.js';
 import { usdEgpRate } from '../hrFx.js';
@@ -55,6 +55,13 @@ function rights(user) {
  * somebody without HR rights still open their profile, KPI and seat.
  */
 export async function hrAccess(user) {
+  if (departmentKpiOnly(user)) {
+    return {
+      departmentKpiOnly: true, performanceOnly: true, performance: true, employeeCode: null,
+      people: false, team: false, manage: false, payroll: false, recruitment: false, offers: false,
+      personnel: false, personnelManage: false, settings: false, requests: false, kpiReview: false, rewards: false,
+    };
+  }
   const r = rights(user);
   const state = await organizationState(organizationOf(user));
   const own = [...state.profiles.values()].find((profile) => profile.linkedUserId === user.id) ?? null;

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express, { Router } from 'express';
 import { create } from '../store.js';
 import { logActivity, requireAuth, requirePermission } from '../auth.js';
-import { PERMISSIONS, can, performanceOnly } from '../../shared/permissions.js';
+import { PERMISSIONS, can, departmentKpiOnly, performanceOnly } from '../../shared/permissions.js';
 import { DEFAULT_ORGANIZATION_ID, organizationOf } from '../../shared/organization.js';
 import {
   hrDashboardFor,
@@ -172,6 +172,9 @@ router.use(requireAuth);
 router.use((req, res, next) => {
   if (!performanceOnly(req.user)) return next();
   const read = req.method === 'GET' || req.method === 'HEAD';
+  if (departmentKpiOnly(req.user) && !(read && req.path === '/access')) {
+    return res.status(403).json({ error: 'forbidden', missing: 'hr.kpi.department_only' });
+  }
   if (read && (req.path === '/access' || req.path === '/performance' || /^\/performance\/reviews\/[^/]+\/[^/]+$/.test(req.path))) return next();
   // A department manager raises and reviews their own department's job
   // requests (their role's own keys). Every request handler re-checks who may
