@@ -81,6 +81,44 @@ async function nameOf(userId) {
   return user?.name ?? null;
 }
 
+/* Names arrive spelled many ways — «إياد» from a speech transcript, "Eyad" from a
+   directory — so matching ignores Arabic letter variants, diacritics and case. */
+function normalizeName(value) {
+  return String(value ?? '')
+    .normalize('NFKC')
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[إأآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Where a task came from when another system created it, e.g. a meeting in Minutes. */
+function sanitizeSource(source) {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+  const text = (value, max) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null);
+  let url = text(source.url, 500);
+  if (url) {
+    try {
+      if (!['https:', 'http:'].includes(new URL(url).protocol)) url = null;
+    } catch {
+      url = null;
+    }
+  }
+  const clean = {
+    system: text(source.system, 40),
+    meetingId: text(source.meetingId, 80),
+    meetingTitle: text(source.meetingTitle, 200),
+    url,
+    quote: text(source.quote, 1000),
+    spokenBy: text(source.spokenBy, 120),
+  };
+  return clean.system ? clean : null;
+}
+
 async function shapeTask(task, lang) {
   const department = dept(task);
   return {
@@ -102,6 +140,7 @@ async function shapeTask(task, lang) {
     // How many times a manager sent it back — the useful half of "why is this late".
     timesReturned: task.reworkCount ?? 0,
     completedAt: task.completedAt,
+    source: task.source ?? null,
   };
 }
 
@@ -199,7 +238,8 @@ export const TOOL_DEFINITIONS = [
     description:
       'Create a new task on the board. Only call this when the user clearly asks to add or record a task. ' +
       'Confirm the title with the user first if their wording is ambiguous. Never invent an assignee or a ' +
-      'due date the user did not give.',
+      'due date the user did not give. When no department is given and an assignee is named, the task goes on ' +
+      "the assignee's own board. Integrations such as Minutes send externalRef so a retry returns the same task.",
     input_schema: {
       type: 'object',
       properties: {
@@ -210,7 +250,28 @@ export const TOOL_DEFINITIONS = [
           enum: DEPARTMENT_IDS,
           description: "Department whose board it belongs on. Defaults to the user's own department.",
         },
-        assigneeName: { type: 'string', description: 'Exact name of a person from list_team.' },
+        assigneeName: {
+          type: 'string',
+          description: 'Name of a person from list_team. Arabic and English spellings of the same name both match.',
+        },
+        assigneeEmail: { type: 'string', description: 'Work email of the assignee. Preferred over the name when known.' },
+        externalRef: {
+          type: 'string',
+          description: 'Stable id of the item in the calling system. A second call with the same value returns the existing task.',
+        },
+        source: {
+          type: 'object',
+          description: 'Where the task came from, e.g. the meeting it was spoken in.',
+          properties: {
+            system: { type: 'string', description: 'Calling system, e.g. "minutes".' },
+            meetingId: { type: 'string' },
+            meetingTitle: { type: 'string' },
+            url: { type: 'string', description: 'Link back to the source record.' },
+            quote: { type: 'string', description: 'The words that created the task.' },
+            spokenBy: { type: 'string' },
+          },
+          additionalProperties: false,
+        },
         dueDate: { type: 'string', description: 'Due date as YYYY-MM-DD.' },
         priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] },
         appId: { type: 'string', description: 'Id of a related app from list_apps.' },
@@ -491,35 +552,36 @@ const EXECUTORS = {
       return { error: lang === 'en' ? 'A task title is required.' : 'المهمة تحتاج عنواناً.' };
     }
 
-    const department = DEPARTMENT_IDS.includes(input.department)
-      ? input.department
-      : (user.department ?? DEFAULT_DEPARTMENT);
-    if (!canUseDepartment(user, department)) {
-      return {
-        error:
-          lang === 'en'
-            ? 'You can only create tasks for your own team.'
-            : 'يمكنك إنشاء مهام لفريقك فقط.',
-      };
+    const externalRef = typeof input.externalRef === 'string' ? input.externalRef.trim().slice(0, 160) : '';
+    if (externalRef) {
+      const existing = await findOne(
+        'tasks',
+        (t) => organizationOf(t) === organizationOf(user) && t.externalRef === externalRef
+      );
+      if (existing) return { created: false, duplicate: true, task: await shapeTask(existing, lang) };
     }
 
-    let assigneeId = null;
-    if (input.assigneeName) {
-      const term = String(input.assigneeName).toLowerCase();
-      const matches = await find(
+    const explicitDepartment = DEPARTMENT_IDS.includes(input.department) ? input.department : null;
+    let assignee = null;
+    if (input.assigneeEmail || input.assigneeName) {
+      const people = await find(
         'users',
         (u) =>
           isActiveUser(u) &&
           organizationOf(u) === organizationOf(user) &&
-          (u.department ?? DEFAULT_DEPARTMENT) === department &&
-          u.name.toLowerCase().includes(term)
+          (!explicitDepartment || (u.department ?? DEFAULT_DEPARTMENT) === explicitDepartment)
       );
+      const email = String(input.assigneeEmail || '').trim().toLowerCase();
+      let matches = email ? people.filter((u) => String(u.email || '').toLowerCase() === email) : [];
+      if (matches.length === 0 && input.assigneeName) {
+        const term = normalizeName(input.assigneeName);
+        const exact = people.filter((u) => normalizeName(u.name) === term);
+        matches = exact.length ? exact : people.filter((u) => term && normalizeName(u.name).includes(term));
+      }
+      const asked = input.assigneeName || input.assigneeEmail;
       if (matches.length === 0) {
         return {
-          error:
-            lang === 'en'
-              ? `Nobody matches "${input.assigneeName}".`
-              : `لا يوجد شخص بهذا الاسم: «${input.assigneeName}».`,
+          error: lang === 'en' ? `Nobody matches "${asked}".` : `لا يوجد شخص بهذا الاسم: «${asked}».`,
         };
       }
       if (matches.length > 1) {
@@ -531,7 +593,24 @@ const EXECUTORS = {
               : `الاسم يطابق أكثر من شخص: ${names}`,
         };
       }
-      if (!canAssignUser(user, matches[0], department)) {
+      assignee = matches[0];
+    }
+
+    // Without an explicit board, assigned work goes where the assignee works.
+    const department =
+      explicitDepartment ?? (assignee ? (assignee.department ?? DEFAULT_DEPARTMENT) : (user.department ?? DEFAULT_DEPARTMENT));
+    if (!canUseDepartment(user, department)) {
+      return {
+        error:
+          lang === 'en'
+            ? 'You can only create tasks for your own team.'
+            : 'يمكنك إنشاء مهام لفريقك فقط.',
+      };
+    }
+
+    let assigneeId = null;
+    if (assignee) {
+      if (!canAssignUser(user, assignee, department)) {
         return {
           error:
             lang === 'en'
@@ -539,7 +618,7 @@ const EXECUTORS = {
               : 'هذا الموظف ليس ضمن الفريق المحدد.',
         };
       }
-      assigneeId = matches[0].id;
+      assigneeId = assignee.id;
     }
 
     let dueDate = null;
@@ -579,6 +658,8 @@ const EXECUTORS = {
         .toUpperCase()}`,
       title,
       description: String(input.description || '').trim(),
+      externalRef: externalRef || null,
+      source: sanitizeSource(input.source),
       objective: '',
       definitionOfDone: '',
       notes: '',
@@ -644,7 +725,7 @@ const EXECUTORS = {
         action: 'assigned',
         assigneeId,
         status: selfAssigned ? 'accepted' : 'pending',
-        meta: { via: 'assistant' },
+        meta: { via: sanitizeSource(input.source)?.system ?? 'assistant' },
       });
     }
 
@@ -668,7 +749,7 @@ const EXECUTORS = {
       action: 'task.create',
       subject: 'task',
       subjectId: task.id,
-      meta: { title: task.title, via: 'assistant' },
+      meta: { title: task.title, via: sanitizeSource(input.source)?.system ?? 'assistant' },
     });
 
     return { created: true, task: await shapeTask(task, lang) };

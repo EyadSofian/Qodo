@@ -344,3 +344,45 @@ test('an expired or unknown key is refused', async () => {
   assert.equal((await keysApi(cookie, '', { name: 'bad', scopes: {} })).status, 400, 'a key needs at least one dashboard');
   assert.equal((await keysApi(cookie, '', { name: 'bad', scopes: { qodo: null }, expiresInDays: 0 })).status, 400);
 });
+
+/* ── Tasks from meetings (Minutes) ─────────────────────────────────── */
+
+test('a meeting task lands on the assignee\'s board once, with its source, whatever the name spelling', async () => {
+  const cookie = await adminCookie();
+  const created = await fetch(`${ORIGIN}/api/users`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ name: 'إياد محمد', email: 'eyad.sales@test.local', password: 'SalesPass123!', role: 'member', department: 'sales' }),
+  });
+  assert.equal(created.status, 201, await created.clone().text());
+
+  const args = {
+    title: 'تجهيز عرض السعر',
+    assigneeName: 'اياد محمد',
+    dueDate: '2030-01-02',
+    externalRef: 'minutes:task-1',
+    source: {
+      system: 'minutes', meetingId: 'meeting-1', meetingTitle: 'Weekly sales',
+      url: 'https://minutes.example/meetings/meeting-1', quote: 'سجل تاسك على اياد يجهز عرض السعر', spokenBy: 'Admin',
+    },
+  };
+  const first = await call('create_task', args);
+  assert.equal(first.result.isError, false, first.text);
+  assert.equal(first.json.created, true);
+  assert.deepEqual(first.json.task.assignees, ['إياد محمد']);
+  assert.equal(first.json.task.source.meetingTitle, 'Weekly sales');
+  assert.match(first.json.task.department, /Sales|المبيعات/);
+
+  const again = await call('create_task', args);
+  assert.equal(again.json.duplicate, true);
+  assert.equal(again.json.task.id, first.json.task.id);
+
+  const byEmail = await call('create_task', { title: 'Follow up', assigneeEmail: 'EYAD.SALES@test.local', externalRef: 'minutes:task-2' });
+  assert.deepEqual(byEmail.json.task.assignees, ['إياد محمد']);
+
+  const unsafe = await call('create_task', { title: 'Link check', externalRef: 'minutes:task-3', source: { system: 'minutes', url: 'javascript:alert(1)' } });
+  assert.equal(unsafe.json.task.source.url, null);
+
+  const nobody = await call('create_task', { title: 'x', assigneeName: 'Nobody Here' });
+  assert.equal(nobody.result.isError, true);
+});

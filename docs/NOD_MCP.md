@@ -48,3 +48,18 @@ An upstream that is not set or not answering contributes no tools; the workspace
 3. In Nod: **Apps → Connect MCP**, name `Engosoft Workspace (Qodo)`, URL `https://<workspace host>/api/mcp`, choose an access token and paste the same value.
 
 The route is mounted before the session-cookie and HR-workspace guards, because it authenticates with the bearer token instead.
+
+## Tasks from meetings (Minutes)
+
+Minutes, the meeting recorder, sends action items here with `create_task` over the same endpoint. Give it a personal key (Settings → MCP keys) with the Qodo **tasks** section and actions allowed, and an account that can assign across departments.
+
+`create_task` accepts, besides the fields the assistant uses:
+
+- `assigneeEmail`: preferred when known. `assigneeName` matches Arabic and English letter variants («إياد» and «اياد» are the same name) and prefers an exact name over a partial one.
+- No `department`: the task goes on the assignee's own board, so a meeting task for someone in Sales lands on the Sales board. The usual `canUseDepartment` and `canAssignUser` checks still apply.
+- `externalRef`: Minutes sends `minutes:<its task id>`. A second call with the same value returns the existing task with `duplicate: true` instead of creating another one, so retries are safe.
+- `source`: `{ system, meetingId, meetingTitle, url, quote, spokenBy }`, stored on the task and returned by `search_tasks`. Only `http(s)` links are kept.
+
+`user_message` carries the words spoken in the meeting that created the task, so the activity log shows them.
+
+On the Minutes side set `QODO_MCP_URL=https://<workspace host>/api/mcp`, `QODO_MCP_TOKEN=<the key>` and optionally `QODO_APP_URL` for links back to the board.
