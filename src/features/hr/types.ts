@@ -33,6 +33,7 @@ export interface HRAccess {
   personnelManage: boolean;
   performance: boolean;
   performanceOnly?: boolean;
+  departmentKpiOnly?: boolean;
   settings: boolean;
   requests: boolean;
   kpiReview: boolean;

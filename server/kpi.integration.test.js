@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +20,26 @@ let adminCookie;
 let memberCookie;
 let observerCookie;
 let memberId;
+let odoo;
+
+const odooEmployees = [
+  { id: 401, name: 'Department Manager', active: true, work_email: 'kpi-manager@test.local', department_id: [101, 'Marketing'] },
+  { id: 402, name: 'Same Department', active: true, work_email: 'same@test.local', department_id: [101, 'Marketing'] },
+  { id: 403, name: 'Other Department', active: true, work_email: 'other@test.local', department_id: [102, 'Sales'], parent_id: [401, 'Department Manager'] },
+];
 
 before(async () => {
+  odoo = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const rpc = JSON.parse(body);
+    const [, , , model, method] = rpc.params.args;
+    const result = method === 'fields_get'
+      ? Object.fromEntries(Object.keys(odooEmployees[2]).map((field) => [field, {}]))
+      : model === 'hr.employee' && method === 'search_read' ? odooEmployees : [];
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result }));
+  });
+  await new Promise((resolve) => odoo.listen(0, '127.0.0.1', resolve));
   dataDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'qodo-kpi-test-'));
   server = spawn(process.execPath, ['server/index.js'], {
     cwd: ROOT,
@@ -33,6 +52,11 @@ before(async () => {
       SESSION_SECRET: 'kpi-test-session-secret-1234567890123',
       SSO_SECRET: 'kpi-test-sso-secret-1234567890123456',
       OPENAI_API_KEY: '',
+      ODOO_URL: `http://127.0.0.1:${odoo.address().port}`,
+      ODOO_DB: 'test',
+      ODOO_LOGIN: 'app',
+      ODOO_API_KEY: 'test-key',
+      ODOO_UID: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -53,9 +77,60 @@ before(async () => {
 
 after(async () => {
   if (server && !server.killed) server.kill();
+  if (odoo) await new Promise((resolve) => odoo.close(resolve));
   if (dataDirectory?.startsWith(os.tmpdir())) {
     await fs.rm(dataDirectory, { recursive: true, force: true });
   }
+});
+
+test('department KPI editors can file draft measurements and evidence only inside their Odoo department', async () => {
+  const email = 'kpi-manager@test.local';
+  const password = 'DepartmentKpi123!';
+  const admin = await login('admin@test.local', 'AdminPass123!');
+  const editor = await request('/users', {
+    method: 'POST', cookie: admin,
+    body: {
+      name: 'Department Manager', email, password, role: 'manager', department: 'marketing',
+      permissions: [PERMISSIONS.APPS_VIEW, PERMISSIONS.HR_KPI_DEPARTMENT_EDIT, PERMISSIONS.HR_RECRUITMENT_REQUEST, PERMISSIONS.HR_MANAGE],
+    },
+  });
+  assert.equal(editor.status, 201);
+  const cookie = await login(email, password);
+  const { data: { access } } = await request('/hr/access', { cookie });
+  assert.equal(access.departmentKpiOnly, true);
+  assert.equal(access.performanceOnly, true);
+  assert.equal(access.requests, false);
+  for (const path of ['/hr/people', '/hr/performance', '/hr/recruitment/requests', '/hr/payroll']) {
+    assert.equal((await request(path, { cookie })).status, 403, path);
+  }
+
+  const templateId = 'hr_manager';
+  const period = '2026-11';
+  const createDraft = (subjectId, subjectType = 'employee') => request('/kpi/scorecards', {
+    method: 'POST', cookie, body: { templateId, period, subjectId, subjectType },
+  });
+  assert.equal((await createDraft('o403')).status, 403);
+  assert.equal((await createDraft('Some name', 'record')).status, 403);
+  const repeated = await Promise.all([createDraft('o402'), createDraft('o402')]);
+  assert.deepEqual(repeated.map(({ status }) => status).sort(), [201, 409]);
+  const card = repeated.find(({ status }) => status === 201).data.scorecard;
+  assert.equal(card.subjectName, 'Same Department');
+  const path = `/kpi/scorecards/${card.id}`;
+  const edit = (body) => request(path, { method: 'PATCH', cookie, body });
+  const measured = await edit({ values: {
+    'kpi-1-1': { target: 5, actual: 4, note: 'https://engosoft.com/evidence' },
+  } });
+  assert.equal(measured.status, 200);
+  assert.equal(measured.data.scorecard.values['kpi-1-1'].note, 'https://engosoft.com/evidence');
+  assert.equal(measured.data.scorecard.incentives, undefined);
+  assert.equal((await edit({ notes: 'Outdated', expectedUpdatedAt: 'earlier' })).status, 409);
+  assert.equal((await edit({ incentives: {} })).status, 403);
+  assert.equal((await request(path, { method: 'DELETE', cookie })).status, 403);
+  assert.equal((await request(`${path}/status`, { method: 'POST', cookie, body: { status: 'final' } })).status, 403);
+
+  const overview = await request('/kpi/overview', { cookie });
+  assert.deepEqual(overview.data.departmentSubjects.map(({ id }) => id), ['o401', 'o402']);
+  assert.deepEqual(overview.data.scorecards.map(({ id }) => id), [card.id]);
 });
 
 async function request(pathname, { method = 'GET', body, cookie } = {}) {

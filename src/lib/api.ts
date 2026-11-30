@@ -790,6 +790,7 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
     ar: 'الإشعارات غير مهيأة على الخادم.',
     en: 'Notifications are not configured on the server.',
   },
+  kpi_scorecard_conflict: { ar: 'البطاقة اتغيّرت أثناء التعديل. راجع القيم الحالية وأعد التعديل.', en: 'This scorecard changed while you were editing. Review the current values and try again.' },
   server_error: { ar: 'حدث خطأ في الخادم. أعد المحاولة.', en: 'A server error occurred. Try again.' },
 };
 

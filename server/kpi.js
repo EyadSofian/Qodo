@@ -12,8 +12,8 @@
  */
 
 import crypto from 'node:crypto';
-import { create, find, findOne, getStore, now } from './store.js';
-import { can, isActiveUser, PERMISSIONS } from '../shared/permissions.js';
+import { createIfAbsent, find, findOne, getStore, now } from './store.js';
+import { can, departmentKpiOnly, isActiveUser, PERMISSIONS } from '../shared/permissions.js';
 import { organizationOf } from '../shared/organization.js';
 import { performanceTeamFor, performanceSubjectAllowed } from './hr/performanceAccess.js';
 import {
@@ -159,8 +159,8 @@ function isSubject(scorecard, user, codes) {
   return codes.has(scorecard.subjectId);
 }
 
-function publicScorecard(scorecard, template, { includeEntry = true } = {}) {
-  const result = scoreScorecard(template, scorecard);
+function publicScorecard(scorecard, template, { includeEntry = true, departmentOnly = false } = {}) {
+  const result = scoreScorecard(template, departmentOnly ? { ...scorecard, incentives: {} } : scorecard);
   return {
     id: scorecard.id,
     templateId: scorecard.templateId,
@@ -175,7 +175,7 @@ function publicScorecard(scorecard, template, { includeEntry = true } = {}) {
     notes: scorecard.notes ?? '',
     values: includeEntry ? scorecard.values ?? {} : undefined,
     checks: includeEntry ? scorecard.checks ?? {} : undefined,
-    incentives: includeEntry ? scorecard.incentives ?? {} : undefined,
+    incentives: includeEntry && !departmentOnly ? scorecard.incentives ?? {} : undefined,
     createdBy: scorecard.createdBy ?? null,
     updatedBy: scorecard.updatedBy ?? null,
     updatedAt: scorecard.updatedAt ?? null,
@@ -189,7 +189,8 @@ export async function kpiOverviewFor(user) {
   const organizationId = organizationOf(user);
   const scope = await performanceTeamFor(user);
   const canRead = can(user, PERMISSIONS.HR_VIEW) || Boolean(scope);
-  const canManage = can(user, PERMISSIONS.HR_MANAGE);
+  const departmentOnly = departmentKpiOnly(user);
+  const canManage = !departmentOnly && can(user, PERMISSIONS.HR_MANAGE);
   const [stored, codes] = await Promise.all([
     find('kpiScorecards', (item) => organizationOf(item) === organizationId),
     ownEmployeeCodes(user),
@@ -199,7 +200,7 @@ export async function kpiOverviewFor(user) {
   const scorecards = visible
     .map((item) => {
       const template = kpiTemplateById(item.templateId);
-      return template ? publicScorecard(item, template, { includeEntry: false }) : null;
+      return template ? publicScorecard(item, template, { includeEntry: false, departmentOnly }) : null;
     })
     .filter(Boolean)
     .sort(
@@ -210,6 +211,7 @@ export async function kpiOverviewFor(user) {
 
   return {
     permissions: { canRead, canManage, selfOnly: !canRead },
+    departmentSubjects: departmentOnly ? scope.subjects : undefined,
     templates: KPI_TEMPLATES.map(kpiTemplateSummary),
     periods: [...new Set(scorecards.map((item) => item.period))].sort().reverse(),
     scorecards,
@@ -226,7 +228,7 @@ export async function kpiScorecardFor(user, id) {
   if (scope ? !performanceSubjectAllowed(scope, scorecard) : !can(user, PERMISSIONS.HR_VIEW) && !isSubject(scorecard, user, await ownEmployeeCodes(user))) {
     throw new KPIError('forbidden', 403);
   }
-  return publicScorecard(scorecard, requireTemplate(scorecard.templateId));
+  return publicScorecard(scorecard, requireTemplate(scorecard.templateId), { departmentOnly: departmentKpiOnly(user) });
 }
 
 /**
@@ -273,18 +275,22 @@ async function resolveSubject(organizationId, subjectType, subjectId, subjectNam
 }
 
 export async function createScorecard({
-  organizationId, templateId, period, subjectType, subjectId, subjectName, actorId,
+  organizationId, templateId, period, subjectType, subjectId, subjectName, actorId, user,
 }) {
   const template = requireTemplate(templateId);
   const month = requirePeriod(period);
-  const subject = await resolveSubject(organizationId, subjectType, subjectId, subjectName);
+  const departmentOnly = departmentKpiOnly(user);
+  const scope = departmentOnly ? await performanceTeamFor(user) : null;
+  if (scope && !performanceSubjectAllowed(scope, { subjectType, subjectId })) {
+    throw new KPIError('forbidden', 403);
+  }
+  const employee = scope?.subjects.find((person) => subjectType === 'employee' && person.id === String(subjectId));
+  const subject = employee
+    ? { subjectType, subjectId: employee.id, subjectName: employee.name }
+    : await resolveSubject(organizationId, subjectType, subjectId, subjectName);
   const id = scorecardId(organizationId, template.id, subject.subjectType, subject.subjectId, month);
 
-  if (await findOne('kpiScorecards', (item) => item.id === id)) {
-    throw new KPIError('kpi_scorecard_exists', 409, { id });
-  }
-
-  const scorecard = await create('kpiScorecards', {
+  const { doc, created } = await createIfAbsent('kpiScorecards', {
     id,
     organizationId,
     templateId: template.id,
@@ -298,20 +304,29 @@ export async function createScorecard({
     createdBy: actorId,
     updatedBy: actorId,
   });
-  return publicScorecard(scorecard, template);
+  if (!created) throw new KPIError('kpi_scorecard_exists', 409, { id });
+  return publicScorecard(doc, template, { departmentOnly });
 }
 
-export async function updateScorecard({ organizationId, id, patch, actorId }) {
+export async function updateScorecard({ organizationId, id, patch, actorId, user }) {
   const current = await findOne(
     'kpiScorecards',
     (item) => item.id === String(id) && organizationOf(item) === organizationId
   );
   if (!current) throw new KPIError('kpi_scorecard_not_found', 404);
+  const departmentOnly = departmentKpiOnly(user);
+  if (departmentOnly && !performanceSubjectAllowed(await performanceTeamFor(user), current)) {
+    throw new KPIError('forbidden', 403);
+  }
   // A finalised month is the record management signed. Reopen it deliberately
   // rather than letting a stray edit rewrite a grade already acted on.
   if (current.status === 'final') throw new KPIError('kpi_scorecard_final', 409);
+  if (patch?.expectedUpdatedAt != null && patch.expectedUpdatedAt !== current.updatedAt) {
+    throw new KPIError('kpi_scorecard_conflict', 409);
+  }
 
   const template = requireTemplate(current.templateId);
+  if (departmentOnly && patch?.incentives !== undefined) throw new KPIError('forbidden', 403);
   const entry = cleanEntry(template, patch);
   const next = {
     values: entry.values ?? current.values ?? {},
@@ -320,8 +335,9 @@ export async function updateScorecard({ organizationId, id, patch, actorId }) {
     notes: entry.notes ?? current.notes ?? '',
     updatedBy: actorId,
   };
-  const updated = await (await getStore()).update('kpiScorecards', current.id, next);
-  return publicScorecard(updated, template);
+  const updated = await (await getStore()).update('kpiScorecards', current.id, next, current);
+  if (!updated) throw new KPIError('kpi_scorecard_conflict', 409);
+  return publicScorecard(updated, template, { departmentOnly });
 }
 
 export async function setScorecardStatus({ organizationId, id, status, actorId }) {
@@ -351,7 +367,8 @@ export async function setScorecardStatus({ organizationId, id, status, actorId }
     finalizedAt: status === 'final' ? now() : null,
     finalizedBy: status === 'final' ? actorId : null,
     updatedBy: actorId,
-  });
+  }, current);
+  if (!updated) throw new KPIError('kpi_scorecard_conflict', 409);
   return publicScorecard(updated, template);
 }
 
@@ -362,6 +379,8 @@ export async function deleteScorecard({ organizationId, id }) {
   );
   if (!current) throw new KPIError('kpi_scorecard_not_found', 404);
   if (current.status === 'final') throw new KPIError('kpi_scorecard_final', 409);
-  await (await getStore()).remove('kpiScorecards', current.id);
+  if (!await (await getStore()).remove('kpiScorecards', current.id, current)) {
+    throw new KPIError('kpi_scorecard_conflict', 409);
+  }
   return { id: current.id };
 }

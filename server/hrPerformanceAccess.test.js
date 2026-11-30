@@ -34,3 +34,26 @@ test('missing or ambiguous Odoo identity fails closed, with no name or departmen
   assert.equal(scope.codes.size,0);
   assert.deepEqual([...scope.userIds],['manager']);
 });
+
+test('department KPI scope chooses one managed branch and rejects unrelated departments', () => {
+  const editor = { ...manager, permissions: [P.HR_KPI_DEPARTMENT_EDIT] };
+  const index = indexOf([
+    row(1, '100', null, { work_email: manager.email, department_id: [90, 'Executive'] }),
+    row(2, '200', null, { department_id: [10, 'Marketing'] }),
+    row(3, '300', 1, { department_id: [11, 'Content'] }),
+    row(4, '400', 1, { department_id: [20, 'Sales'] }),
+    row(5, '500', 1, { department_id: [90, 'Executive'] }),
+  ]);
+  index.departments = new Map([
+    [10, { id: 10, active: true, manager_id: [1, 'Manager'] }],
+    [11, { id: 11, active: true, parent_id: [10, 'Marketing'], manager_id: [1, 'Manager'] }],
+    [20, { id: 20, active: true, manager_id: [1, 'Manager'] }],
+  ]);
+  assert.equal(resolvePerformanceTeam(editor, [], index).codes.size, 0, 'two unrelated managed branches require a selection');
+  assert.deepEqual([...resolvePerformanceTeam({ ...editor, kpiDepartmentIds: [10] }, [], index).codes], ['200', '300']);
+  assert.deepEqual([...resolvePerformanceTeam({ ...editor, kpiDepartmentIds: [10, 20] }, [], index).codes], ['200', '300', '400']);
+  assert.equal(resolvePerformanceTeam({ ...editor, kpiDepartmentIds: [10, 90] }, [], index).codes.size, 0);
+  index.departments.delete(20);
+  assert.deepEqual([...resolvePerformanceTeam(editor, [], index).codes], ['200', '300']);
+  assert.equal(resolvePerformanceTeam(editor, [], { ...index, departmentsLoaded: false }).codes.size, 0);
+});

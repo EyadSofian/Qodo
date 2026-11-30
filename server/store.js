@@ -22,6 +22,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
@@ -194,19 +195,20 @@ class FileStore {
     return { doc: structuredClone(doc), created: true };
   }
 
-  async update(collection, id, patch) {
+  async update(collection, id, patch, expected) {
     const list = this.cache[collection] ?? [];
     const i = list.findIndex((d) => d.id === id);
-    if (i === -1) return null;
+    if (i === -1 || (expected && !isDeepStrictEqual(list[i], expected))) return null;
     list[i] = { ...list[i], ...patch, id, updatedAt: now() };
+    const updated = list[i];
     await this.flush();
-    return structuredClone(list[i]);
+    return structuredClone(updated);
   }
 
-  async remove(collection, id) {
+  async remove(collection, id, expected) {
     const list = this.cache[collection] ?? [];
     const i = list.findIndex((d) => d.id === id);
-    if (i === -1) return false;
+    if (i === -1 || (expected && !isDeepStrictEqual(list[i], expected))) return false;
     list.splice(i, 1);
     await this.flush();
     return true;
@@ -307,21 +309,22 @@ class PgStore {
     return { doc: await this.get(collection, doc.id), created: false };
   }
 
-  async update(collection, id, patch) {
-    const current = await this.get(collection, id);
+  async update(collection, id, patch, expected) {
+    const current = expected ?? await this.get(collection, id);
     if (!current) return null;
     const next = { ...current, ...patch, id, updatedAt: now() };
-    await this.pool.query(
-      'UPDATE documents SET data = $3, updated_at = now() WHERE collection = $1 AND id = $2',
-      [collection, id, next]
+    const { rowCount } = await this.pool.query(
+      `UPDATE documents SET data = $3, updated_at = now()
+       WHERE collection = $1 AND id = $2${expected ? ' AND data = $4::jsonb' : ''}`,
+      expected ? [collection, id, next, expected] : [collection, id, next]
     );
-    return next;
+    return rowCount ? next : null;
   }
 
-  async remove(collection, id) {
+  async remove(collection, id, expected) {
     const { rowCount } = await this.pool.query(
-      'DELETE FROM documents WHERE collection = $1 AND id = $2',
-      [collection, id]
+      `DELETE FROM documents WHERE collection = $1 AND id = $2${expected ? ' AND data = $3::jsonb' : ''}`,
+      expected ? [collection, id, expected] : [collection, id]
     );
     return rowCount > 0;
   }

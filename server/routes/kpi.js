@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { logActivity, requireAuth, requirePermission } from '../auth.js';
-import { PERMISSIONS } from '../../shared/permissions.js';
+import { logActivity, requireAuth } from '../auth.js';
+import { can, departmentKpiOnly, PERMISSIONS } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
 import { KPI_TEMPLATES } from '../../shared/kpi.js';
 import {
@@ -25,6 +25,16 @@ function fail(res, error) {
 
 router.use(requireAuth);
 
+function requireScorecardAccess(allowDepartment) {
+  return (req, res, next) => {
+    const allowed = departmentKpiOnly(req.user)
+      ? allowDepartment
+      : can(req.user, PERMISSIONS.HR_MANAGE);
+    if (allowed) return next();
+    return res.status(403).json({ error: 'forbidden', missing: PERMISSIONS.HR_MANAGE });
+  };
+}
+
 /** The catalogue is the same for every tenant, so anyone signed in may read it. */
 router.get('/catalogue', (_req, res) => {
   res.json({ templates: KPI_TEMPLATES });
@@ -46,7 +56,7 @@ router.get('/scorecards/:id', async (req, res) => {
   }
 });
 
-router.post('/scorecards', requirePermission(PERMISSIONS.HR_MANAGE), async (req, res) => {
+router.post('/scorecards', requireScorecardAccess(true), async (req, res) => {
   try {
     const scorecard = await createScorecard({
       organizationId: organizationOf(req.user),
@@ -56,6 +66,7 @@ router.post('/scorecards', requirePermission(PERMISSIONS.HR_MANAGE), async (req,
       subjectId: req.body?.subjectId,
       subjectName: req.body?.subjectName,
       actorId: req.user.id,
+      user: req.user,
     });
     await logActivity({
       actorId: req.user.id,
@@ -70,13 +81,14 @@ router.post('/scorecards', requirePermission(PERMISSIONS.HR_MANAGE), async (req,
   }
 });
 
-router.patch('/scorecards/:id', requirePermission(PERMISSIONS.HR_MANAGE), async (req, res) => {
+router.patch('/scorecards/:id', requireScorecardAccess(true), async (req, res) => {
   try {
     const scorecard = await updateScorecard({
       organizationId: organizationOf(req.user),
       id: req.params.id,
       patch: req.body,
       actorId: req.user.id,
+      user: req.user,
     });
     res.json({ scorecard });
   } catch (error) {
@@ -84,7 +96,7 @@ router.patch('/scorecards/:id', requirePermission(PERMISSIONS.HR_MANAGE), async 
   }
 });
 
-router.post('/scorecards/:id/status', requirePermission(PERMISSIONS.HR_MANAGE), async (req, res) => {
+router.post('/scorecards/:id/status', requireScorecardAccess(false), async (req, res) => {
   try {
     const scorecard = await setScorecardStatus({
       organizationId: organizationOf(req.user),
@@ -105,7 +117,7 @@ router.post('/scorecards/:id/status', requirePermission(PERMISSIONS.HR_MANAGE), 
   }
 });
 
-router.delete('/scorecards/:id', requirePermission(PERMISSIONS.HR_MANAGE), async (req, res) => {
+router.delete('/scorecards/:id', requireScorecardAccess(false), async (req, res) => {
   try {
     const removed = await deleteScorecard({
       organizationId: organizationOf(req.user),

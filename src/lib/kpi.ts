@@ -143,6 +143,7 @@ export interface KPIScorecard {
 
 export interface KPIOverview {
   permissions: { canRead: boolean; canManage: boolean; selfOnly: boolean };
+  departmentSubjects?: Array<{ id: string; name: string; type: 'employee' }>;
   templates: KPITemplateSummary[];
   periods: string[];
   scorecards: KPIScorecard[];

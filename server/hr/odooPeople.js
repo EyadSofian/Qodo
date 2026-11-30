@@ -76,7 +76,7 @@ async function loadIndex() {
   const [fields, departmentFields] = await Promise.all([existingFields('hr.employee', wanted), existingFields('hr.department', DEPARTMENT_FIELDS)]);
   const [rows, departments] = await Promise.all([
     searchRead('hr.employee', [], fields, { limit: 5000, context: { active_test: false } }),
-    searchRead('hr.department', [], departmentFields, { limit: 1000, context: { active_test: false } }).catch(() => []),
+    searchRead('hr.department', [], departmentFields, { limit: 1000, context: { active_test: false } }).catch(() => null),
   ]);
   return {
     at: Date.now(),
@@ -85,7 +85,8 @@ async function loadIndex() {
     byCode: uniqueMap(rows, (row) => (row.registration_number ? comparableCode(row.registration_number) : '')),
     byEmail: uniqueMap(rows, (row) => comparableEmail(row.work_email)),
     byName: uniqueMap(rows, (row) => comparableName(row.name)),
-    departments: new Map(departments.map((row) => [row.id, row])),
+    departments: new Map((departments ?? []).map((row) => [row.id, row])),
+    departmentsLoaded: departments !== null,
   };
 }
 
@@ -94,10 +95,11 @@ async function loadIndex() {
  * `timeoutMs` bounds the wait: a page render will not sit behind a 30-second
  * Odoo, it takes the last good index (or none) and the next render catches up.
  */
-export async function odooEmployeeIndex({ wait = true, timeoutMs = null } = {}) {
+export async function odooEmployeeIndex({ wait = true, timeoutMs = null, allowStale = true } = {}) {
   if (!odooConfigured()) return null;
-  const fresh = index && Date.now() - index.at < INDEX_TTL_MS;
-  if (fresh) return index;
+  const fresh = (value) => value && Date.now() - value.at < INDEX_TTL_MS;
+  const usable = (value) => allowStale || fresh(value) ? value : null;
+  if (fresh(index)) return index;
   if (!indexPromise) {
     indexPromise = loadIndex()
       .then((value) => {
@@ -114,14 +116,14 @@ export async function odooEmployeeIndex({ wait = true, timeoutMs = null } = {}) 
         indexPromise = null;
       });
   }
-  if (!wait) return index;
-  if (!timeoutMs) return indexPromise;
+  if (!wait) return usable(index);
+  if (!timeoutMs) return usable(await indexPromise);
   let timer;
   const timeout = new Promise((resolve) => {
     timer = setTimeout(() => resolve(index), timeoutMs);
   });
   try {
-    return await Promise.race([indexPromise ?? Promise.resolve(index), timeout]);
+    return usable(await Promise.race([indexPromise ?? Promise.resolve(index), timeout]));
   } finally {
     clearTimeout(timer);
   }

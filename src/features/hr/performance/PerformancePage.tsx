@@ -250,12 +250,13 @@ function Scorecards() {
 
 export function PerformancePage() {
   const { t, lang } = useHRText();
+  const { access } = useHR();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'scorecards' ? 'scorecards' : params.get('tab') === 'reviews' ? 'reviews' : 'overview';
   const period = /^\d{4}-\d{2}$/.test(params.get('period') ?? '') ? params.get('period')! : currentPeriod();
   const quarter = /^\d{4}-Q[1-4]$/.test(params.get('quarter') ?? '') ? params.get('quarter')! : currentQuarter();
   const reviewing = params.get('review');
-  const { data, error, loading, reload } = useHRQuery<PerformanceData>(tab === 'scorecards' ? null : hrApi.performance(period, quarter));
+  const { data, error, loading, reload } = useHRQuery<PerformanceData>(access?.departmentKpiOnly || tab === 'scorecards' ? null : hrApi.performance(period, quarter));
   const set = (key: string, value: string | null, replace = true) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -268,6 +269,15 @@ export function PerformancePage() {
     { id: 'reviews', label: t('التقييم الربع سنوي', 'Quarterly reviews'), icon: <ClipboardCheck size={14} aria-hidden="true" /> },
     { id: 'scorecards', label: t('بطاقات KPI', 'KPI scorecards'), icon: <Gauge size={14} aria-hidden="true" /> },
   ];
+
+  if (access?.departmentKpiOnly) {
+    return (
+      <div className="space-y-6">
+        <PageHeader eyebrow={t('الأداء', 'Performance')} title={t('مؤشرات أداء القسم', 'Department KPIs')} />
+        <Scorecards />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

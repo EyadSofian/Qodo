@@ -50,6 +50,7 @@ export const PERMISSIONS = {
   HR_PERSONNEL_MANAGE: 'hr.personnel.manage',
   HR_PERFORMANCE_REVIEW: 'hr.performance.review',
   HR_PERFORMANCE_TEAM_VIEW: 'hr.performance.team_view',
+  HR_KPI_DEPARTMENT_EDIT: 'hr.kpi.department_edit',
   HR_SETTINGS_MANAGE: 'hr.settings.manage',
   MANAGEMENT_VIEW: 'management.view',
   MANAGEMENT_MANAGE: 'management.manage',
@@ -316,6 +317,7 @@ export const HR_V2_PERMISSIONS = [
   PERMISSIONS.HR_PERSONNEL_MANAGE,
   PERMISSIONS.HR_PERFORMANCE_REVIEW,
   PERMISSIONS.HR_PERFORMANCE_TEAM_VIEW,
+  PERMISSIONS.HR_KPI_DEPARTMENT_EDIT,
   PERMISSIONS.HR_SETTINGS_MANAGE,
 ];
 
@@ -353,10 +355,14 @@ export function can(user, permission) {
   return permissionsFor(user).includes(permission);
 }
 
-/** A manager's read-only performance desk, without access to other HR areas. */
+export function departmentKpiOnly(user) {
+  return user?.role !== 'admin' && can(user, PERMISSIONS.HR_KPI_DEPARTMENT_EDIT);
+}
+
+/** Limited performance access without the general HR workspace. */
 export function performanceOnly(user) {
-  return can(user, PERMISSIONS.HR_PERFORMANCE_TEAM_VIEW)
-    && !can(user, PERMISSIONS.HR_VIEW) && !can(user, PERMISSIONS.HR_MANAGE);
+  return departmentKpiOnly(user) || (can(user, PERMISSIONS.HR_PERFORMANCE_TEAM_VIEW)
+    && !can(user, PERMISSIONS.HR_VIEW) && !can(user, PERMISSIONS.HR_MANAGE));
 }
 
 /**

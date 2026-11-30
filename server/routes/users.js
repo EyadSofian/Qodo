@@ -176,6 +176,14 @@ router.patch('/:id', requirePermission(PERMISSIONS.USERS_MANAGE), async (req, re
   if (req.body?.permissions !== undefined) {
     patch.permissions = normalisePermissions(req.body.permissions);
   }
+  if (req.body?.kpiDepartmentIds !== undefined) {
+    const ids = req.body.kpiDepartmentIds;
+    if (ids !== null && (!Array.isArray(ids) || !ids.length || ids.length > 20
+      || ids.some((id) => !Number.isSafeInteger(id) || id < 1))) {
+      return res.status(400).json({ error: 'invalid_department' });
+    }
+    patch.kpiDepartmentIds = ids === null ? null : [...new Set(ids)];
+  }
   if (req.body?.appIds !== undefined) patch.appIds = normaliseAppIds(req.body.appIds);
   if (req.body?.visibilityScope !== undefined) {
     patch.visibilityScope = normaliseScope(req.body.visibilityScope);
