@@ -1,3 +1,4 @@
+import { shortMediaUrl } from './mcpShortMedia.js';
 /**
  * Present media from data the tool has already authorized. A link can be
  * returned to the client, but only trusted media origins are fetched here.
@@ -130,8 +131,10 @@ export async function withMcpMedia(result, { pulseOrigin, allowResourceLinks = t
 
   const images = links.filter((link) => inlineAllowed(link, pulseOrigin)).slice(0, MAX_INLINE_IMAGES);
   const blocks = await Promise.all(images.map(inlineImage));
-  const linksBlock = { type: 'text', text: JSON.stringify({ media: links, ...(truncated ? { moreMedia: 'Read a smaller page or a more specific path for more media.' } : {}) }) };
-  const resourceLinks = allowResourceLinks ? links.filter((link) => !link.requiresSignIn).map((link) => ({
+  // The agent quotes these URLs: long signed CDN links become short redirects (mcpShortMedia.js).
+  const shown = links.map((link) => ({ ...link, url: shortMediaUrl(link.url) }));
+  const linksBlock = { type: 'text', text: JSON.stringify({ media: shown, ...(truncated ? { moreMedia: 'Read a smaller page or a more specific path for more media.' } : {}) }) };
+  const resourceLinks = allowResourceLinks ? shown.filter((link) => !link.requiresSignIn).map((link) => ({
     type: 'resource_link',
     uri: link.url,
     name: link.name,
