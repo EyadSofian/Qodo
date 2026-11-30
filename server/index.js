@@ -39,6 +39,7 @@ import notificationRoutes from './routes/notifications.js';
 import searchRoutes from './routes/search.js';
 import assistantRoutes from './routes/assistant.js';
 import mcpRoutes from './routes/mcp.js';
+import { shortMediaRedirect } from './mcpShortMedia.js';
 import mcpKeyRoutes from './routes/mcpKeys.js';
 import managementRoutes from './routes/management.js';
 import pushRoutes from './routes/push.js';
@@ -76,6 +77,8 @@ app.use((_req, res, next) => {
 // Outside agents (Nod) authenticate with a bearer token, not a session cookie,
 // so this is mounted before the cookie and HR-workspace guards.
 app.use('/api/mcp', mcpRoutes);
+// Public: redirects only to media URLs the MCP already returned (mcpShortMedia.js).
+app.get('/api/m/:id', shortMediaRedirect);
 
 app.use('/api', attachUser);
 app.use('/api', hrWorkspaceAccess);
