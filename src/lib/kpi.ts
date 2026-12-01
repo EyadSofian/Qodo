@@ -6,6 +6,8 @@ export type KPIStatus = 'draft' | 'final';
 export interface KPIIndicator {
   id: string;
   ar: string;
+  en?: string;
+  inputScale?: number;
   definition: string;
   weight: number;
   direction: KPIDirection;

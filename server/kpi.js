@@ -1,10 +1,8 @@
 /**
  * KPI scorecards — one stored document per person, per template, per month.
  *
- * The catalogue in `shared/kpiCatalogue.js` is versioned in code so every
- * tenant is judged against the same audited definitions, but a scorecard
- * stores the target each KPI was actually measured against. Revising a
- * catalogue default therefore never rewrites a month that has already closed.
+ * A scorecard stores target overrides applied to a month. Keep a template's
+ * ID and scoring definition stable after use and give policy revisions a new ID.
  *
  * Scoring itself is not stored. It is derived on read from the entry and the
  * template, which is what keeps a fixed rounding rule or a corrected band from
@@ -16,14 +14,8 @@ import { createIfAbsent, find, findOne, getStore, now } from './store.js';
 import { can, departmentKpiOnly, isActiveUser, PERMISSIONS } from '../shared/permissions.js';
 import { organizationOf } from '../shared/organization.js';
 import { performanceTeamFor, performanceSubjectAllowed } from './hr/performanceAccess.js';
-import {
-  KPI_CHECK_STATES,
-  KPI_STATUSES,
-  KPI_TEMPLATES,
-  kpiTemplateById,
-  kpiTemplateSummary,
-  scoreScorecard,
-} from '../shared/kpi.js';
+import { KPI_CHECK_STATES, KPI_STATUSES, kpiTemplateSummary, scoreScorecard } from '../shared/kpi.js';
+import { KPI_TEMPLATES, kpiTemplateById } from './kpiCatalogue.js';
 
 const CHECK_STATES = new Set(KPI_CHECK_STATES.map((state) => state.id));
 const MAX_NOTE = 500;
