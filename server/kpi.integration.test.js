@@ -39,6 +39,8 @@ const odooEmployees = [
   { id: 401, name: 'Department Manager', active: true, work_email: 'kpi-manager@test.local', department_id: [101, 'E-Learning'] },
   { id: 402, name: 'Instructional Designer', active: true, work_email: 'same@test.local', department_id: [103, 'Instructional Design'] },
   { id: 403, name: 'Other Department', active: true, work_email: 'other@test.local', department_id: [102, 'Sales'], parent_id: [401, 'Department Manager'] },
+  { id: 404, name: 'أحمد المِصري', active: true, registration_number: '704', department_id: [102, 'Sales'] },
+  { id: 405, name: 'Archived Designer', active: false, department_id: [103, 'Instructional Design'] },
 ];
 
 const odooDepartments = [
@@ -55,7 +57,7 @@ before(async () => {
     const [, , , model, method] = rpc.params.args;
     const records = model === 'hr.department' ? odooDepartments : model === 'hr.employee' ? odooEmployees : [];
     const result = method === 'fields_get'
-      ? Object.fromEntries(Object.keys(records.at(-1) ?? {}).map((field) => [field, {}]))
+      ? Object.fromEntries(records.flatMap((row) => Object.keys(row).map((field) => [field, {}])))
       : method === 'search_read' ? records : [];
     res.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result }));
   });
@@ -146,10 +148,28 @@ test('department KPI editors can file draft measurements and evidence only insid
   });
   assert.equal((await createDraft('o403')).status, 403);
   assert.equal((await createDraft('Some name', 'record')).status, 403);
-  const repeated = await Promise.all([createDraft('o402'), createDraft('o402')]);
+  const search = (query, selectedTemplate = templateId) => {
+    const params = new URLSearchParams({ templateId: selectedTemplate, q: query });
+    return request(`/kpi/subjects?${params}`, { cookie });
+  };
+  const found = await search('designer instructional');
+  assert.equal(found.status, 200);
+  assert.deepEqual(found.data.employees.map(({ odooId, department }) => [odooId, department]), [[402, 'Instructional Design']]);
+  assert.deepEqual((await search('Other Department')).data.employees, []);
+  assert.deepEqual((await search('Archived Designer')).data.employees, []);
+  assert.equal((await search('Other Department', 'hr_manager')).status, 403);
+
+  const createOdooDraft = (subjectOdooId) => request('/kpi/scorecards', {
+    method: 'POST', cookie, body: { templateId, period, subjectType: 'employee', subjectOdooId },
+  });
+  assert.equal((await createOdooDraft(403)).status, 403);
+  const repeated = await Promise.all([createOdooDraft(402), createOdooDraft(402)]);
   assert.deepEqual(repeated.map(({ status }) => status).sort(), [201, 409]);
   const card = repeated.find(({ status }) => status === 201).data.scorecard;
   assert.equal(card.subjectName, 'Instructional Designer');
+  assert.equal(card.subjectOdooId, 402);
+  assert.equal(card.subjectId, 'o402');
+  assert.equal((await createDraft('o402')).status, 409);
   const path = `/kpi/scorecards/${card.id}`;
   const edit = (body) => request(path, { method: 'PATCH', cookie, body });
   const measured = await edit({ values: {
@@ -236,6 +256,24 @@ test('the catalogue is readable by anyone signed in and filing a card is not', a
     body: { templateId: 'hr_manager', period: '2026-07', subjectType: 'user', subjectId: memberId },
   });
   assert.equal(observerRefused.status, 403, 'hr.view alone must not be able to file a scorecard');
+});
+
+test('HR finds Arabic Odoo names and assigns cards to employees without a Qodo HR record', async () => {
+  const params = new URLSearchParams({ q: 'احمد المصري', templateId: 'sales_operations_manager' });
+  const path = `/kpi/subjects?${params}`;
+  assert.equal((await request(path, { cookie: memberCookie })).status, 403);
+  assert.equal((await request(path, { cookie: observerCookie })).status, 403);
+  const found = await request(path, { cookie: adminCookie });
+  assert.equal(found.status, 200);
+  assert.deepEqual(found.data.employees.map(({ odooId, employeeCode }) => [odooId, employeeCode]), [[404, '704']]);
+  const body = { templateId: 'sales_operations_manager', period: '2026-12', subjectType: 'employee' };
+  assert.equal((await request('/kpi/scorecards', { method: 'POST', cookie: adminCookie, body: { ...body, subjectOdooId: 405 } })).status, 404);
+  const created = await request('/kpi/scorecards', { method: 'POST', cookie: adminCookie, body: { ...body, subjectOdooId: 404 } });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.scorecard.subjectOdooId, 404);
+  assert.equal(created.data.scorecard.subjectId, '704');
+  const read = await request(`/kpi/scorecards/${created.data.scorecard.id}`, { cookie: adminCookie });
+  assert.equal(read.data.scorecard.subjectOdooId, 404);
 });
 
 test('a scorecard scores what was recorded and refuses what the template does not declare', async () => {

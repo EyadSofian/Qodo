@@ -9,6 +9,7 @@ import {
   kpiCatalogueFor,
   kpiOverviewFor,
   kpiScorecardFor,
+  searchKpiEmployees,
   setScorecardStatus,
   updateScorecard,
 } from '../kpi.js';
@@ -51,6 +52,14 @@ router.get('/overview', async (req, res) => {
   }
 });
 
+router.get('/subjects', requireScorecardAccess(true), async (req, res) => {
+  try {
+    res.json({ employees: await searchKpiEmployees(req.user, req.query.templateId, req.query.q) });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
 router.get('/scorecards/:id', async (req, res) => {
   try {
     res.json({ scorecard: await kpiScorecardFor(req.user, req.params.id) });
@@ -68,6 +77,7 @@ router.post('/scorecards', requireScorecardAccess(true), async (req, res) => {
       subjectType: req.body?.subjectType,
       subjectId: req.body?.subjectId,
       subjectName: req.body?.subjectName,
+      subjectOdooId: req.body?.subjectOdooId,
       actorId: req.user.id,
       user: req.user,
     });

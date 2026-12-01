@@ -2,7 +2,7 @@ import { departmentKpiOnly, performanceOnly } from '../../shared/permissions.js'
 import { organizationOf } from '../../shared/organization.js';
 import { find } from '../store.js';
 import { organizationState } from '../hrModule.js';
-import { comparableCode, comparableEmail, odooEmployeeIndex } from './odooPeople.js';
+import { comparableCode, comparableEmail, odooDepartmentName, odooEmployeeIndex } from './odooPeople.js';
 import { odooResolver } from './odooHR.js';
 import { ownOdooEmployee, teamOdooIds } from './teamReach.js';
 
@@ -54,6 +54,25 @@ function kpiDepartmentIds(user, employee, departments) {
     .map(({ id }) => id)]);
 }
 
+export function kpiOdooEmployee(resolver, index, profileCodes, row) {
+  const person = resolver.person(row.id);
+  const odooCode = `o${row.id}`;
+  const linkedProfile = resolver.odooFor(person.code)?.id === row.id ? person : null;
+  const keepsCode = linkedProfile || (person.code && !profileCodes.has(person.code)
+    && (person.code === odooCode || index.byCode.get(comparableCode(person.code))?.id === row.id));
+  const odooName = String(row.name || '');
+  return {
+    code: keepsCode ? person.code : odooCode,
+    odooId: row.id,
+    odooName,
+    nameArabic: linkedProfile?.nameArabic || '',
+    nameEnglish: linkedProfile?.nameEnglish || odooName,
+    title: row.job_title || linkedProfile?.title || '',
+    registrationNumber: String(row.registration_number || ''),
+    department: odooDepartmentName(row).split(' / ').at(-1) || linkedProfile?.department || '',
+  };
+}
+
 /** KPI edits require a verified Odoo identity and a verified department scope. */
 export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
   const divisionScoped = departmentKpiOnly(user);
@@ -61,7 +80,8 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
   const resolver = odooResolver(profiles, lookup);
   const root = index ? ownOdooEmployee(user, profiles, resolver, index) : null;
   const departments = index?.departments ?? new Map();
-  const departmentIds = divisionScoped && index?.departmentsLoaded !== false
+  const odooDepartmentsAvailable = Boolean(index && index.departmentsLoaded !== false);
+  const departmentIds = divisionScoped && odooDepartmentsAvailable
     ? kpiDepartmentIds(user, root, departments)
     : new Set();
   const byDepartmentId = new Map([...departmentIds].map((id) => [id, catalogueDepartmentFor(departments, id)]));
@@ -71,16 +91,16 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
     ? new Set((index?.rows ?? []).filter((row) => row.active && departmentIds.has(row.department_id?.[0])).map((row) => row.id))
     : root ? teamOdooIds(index.rows, root.id) : new Set();
   if (root && !divisionScoped) odooIds.add(root.id);
+  const profileCodes = new Set(profiles.map(({ employeeCode }) => employeeCode));
   const people = [...odooIds].map((id) => {
-    const person = resolver.person(id);
-    if (!divisionScoped || !person.code) return person;
-    const syntheticCode = `o${id}`;
-    const keepsCode = person.inHrFile || (!profiles.some((profile) => profile.employeeCode === person.code)
-      && (person.code === syntheticCode || index.byCode.get(comparableCode(person.code))?.id === id));
-    const code = keepsCode ? person.code : syntheticCode;
+    if (!divisionScoped) return resolver.person(id);
+    const person = kpiOdooEmployee(resolver, index, profileCodes, index.byId.get(id));
     const department = departmentFor(id);
-    if (department) subjectKpiDepartments.set(`employee:${code}`, department);
-    return keepsCode ? person : { ...person, code };
+    if (department) {
+      subjectKpiDepartments.set(`employee:${person.code}`, department);
+      subjectKpiDepartments.set(`odoo:${id}`, department);
+    }
+    return person;
   });
   const codes = new Set(people.map((person) => person.code).filter(Boolean));
   const userIds = new Set(divisionScoped ? [] : [user.id]);
@@ -106,9 +126,10 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
     id: person.code,
     name: person.nameArabic || person.nameEnglish || person.code,
     type: 'employee',
+    person,
   }));
   return {
-    codes, userIds, subjects, subjectKpiDepartments,
+    codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable,
     kpiDepartments: divisionScoped ? new Set([...byDepartmentId.values()].filter(Boolean)) : null,
   };
 }

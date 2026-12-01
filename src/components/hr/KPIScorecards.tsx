@@ -28,6 +28,7 @@ import {
 import { api, errorMessage } from '../../lib/api';
 import { cx } from '../../lib/utils';
 import { Avatar, EmptyState, Field, Modal, Spinner, useToast } from '../ui';
+import { KPISubjectSearch } from './KPISubjectSearch';
 import {
   KPI_CHECK_LABELS,
   KPI_CHECK_ORDER,
@@ -36,16 +37,13 @@ import {
   formatPeriod,
   formatScore,
   type KPIAudience,
+  type KPIOdooEmployee,
   type KPIOverview,
   type KPIScoredGroup,
   type KPIScorecard,
   type KPITemplate,
   type KPITemplateSummary,
 } from '../../lib/kpi';
-
-type Subject = { id: string; name: string; type: 'employee' | 'user'; department?: string };
-
-const keyForSubject = (subject: Subject) => `${subject.type}:${subject.id}`;
 
 const departmentLabels: Record<string, { ar: string; en: string }> = {
   hr: { ar: 'الموارد البشرية', en: 'Human Resources' },
@@ -58,11 +56,9 @@ const departmentLabel = (id: string, lang: 'ar' | 'en') => departmentLabels[id]?
 
 export function KPIScorecards({
   lang,
-  subjects,
   canManage,
 }: {
   lang: 'ar' | 'en';
-  subjects: Subject[];
   canManage: boolean;
 }) {
   const l = (ar: string, en: string) => (lang === 'en' ? en : ar);
@@ -260,7 +256,6 @@ export function KPIScorecards({
           initialTemplateId={creating}
           templates={visibleTemplates}
           initialPeriod={period === 'all' ? currentPeriod() : period}
-          subjects={overview.departmentSubjects ?? subjects}
           allowManualSubject={!departmentOnly}
           onClose={() => setCreating(null)}
           onCreated={async (id, createdPeriod) => {
@@ -480,7 +475,6 @@ function ScorecardRow({ card, lang, onOpen }: { card: KPIScorecard; lang: 'ar' |
 function NewScorecard({
   lang,
   templates,
-  subjects,
   allowManualSubject,
   initialTemplateId,
   initialPeriod,
@@ -490,7 +484,6 @@ function NewScorecard({
 }: {
   lang: 'ar' | 'en';
   templates: KPITemplateSummary[];
-  subjects: Subject[];
   allowManualSubject: boolean;
   initialTemplateId: string;
   initialPeriod: string;
@@ -500,34 +493,25 @@ function NewScorecard({
 }) {
   const l = (ar: string, en: string) => (lang === 'en' ? en : ar);
   const [templateId, setTemplateId] = useState(initialTemplateId || templates[0]?.id || '');
-  // `record:` is the escape hatch the workbooks themselves need — they grade
-  // people who have no workspace account yet.
-  const [selectedSubject, setSelectedSubject] = useState('');
+  const [employee, setEmployee] = useState<KPIOdooEmployee | null>(null);
+  const [byName, setByName] = useState(false);
   const templateDepartment = templates.find((template) => template.id === templateId)?.department;
-  const eligibleSubjects = allowManualSubject ? subjects : subjects.filter((subject) => subject.department === templateDepartment);
-  const selectionAvailable = (allowManualSubject && selectedSubject === 'record:')
-    || eligibleSubjects.some((subject) => keyForSubject(subject) === selectedSubject);
-  const defaultSubject = allowManualSubject ? 'record:' : '';
-  const subjectKey = selectionAvailable
-    ? selectedSubject
-    : eligibleSubjects[0] ? keyForSubject(eligibleSubjects[0]) : defaultSubject;
   const [typedName, setTypedName] = useState('');
   const [period, setPeriod] = useState(initialPeriod);
   const [saving, setSaving] = useState(false);
-  const byName = subjectKey === 'record:';
+  const canSubmit = Boolean(templateId && period && (byName ? typedName.trim() : employee));
 
   const submit = async () => {
-    const [subjectType, ...rest] = subjectKey.split(':');
-    const subjectId = byName ? typedName.trim() : rest.join(':');
-    if (!templateId || !subjectId) return;
+    if (!canSubmit) return;
+    const subject = byName
+      ? { subjectType: 'record', subjectId: typedName.trim(), subjectName: typedName.trim() }
+      : { subjectType: 'employee', subjectOdooId: employee?.odooId };
     setSaving(true);
     try {
       const { scorecard } = await api.post<{ scorecard: KPIScorecard }>('/kpi/scorecards', {
         templateId,
         period,
-        subjectType,
-        subjectId,
-        subjectName: byName ? typedName.trim() : undefined,
+        ...subject,
       });
       await onCreated(scorecard.id, scorecard.period);
     } catch (requestError) {
@@ -548,7 +532,7 @@ function NewScorecard({
           <button
             className="btn-primary"
             onClick={() => void submit()}
-            disabled={saving || (byName ? !typedName.trim() : !subjectKey)}
+            disabled={saving || !canSubmit}
           >
             {saving ? <Spinner size={16} /> : <Plus size={16} />} {l('إنشاء', 'Create')}
           </button>
@@ -557,7 +541,11 @@ function NewScorecard({
     >
       <div className="space-y-4">
         <Field label={l('البطاقة', 'Template')}>
-          <select className="field" value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
+          <select className="field" value={templateId} onChange={(event) => {
+            const next = templates.find(({ id }) => id === event.target.value);
+            if (!allowManualSubject && next?.department !== templateDepartment) setEmployee(null);
+            setTemplateId(event.target.value);
+          }}>
             {templates.map((template) => (
               <option key={template.id} value={template.id}>
                 {l(template.ar, template.en)} — {template.audience === 'manager' ? l('مدير', 'Manager') : l('موظف', 'Employee')}
@@ -565,32 +553,26 @@ function NewScorecard({
             ))}
           </select>
         </Field>
-        <Field label={l('الشخص', 'Subject')}>
-          <select className="field" value={subjectKey} onChange={(event) => setSelectedSubject(event.target.value)}>
-            {!allowManualSubject && !eligibleSubjects.length && (
-              <option value="">{l('مفيش موظفين متاحين للقالب ده.', 'No employees are available for this template.')}</option>
-            )}
-            {eligibleSubjects.map((subject) => (
-              <option key={keyForSubject(subject)} value={keyForSubject(subject)}>
-                {subject.name}
-              </option>
-            ))}
-            {allowManualSubject && <option value="record:">{l('— اسم يدوي (بدون حساب) —', '— Type a name (no account) —')}</option>}
-          </select>
-        </Field>
-        {byName && (
-          <Field
-            label={l('الاسم', 'Name')}
-            hint={l('لحد لسه معندوش حساب على النظام.', 'For somebody who has no workspace account yet.')}
-          >
-            <input
-              className="field"
-              value={typedName}
-              onChange={(event) => setTypedName(event.target.value)}
-              placeholder={l('مثال: شاهندة سمير', 'e.g. Shahenda Samir')}
+        <div>
+          {byName ? (
+            <Field label={l('الاسم', 'Name')} hint={l('لسجل موظف قديم من غير ربط بـ Odoo.', 'For a legacy employee record without an Odoo link.')}>
+              <input className="field" value={typedName} onChange={(event) => setTypedName(event.target.value)} />
+            </Field>
+          ) : (
+            <KPISubjectSearch
+              key={allowManualSubject ? 'all' : templateDepartment}
+              lang={lang}
+              templateId={templateId}
+              value={employee}
+              onChange={setEmployee}
             />
-          </Field>
-        )}
+          )}
+          {allowManualSubject && (
+            <button type="button" className="mt-2 inline-flex min-h-8 items-center text-xs font-semibold text-brand-700 hover:underline" onClick={() => setByName((current) => !current)}>
+              {byName ? l('ابحث في Odoo', 'Search Odoo') : l('إدخال اسم يدوي', 'Enter a name manually')}
+            </button>
+          )}
+        </div>
         <Field label={l('الشهر', 'Month')}>
           <input className="field ltr" type="month" value={period} onChange={(event) => setPeriod(event.target.value)} />
         </Field>
@@ -1060,5 +1042,3 @@ function GroupPanel({
     </section>
   );
 }
-
-export type { Subject as KPISubject };

@@ -120,6 +120,16 @@ export interface KPIResult {
   completeness: { kpis: number; measured: number; checks: number; answered: number; complete: boolean };
 }
 
+export interface KPIOdooEmployee {
+  odooId: number;
+  employeeCode: string;
+  nameArabic: string;
+  nameEnglish: string;
+  odooName: string;
+  title: string;
+  department: string;
+}
+
 export interface KPIScorecard {
   id: string;
   templateId: string;
@@ -127,8 +137,9 @@ export interface KPIScorecard {
   templateAr: string;
   templateEn: string;
   period: string;
-  subjectType: 'employee' | 'user';
+  subjectType: 'employee' | 'user' | 'record';
   subjectId: string;
+  subjectOdooId?: number;
   subjectName: string;
   status: KPIStatus;
   notes: string;
