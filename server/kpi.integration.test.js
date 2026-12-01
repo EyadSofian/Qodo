@@ -22,10 +22,29 @@ let observerCookie;
 let memberId;
 let odoo;
 
+const learningTemplate = {
+  id: 'instructional_designer', department: 'elearning', audience: 'employee',
+  ar: 'مصمم تعليمي', en: 'Instructional Designer (ID)',
+  descAr: 'قالب اختباري', descEn: 'Test template', sourceFile: 'Test catalogue', checklistMode: 'none',
+  groups: [{
+    id: 'delivery', ar: 'التسليم', en: 'Delivery', weight: 100, minimumRatio: null, incentiveBands: null, checklist: [],
+    kpis: [{
+      id: 'ID-01', ar: 'التسليم', en: 'Delivery', weight: 100, target: 0.5,
+      direction: 'higher', unit: 'نسبة', inputScale: 100, bands: null,
+    }],
+  }],
+};
+
 const odooEmployees = [
-  { id: 401, name: 'Department Manager', active: true, work_email: 'kpi-manager@test.local', department_id: [101, 'Marketing'] },
-  { id: 402, name: 'Same Department', active: true, work_email: 'same@test.local', department_id: [101, 'Marketing'] },
+  { id: 401, name: 'Department Manager', active: true, work_email: 'kpi-manager@test.local', department_id: [101, 'E-Learning'] },
+  { id: 402, name: 'Instructional Designer', active: true, work_email: 'same@test.local', department_id: [103, 'Instructional Design'] },
   { id: 403, name: 'Other Department', active: true, work_email: 'other@test.local', department_id: [102, 'Sales'], parent_id: [401, 'Department Manager'] },
+];
+
+const odooDepartments = [
+  { id: 101, name: 'E-Learning', active: true, manager_id: [401, 'Department Manager'], parent_id: false },
+  { id: 102, name: 'Sales', active: true, manager_id: false, parent_id: false },
+  { id: 103, name: 'Instructional Design', active: true, manager_id: [401, 'Department Manager'], parent_id: [101, 'E-Learning'] },
 ];
 
 before(async () => {
@@ -34,9 +53,10 @@ before(async () => {
     for await (const chunk of req) body += chunk;
     const rpc = JSON.parse(body);
     const [, , , model, method] = rpc.params.args;
+    const records = model === 'hr.department' ? odooDepartments : model === 'hr.employee' ? odooEmployees : [];
     const result = method === 'fields_get'
-      ? Object.fromEntries(Object.keys(odooEmployees[2]).map((field) => [field, {}]))
-      : model === 'hr.employee' && method === 'search_read' ? odooEmployees : [];
+      ? Object.fromEntries(Object.keys(records.at(-1) ?? {}).map((field) => [field, {}]))
+      : method === 'search_read' ? records : [];
     res.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result }));
   });
   await new Promise((resolve) => odoo.listen(0, '127.0.0.1', resolve));
@@ -57,6 +77,7 @@ before(async () => {
       ODOO_LOGIN: 'app',
       ODOO_API_KEY: 'test-key',
       ODOO_UID: '1',
+      KPI_EXTRA_TEMPLATES_JSON: JSON.stringify([learningTemplate]),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -90,7 +111,7 @@ test('department KPI editors can file draft measurements and evidence only insid
   const editor = await request('/users', {
     method: 'POST', cookie: admin,
     body: {
-      name: 'Department Manager', email, password, role: 'manager', department: 'marketing',
+      name: 'Department Manager', email, password, role: 'member', department: 'training',
       permissions: [PERMISSIONS.APPS_VIEW, PERMISSIONS.HR_KPI_DEPARTMENT_EDIT, PERMISSIONS.HR_RECRUITMENT_REQUEST, PERMISSIONS.HR_MANAGE],
     },
   });
@@ -104,7 +125,7 @@ test('department KPI editors can file draft measurements and evidence only insid
     assert.equal((await request(path, { cookie })).status, 403, path);
   }
 
-  const templateId = 'hr_manager';
+  const templateId = 'instructional_designer';
   const period = '2026-11';
   const createDraft = (subjectId, subjectType = 'employee') => request('/kpi/scorecards', {
     method: 'POST', cookie, body: { templateId, period, subjectId, subjectType },
@@ -114,14 +135,15 @@ test('department KPI editors can file draft measurements and evidence only insid
   const repeated = await Promise.all([createDraft('o402'), createDraft('o402')]);
   assert.deepEqual(repeated.map(({ status }) => status).sort(), [201, 409]);
   const card = repeated.find(({ status }) => status === 201).data.scorecard;
-  assert.equal(card.subjectName, 'Same Department');
+  assert.equal(card.subjectName, 'Instructional Designer');
   const path = `/kpi/scorecards/${card.id}`;
   const edit = (body) => request(path, { method: 'PATCH', cookie, body });
   const measured = await edit({ values: {
-    'kpi-1-1': { target: 5, actual: 4, note: 'https://engosoft.com/evidence' },
+    'ID-01': { actual: 0.4, note: 'https://engosoft.com/evidence' },
   } });
   assert.equal(measured.status, 200);
-  assert.equal(measured.data.scorecard.values['kpi-1-1'].note, 'https://engosoft.com/evidence');
+  assert.equal(measured.data.scorecard.values['ID-01'].note, 'https://engosoft.com/evidence');
+  assert.equal(measured.data.scorecard.result.approved.percent, 80);
   assert.equal(measured.data.scorecard.incentives, undefined);
   assert.equal((await edit({ notes: 'Outdated', expectedUpdatedAt: 'earlier' })).status, 409);
   assert.equal((await edit({ incentives: {} })).status, 403);
@@ -130,6 +152,7 @@ test('department KPI editors can file draft measurements and evidence only insid
 
   const overview = await request('/kpi/overview', { cookie });
   assert.deepEqual(overview.data.departmentSubjects.map(({ id }) => id), ['o401', 'o402']);
+  assert.ok(overview.data.templates.some(({ id, department }) => id === templateId && department === 'elearning'));
   assert.deepEqual(overview.data.scorecards.map(({ id }) => id), [card.id]);
 });
 
@@ -185,7 +208,7 @@ test('the catalogue is readable by anyone signed in and filing a card is not', a
   assert.equal((await request('/kpi/catalogue')).status, 401);
   const catalogue = await request('/kpi/catalogue', { cookie: memberCookie });
   assert.equal(catalogue.status, 200);
-  assert.equal(catalogue.data.templates.length, 5);
+  assert.deepEqual(catalogue.data.templates.filter(({ department }) => department === 'elearning'), [learningTemplate]);
 
   // Reading the catalogue is not permission to grade anyone with it.
   const refused = await request('/kpi/scorecards', {
@@ -317,7 +340,7 @@ test('a member reads their own scorecard and nobody else’s', async () => {
   const overview = await request('/kpi/overview', { cookie: memberCookie });
   assert.equal(overview.status, 200);
   assert.equal(overview.data.permissions.selfOnly, true);
-  assert.equal(overview.data.templates.length, 5, 'the catalogue is not a secret');
+  assert.ok(overview.data.templates.some(({ id }) => id === 'instructional_designer'));
   assert.ok(overview.data.scorecards.length >= 1);
   assert.ok(
     overview.data.scorecards.every((card) => card.subjectId === memberId),

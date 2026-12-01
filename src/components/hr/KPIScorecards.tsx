@@ -3,7 +3,7 @@
  *
  * Two audiences share one screen because they share one question — "did this
  * month reach its target" — and the workbooks they came from only differ in
- * how a target is weighted. The catalogue rail offers the five approved cards;
+ * how a target is weighted. The catalogue groups the templates by department;
  * the list below is every month already filed; the editor is the workbook,
  * without the formulas anyone could overwrite.
  */
@@ -45,6 +45,15 @@ import {
 
 type Subject = { id: string; name: string; type: 'employee' | 'user' };
 
+const departmentLabels: Record<string, { ar: string; en: string }> = {
+  hr: { ar: 'الموارد البشرية', en: 'Human Resources' },
+  sales: { ar: 'المبيعات والعمليات', en: 'Sales & Operations' },
+  marketing: { ar: 'التسويق', en: 'Marketing' },
+  elearning: { ar: 'التعليم الإلكتروني', en: 'E-Learning' },
+};
+
+const departmentLabel = (id: string, lang: 'ar' | 'en') => departmentLabels[id]?.[lang] ?? id;
+
 export function KPIScorecards({
   lang,
   subjects,
@@ -60,6 +69,7 @@ export function KPIScorecards({
   const [templates, setTemplates] = useState<KPITemplate[]>([]);
   const [error, setError] = useState('');
   const [audience, setAudience] = useState<KPIAudience | 'all'>('all');
+  const [department, setDepartment] = useState('all');
   const [period, setPeriod] = useState('all');
   const [creating, setCreating] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -82,14 +92,14 @@ export function KPIScorecards({
     void load();
   }, []);
 
-  const scorecards = useMemo(() => {
-    if (!overview) return [];
-    return overview.scorecards.filter(
-      (card) =>
-        (audience === 'all' || card.audience === audience)
-        && (period === 'all' || card.period === period)
-    );
-  }, [overview, audience, period]);
+  const visibleTemplates = useMemo(() => overview?.templates.filter(
+    (template) => (department === 'all' || template.department === department)
+      && (audience === 'all' || template.audience === audience)
+  ) ?? [], [overview, department, audience]);
+  const visibleTemplateIds = useMemo(() => new Set(visibleTemplates.map(({ id }) => id)), [visibleTemplates]);
+  const scorecards = useMemo(() => overview?.scorecards.filter(
+    (card) => visibleTemplateIds.has(card.templateId) && (period === 'all' || card.period === period)
+  ) ?? [], [overview, visibleTemplateIds, period]);
 
   if (!overview && !error) {
     return (
@@ -111,16 +121,16 @@ export function KPIScorecards({
     );
   }
 
-  const graded = scorecards.filter((card) => card.result.approved.percent !== null);
+  const finalCards = scorecards.filter((card) => card.status === 'final');
+  const graded = finalCards.filter((card) => card.result.approved.percent !== null);
   const average = graded.length
     ? graded.reduce((sum, card) => sum + (card.result.approved.percent ?? 0), 0) / graded.length
     : null;
-  const finalised = scorecards.filter((card) => card.status === 'final').length;
+  const finalised = finalCards.length;
   const departmentOnly = overview.departmentSubjects !== undefined;
   const canCreate = canManage || Boolean(overview.departmentSubjects?.length);
-  const visibleTemplates = overview.templates.filter(
-    (template) => audience === 'all' || template.audience === audience
-  );
+  const departments = [...new Set(overview.templates.map((template) => template.department))]
+    .sort((left, right) => departmentLabel(left, lang).localeCompare(departmentLabel(right, lang), lang));
 
   return (
     <div className="space-y-5">
@@ -131,7 +141,7 @@ export function KPIScorecards({
               <span className="hr-num text-4xl font-semibold text-navy">{formatPercent(average)}</span>
               <span className="text-[13px] font-bold text-ink-muted">{l('متوسط الدرجة المعتمدة', 'Average approved score')}</span>
             </div>
-            <RatingBar scorecards={scorecards} lang={lang} />
+            <RatingBar scorecards={finalCards} lang={lang} />
           </div>
           <div className="grid grid-cols-3 gap-2 lg:w-72">
             <StatPill label={l('بطاقة', 'Cards')} value={String(scorecards.length)} />
@@ -160,6 +170,18 @@ export function KPIScorecards({
             ))}
           </div>
           <select
+            aria-label={l('القسم', 'Department')}
+            className="field h-9 w-auto min-w-[9.5rem] py-0 text-[13px]"
+            value={department}
+            onChange={(event) => setDepartment(event.target.value)}
+          >
+            <option value="all">{l('كل الأقسام', 'All departments')}</option>
+            {departments.map((id) => (
+              <option key={id} value={id}>{departmentLabel(id, lang)}</option>
+            ))}
+          </select>
+          <select
+            aria-label={l('الشهر', 'Month')}
             className="field h-9 w-auto min-w-[9.5rem] py-0 text-[13px]"
             value={period}
             onChange={(event) => setPeriod(event.target.value)}
@@ -172,7 +194,7 @@ export function KPIScorecards({
           <button className="btn-ghost btn-sm ms-auto" onClick={() => void load()} aria-label={l('تحديث', 'Refresh')}>
             <RefreshCw size={15} />
           </button>
-          {canCreate && (
+          {canCreate && visibleTemplates.length > 0 && (
             <button className="btn-primary btn-sm" onClick={() => setCreating('')}>
               <Plus size={15} /> {l('بطاقة جديدة', 'New scorecard')}
             </button>
@@ -182,15 +204,18 @@ export function KPIScorecards({
 
       <section>
         <h2 className="hr-eyebrow mb-2 px-1">
-          {l('البطاقات المعتمدة', 'Approved templates')}
+          {l('قوالب بطاقات الأداء', 'Scorecard templates')}
         </h2>
+        {visibleTemplates.length === 0 && (
+          <p className="px-1 text-sm text-ink-muted">{l('مفيش قوالب للفلاتر دي.', 'No templates match these filters.')}</p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visibleTemplates.map((template) => (
             <TemplateCard
               key={template.id}
               template={template}
               lang={lang}
-              count={overview.scorecards.filter((card) => card.templateId === template.id).length}
+              count={scorecards.filter((card) => card.templateId === template.id).length}
               onStart={canCreate ? () => setCreating(template.id) : null}
             />
           ))}
@@ -217,7 +242,9 @@ export function KPIScorecards({
             icon={<Gauge size={26} />}
             title={l('مفيش بطاقات لسه', 'No scorecards yet')}
             body={canCreate
-              ? l('اختار بطاقة من فوق وابدأ بيها شهر جديد.', 'Pick a template above and start a month with it.')
+              ? (visibleTemplates.length
+                ? l('اختار قالب من فوق وابدأ بيه شهر جديد.', 'Pick a template above and start a month with it.')
+                : l('غيّر الفلاتر عشان تظهر القوالب المتاحة.', 'Change the filters to see available templates.'))
               : departmentOnly
                 ? l('مفيش موظفين ظاهرين لقسمك حاليًا. لو ده مش المتوقع، راجع مسؤول النظام.', 'No employees are available for your department right now. Contact your administrator if this is unexpected.')
                 : undefined}
@@ -229,12 +256,14 @@ export function KPIScorecards({
         <NewScorecard
           lang={lang}
           initialTemplateId={creating}
-          templates={overview.templates}
+          templates={visibleTemplates}
+          initialPeriod={period === 'all' ? currentPeriod() : period}
           subjects={overview.departmentSubjects ?? subjects}
           allowManualSubject={!departmentOnly}
           onClose={() => setCreating(null)}
-          onCreated={async (id) => {
+          onCreated={async (id, createdPeriod) => {
             setCreating(null);
+            setPeriod((current) => current === 'all' ? current : createdPeriod);
             await load();
             setOpenId(id);
           }}
@@ -339,7 +368,7 @@ function TemplateCard({
   const accent = manager ? '#0B2545' : '#1D6FB8';
 
   return (
-    <article className="card group relative flex flex-col overflow-hidden p-4 transition-shadow hover:shadow-lift">
+    <article className="card relative flex flex-col overflow-hidden p-4 transition-shadow hover:shadow-lift">
       <span className="absolute inset-x-0 top-0 h-0.5" style={{ backgroundColor: accent }} aria-hidden="true" />
       <div className="flex items-start justify-between gap-2">
         <span
@@ -372,7 +401,7 @@ function TemplateCard({
         <button
           type="button"
           onClick={onStart}
-          className="btn-ghost btn-sm mt-3.5 w-full opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
+          className="btn-ghost btn-sm mt-3.5 w-full"
         >
           <Plus size={14} /> {l('ابدأ شهر بالبطاقة دي', 'Start a month')}
         </button>
@@ -452,6 +481,7 @@ function NewScorecard({
   subjects,
   allowManualSubject,
   initialTemplateId,
+  initialPeriod,
   onClose,
   onCreated,
   onError,
@@ -461,8 +491,9 @@ function NewScorecard({
   subjects: Subject[];
   allowManualSubject: boolean;
   initialTemplateId: string;
+  initialPeriod: string;
   onClose: () => void;
-  onCreated: (id: string) => void | Promise<void>;
+  onCreated: (id: string, period: string) => void | Promise<void>;
   onError: (message: string) => void;
 }) {
   const l = (ar: string, en: string) => (lang === 'en' ? en : ar);
@@ -471,7 +502,7 @@ function NewScorecard({
   // people who have no workspace account yet.
   const [subjectKey, setSubjectKey] = useState(subjects[0] ? `${subjects[0].type}:${subjects[0].id}` : 'record:');
   const [typedName, setTypedName] = useState('');
-  const [period, setPeriod] = useState(currentPeriod());
+  const [period, setPeriod] = useState(initialPeriod);
   const [saving, setSaving] = useState(false);
   const byName = subjectKey === 'record:';
 
@@ -488,7 +519,7 @@ function NewScorecard({
         subjectId,
         subjectName: byName ? typedName.trim() : undefined,
       });
-      await onCreated(scorecard.id);
+      await onCreated(scorecard.id, scorecard.period);
     } catch (requestError) {
       onError(errorMessage(requestError, lang));
     } finally {
@@ -785,9 +816,9 @@ function GroupPanel({
   const definition = template?.groups.find((item) => item.id === group.id) ?? null;
   const checklist = definition?.checklist ?? [];
 
-  const setValue = (kpiId: string, key: 'actual' | 'target' | 'note', raw: string) => {
+  const setValue = (kpiId: string, key: 'actual' | 'target' | 'note', raw: string, scale = 1) => {
     const existing = card.values?.[kpiId] ?? { actual: null, target: null, note: '' };
-    const value = key === 'note' ? raw.trim() : raw.trim() === '' ? null : Number(raw);
+    const value = key === 'note' ? raw.trim() : raw.trim() === '' ? null : Number(raw) / scale;
     if (typeof value === 'number' && !Number.isFinite(value)) return;
     void onPatch({ values: { ...(card.values ?? {}), [kpiId]: { ...existing, [key]: value } } });
   };
@@ -849,6 +880,12 @@ function GroupPanel({
               <tbody className="divide-y divide-surface-line">
                 {group.kpis.map((kpi) => {
                   const meta = definition?.kpis.find((item) => item.id === kpi.id);
+                  const label = l(kpi.ar, meta?.en ?? kpi.ar);
+                  const scale = meta?.inputScale ?? 1;
+                  const unit = scale === 100 ? '%' : kpi.unit;
+                  const display = (value: number | null) => value === null ? '' : Number((value * scale).toPrecision(15));
+                  const target = display(kpi.target);
+                  const actual = display(kpi.actual);
                   return (
                     <tr key={kpi.id} className={cx(!kpi.measured && 'opacity-70')}>
                       <td className="py-2.5 pe-3">
@@ -856,11 +893,11 @@ function GroupPanel({
                           {kpi.direction === 'lower'
                             ? <TrendingDown size={13} className="shrink-0 text-brand-500" />
                             : <TrendingUp size={13} className="shrink-0 text-[#1D6FB8]" />}
-                          <span>{kpi.ar}</span>
+                          <span>{label}</span>
                         </div>
                         {meta?.formula && <div className="mt-0.5 text-[11px] leading-5 text-ink-faint">{meta.formula}</div>}
                         <div className="mt-0.5 text-[10px] text-ink-faint">
-                          {l('الوزن', 'Weight')} {kpi.weight}{kpi.unit ? ` · ${kpi.unit}` : ''}
+                          {l('الوزن', 'Weight')} {kpi.weight}{unit ? ` · ${unit}` : ''}
                           {meta?.bands && ` · ${l('شرائح متدرّجة', 'tiered bands')}`}
                         </div>
                       </td>
@@ -870,10 +907,12 @@ function GroupPanel({
                           type="number"
                           step="any"
                           disabled={!editable}
-                          defaultValue={kpi.target ?? ''}
+                          aria-label={`${label} ${l('المستهدف', 'Target')} ${unit}`.trim()}
+                          defaultValue={target}
                           key={`t-${kpi.id}-${kpi.target}`}
                           onBlur={(event) => {
-                            if (Number(event.target.value) !== kpi.target) setValue(kpi.id, 'target', event.target.value);
+                            const value = event.target.value;
+                            if ((value === '' ? '' : Number(value)) !== target) setValue(kpi.id, 'target', value, scale);
                           }}
                         />
                       </td>
@@ -883,12 +922,12 @@ function GroupPanel({
                           type="number"
                           step="any"
                           disabled={!editable}
-                          defaultValue={kpi.actual ?? ''}
+                          aria-label={`${label} ${l('الفعلي', 'Actual')} ${unit}`.trim()}
+                          defaultValue={actual}
                           key={`a-${kpi.id}-${kpi.actual}`}
                           onBlur={(event) => {
-                            if (event.target.value === '' ? kpi.actual !== null : Number(event.target.value) !== kpi.actual) {
-                              setValue(kpi.id, 'actual', event.target.value);
-                            }
+                            const value = event.target.value;
+                            if ((value === '' ? '' : Number(value)) !== actual) setValue(kpi.id, 'actual', value, scale);
                           }}
                         />
                       </td>

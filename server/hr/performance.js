@@ -16,7 +16,8 @@
 import { find, findOne, getStore, create, now } from '../store.js';
 import { can, PERMISSIONS, performanceOnly } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
-import { kpiTemplateById, scoreScorecard } from '../../shared/kpi.js';
+import { scoreScorecard } from '../../shared/kpi.js';
+import { kpiTemplateById } from '../kpiCatalogue.js';
 import { recruiterKpi } from '../../shared/recruitment/kpi.js';
 import { localDay } from '../../shared/recruitment/sla.js';
 import { HRError, forbidden, notFound } from './errors.js';

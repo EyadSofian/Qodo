@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { logActivity, requireAuth } from '../auth.js';
 import { can, departmentKpiOnly, PERMISSIONS } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
-import { KPI_TEMPLATES } from '../../shared/kpi.js';
+import { KPI_TEMPLATES } from '../kpiCatalogue.js';
 import {
   KPIError,
   createScorecard,
