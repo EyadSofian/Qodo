@@ -2,11 +2,11 @@ import { Router } from 'express';
 import { logActivity, requireAuth } from '../auth.js';
 import { can, departmentKpiOnly, PERMISSIONS } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
-import { KPI_TEMPLATES } from '../kpiCatalogue.js';
 import {
   KPIError,
   createScorecard,
   deleteScorecard,
+  kpiCatalogueFor,
   kpiOverviewFor,
   kpiScorecardFor,
   setScorecardStatus,
@@ -35,9 +35,12 @@ function requireScorecardAccess(allowDepartment) {
   };
 }
 
-/** The catalogue is the same for every tenant, so anyone signed in may read it. */
-router.get('/catalogue', (_req, res) => {
-  res.json({ templates: KPI_TEMPLATES });
+router.get('/catalogue', async (req, res) => {
+  try {
+    res.json({ templates: await kpiCatalogueFor(req.user) });
+  } catch (error) {
+    fail(res, error);
+  }
 });
 
 router.get('/overview', async (req, res) => {

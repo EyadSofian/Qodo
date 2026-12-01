@@ -16,6 +16,26 @@ function parentDepartmentIds(departments, startId) {
   return parents;
 }
 
+const catalogueDepartments = new Map([
+  ['elearning', 'elearning'], ['elearning sector', 'elearning'], ['e learning', 'elearning'], ['e learning sector', 'elearning'],
+  ['instructional design', 'elearning'], ['التعليم الإلكتروني', 'elearning'],
+  ['hr', 'hr'], ['hr sector', 'hr'], ['human resources', 'hr'], ['human resources sector', 'hr'], ['الموارد البشرية', 'hr'],
+  ['marketing', 'marketing'], ['marketing sector', 'marketing'], ['marketing b2c sector', 'marketing'],
+  ['marketing b2b sector', 'marketing'], ['التسويق', 'marketing'],
+  ['sales', 'sales'], ['sales director', 'sales'], ['sales sector', 'sales'], ['sales operations', 'sales'],
+  ['operation', 'sales'], ['operations', 'sales'], ['المبيعات والعمليات', 'sales'],
+]);
+
+function catalogueDepartmentFor(departments, departmentId) {
+  const ancestors = [...parentDepartmentIds(departments, departmentId)].reverse();
+  for (const id of [...ancestors, departmentId]) {
+    const name = departments.get(id)?.name?.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const matched = catalogueDepartments.get(name);
+    if (matched) return matched;
+  }
+  return null;
+}
+
 /** Explicit managed branches, the sole managed branch, or the employee's own unit. */
 function kpiDepartmentIds(user, employee, departments) {
   if (!employee?.active) return new Set();
@@ -40,38 +60,57 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
   const lookup = divisionScoped && index ? { ...index, byName: new Map() } : index;
   const resolver = odooResolver(profiles, lookup);
   const root = index ? ownOdooEmployee(user, profiles, resolver, index) : null;
+  const departments = index?.departments ?? new Map();
   const departmentIds = divisionScoped && index?.departmentsLoaded !== false
-    ? kpiDepartmentIds(user, root, index?.departments ?? new Map())
+    ? kpiDepartmentIds(user, root, departments)
     : new Set();
+  const byDepartmentId = new Map([...departmentIds].map((id) => [id, catalogueDepartmentFor(departments, id)]));
+  const subjectKpiDepartments = divisionScoped ? new Map() : null;
+  const departmentFor = (employeeId) => byDepartmentId.get(index?.byId.get(employeeId)?.department_id?.[0]);
   const odooIds = divisionScoped
     ? new Set((index?.rows ?? []).filter((row) => row.active && departmentIds.has(row.department_id?.[0])).map((row) => row.id))
     : root ? teamOdooIds(index.rows, root.id) : new Set();
   if (root && !divisionScoped) odooIds.add(root.id);
   const people = [...odooIds].map((id) => {
     const person = resolver.person(id);
-    if (!divisionScoped || person.inHrFile || !person.code) return person;
-    if (!profiles.some((profile) => profile.employeeCode === person.code)
-      && (person.code === `o${id}` || index.byCode.get(comparableCode(person.code))?.id === id)) return person;
-    return { ...person, code: `o${id}` };
+    if (!divisionScoped || !person.code) return person;
+    const syntheticCode = `o${id}`;
+    const keepsCode = person.inHrFile || (!profiles.some((profile) => profile.employeeCode === person.code)
+      && (person.code === syntheticCode || index.byCode.get(comparableCode(person.code))?.id === id));
+    const code = keepsCode ? person.code : syntheticCode;
+    const department = departmentFor(id);
+    if (department) subjectKpiDepartments.set(`employee:${code}`, department);
+    return keepsCode ? person : { ...person, code };
   });
   const codes = new Set(people.map((person) => person.code).filter(Boolean));
   const userIds = new Set(divisionScoped ? [] : [user.id]);
   for (const profile of profiles) {
     if (!divisionScoped && profile.linkedUserId === user.id) codes.add(profile.employeeCode);
-    if (codes.has(profile.employeeCode) && profile.linkedUserId) userIds.add(profile.linkedUserId);
+    if (!codes.has(profile.employeeCode) || !profile.linkedUserId) continue;
+    userIds.add(profile.linkedUserId);
+    const department = subjectKpiDepartments?.get(`employee:${profile.employeeCode}`);
+    if (department) subjectKpiDepartments.set(`user:${profile.linkedUserId}`, department);
   }
   const emails = new Set((index?.rows ?? []).filter((row) => odooIds.has(row.id)).map((row) => comparableEmail(row.work_email)).filter(Boolean));
   for (const account of accounts) {
     const email = comparableEmail(account.email);
-    if (organizationOf(account) === organizationOf(user) && emails.has(email)
-      && (!divisionScoped || odooIds.has(index.byEmail.get(email)?.id))) userIds.add(account.id);
+    const employeeId = divisionScoped ? index?.byEmail.get(email)?.id : null;
+    if (organizationOf(account) !== organizationOf(user) || !emails.has(email)
+      || (divisionScoped && !odooIds.has(employeeId))) continue;
+    userIds.add(account.id);
+    const key = `user:${account.id}`;
+    const department = divisionScoped ? departmentFor(employeeId) : null;
+    if (department && !subjectKpiDepartments.has(key)) subjectKpiDepartments.set(key, department);
   }
   const subjects = people.filter((person) => person.code).map((person) => ({
     id: person.code,
     name: person.nameArabic || person.nameEnglish || person.code,
     type: 'employee',
   }));
-  return { codes, userIds, subjects };
+  return {
+    codes, userIds, subjects, subjectKpiDepartments,
+    kpiDepartments: divisionScoped ? new Set([...byDepartmentId.values()].filter(Boolean)) : null,
+  };
 }
 
 export async function performanceTeamFor(user, state) {
