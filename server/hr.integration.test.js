@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
 import { PERMISSIONS } from '../shared/permissions.js';
+import { MAX_HR_WORKBOOK_BYTES } from './hrWorkbook.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -119,6 +120,8 @@ async function workbookBuffer(kind) {
     sheet.addRow(['NO.', 'Emp ID', 'Name English', 'Title', 'KPI`S CONT', 'Department', 'Hiring Date', 'status', new Date('2026-08-01')]);
     sheet.addRow([null, null, null, null, null, null, null, null, new Date('2026-08-01'), 'KPI`S ', 'Total']);
     sheet.addRow(['1', 611, 'Eyad Employee', 'AI Engineer', 'YES', 'AI', new Date('2026-01-15'), 'Active', 27_500, 2_500, 30_000]);
+    // The real sheet merges every plain heading across both header rows.
+    for (const column of 'ABCDEFGH') sheet.mergeCells(`${column}1:${column}2`);
   } else if (kind === 'organization') {
     sheet.addRow(['Emp ID', 'Employee Name', 'Department', 'Job Name', 'Team Leader', 'Supervisor', 'Manager']);
     sheet.addRow([307, 'Former Employee', 'Odoo', 'Implementor', '-', '-', '-']);
@@ -192,6 +195,15 @@ test('HR imports reconcile on employee code and preserve least-privilege profile
   });
   assert.equal(payroll.status, 200, JSON.stringify(payroll.data));
   assert.equal(payroll.data.dataset.summary.totalPayroll, 30_000);
+  const imported = await request('/hr/employees/611', { cookie: adminCookie });
+  const { baseSalary, kpiAmount, totalSalary } = imported.data.employee.payroll;
+  assert.deepEqual({ baseSalary, kpiAmount, totalSalary }, { baseSalary: 27_500, kpiAmount: 2_500, totalSalary: 30_000 });
+
+  const oversized = await request('/hr/imports/payroll', {
+    method: 'POST', cookie: adminCookie, body: Buffer.alloc(MAX_HR_WORKBOOK_BYTES + 1), raw: true,
+  });
+  assert.equal(oversized.status, 413, JSON.stringify(oversized.data));
+  assert.equal(oversized.data.error, 'hr_file_too_large');
 
   employeeCookie = await login(employee.email, 'Member123!');
   observerCookie = await login('observer@test.local', 'Observer123!');

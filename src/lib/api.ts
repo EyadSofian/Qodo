@@ -123,7 +123,7 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
   offer_expired: { ar: 'انتهت صلاحية العرض. أنشئ نسخة جديدة بتاريخ صالح.', en: 'The offer has expired. Create a new version with a valid date.' },
   offer_mail_not_configured: { ar: 'بريد الشركة غير مُعدّ للإرسال من الخادم.', en: 'Company email is not configured on the server.' },
   hr_file_empty: { ar: 'ملف Excel فارغ.', en: 'The Excel file is empty.' },
-  hr_file_too_large: { ar: 'ملف Excel أكبر من الحد المسموح (20MB).', en: 'The Excel file is larger than 20MB.' },
+  hr_file_too_large: { ar: 'ملف Excel أكبر من الحد المسموح (64MB).', en: 'The Excel file is larger than 64MB.' },
   hr_file_unreadable: { ar: 'تعذّر قراءة ملف Excel. تأكد أنه ملف xlsx سليم.', en: 'The workbook could not be read. Check that it is a valid xlsx file.' },
   hr_file_type_invalid: { ar: 'البوت يقبل ملفات xlsx فقط.', en: 'The bot accepts xlsx files only.' },
   hr_source_unknown: { ar: 'لم أتعرف على نوع شيت HR من العناوين.', en: 'The HR workbook type could not be detected from its headers.' },

@@ -234,6 +234,9 @@ router.post(
   '/imports/:source',
   requirePermission(PERMISSIONS.HR_MANAGE),
   uploadBody,
+  // A body the parser refuses never reaches the handler below; without this it
+  // falls through to the app-wide handler and reads as an unexplained 500.
+  (error, _req, res, _next) => fail(res, error),
   async (req, res) => {
     try {
       const result = await importHRDataset({
