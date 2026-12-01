@@ -10,7 +10,10 @@ export const HR_IMPORT_SOURCES = [
   'leave',
   'offices',
 ];
-export const MAX_HR_WORKBOOK_BYTES = 20 * 1024 * 1024;
+// The monthly payroll sheet arrives at ~37 MB: Excel keeps a styled, empty cell
+// for every row down to the end of the grid. The streaming reader stops shortly
+// after the last real row, so the file's size does not become parser memory.
+export const MAX_HR_WORKBOOK_BYTES = 64 * 1024 * 1024;
 
 const MAX_ROWS_PER_SHEET = 6_000;
 const MAX_COLUMNS_PER_SHEET = 90;
@@ -407,7 +410,9 @@ function normalizePayroll(sheets) {
   const secondHeader = sheet.rows.find((row) => row.number > header.number && row.number <= header.number + 2);
   const detailKeys = secondHeader?.values.map(headerKey) ?? [];
   const totalIndex = detailKeys.findIndex((value) => value === 'total');
-  const kpiIndex = detailKeys.findIndex((value) => value.includes('kpi'));
+  // The in-memory reader repeats a merged cell on every row it covers, so the
+  // vertically merged "KPI`S CONT" (YES/NO) heading shows up on this row too.
+  const kpiIndex = detailKeys.findIndex((value) => value.includes('kpi') && !value.includes('cont'));
   const baseIndex = totalIndex > 1 ? totalIndex - 2 : Math.max(8, kpiIndex - 1);
 
   const employees = rowsAfter(sheet, secondHeader ?? header)
