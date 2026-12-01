@@ -790,6 +790,7 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
     ar: 'الإشعارات غير مهيأة على الخادم.',
     en: 'Notifications are not configured on the server.',
   },
+  kpi_assessment_invalid: { ar: 'راجع حقول تقييم ID. عدد الدورات لازم يكون رقم صحيح من صفر فأكتر.', en: 'Check the ID assessment fields. Course counts must be whole numbers of zero or more.' },
   kpi_odoo_unavailable: { ar: 'بحث الموظفين في Odoo مش متاح دلوقتي. جرّب مرة تانية بعد شوية.', en: 'Odoo employee search is temporarily unavailable. Try again shortly.' },
   kpi_subject_not_found: { ar: 'الموظف غير متاح. ابحث عنه في Odoo مرة تانية.', en: 'The employee is unavailable. Search Odoo again.' },
   kpi_scorecard_conflict: { ar: 'البطاقة اتغيّرت أثناء التعديل. راجع القيم الحالية وأعد التعديل.', en: 'This scorecard changed while you were editing. Review the current values and try again.' },

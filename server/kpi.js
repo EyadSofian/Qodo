@@ -20,6 +20,7 @@ import { comparableCode, odooEmployeeIndex } from './hr/odooPeople.js';
 import { organizationState } from './hrModule.js';
 import { KPI_CHECK_STATES, KPI_STATUSES, kpiTemplateSummary, scoreScorecard } from '../shared/kpi.js';
 import { KPI_TEMPLATES, kpiTemplateById } from './kpiCatalogue.js';
+import { ID_TEMPLATE, idAssessmentFields, idAssessmentProfiles } from './kpiIdAssessment.js';
 
 const CHECK_STATES = new Set(KPI_CHECK_STATES.map((state) => state.id));
 const MAX_NOTE = 500;
@@ -76,7 +77,7 @@ function finiteOrNull(value) {
  * the caller believes it recorded a number that would silently never be
  * scored.
  */
-export function cleanEntry(template, patch) {
+export function cleanEntry(template, patch, assessmentFields) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
     throw new KPIError('kpi_patch_invalid', 400);
   }
@@ -131,6 +132,24 @@ export function cleanEntry(template, patch) {
     }
   }
 
+  if (patch.assessmentValues !== undefined) {
+    const values = patch.assessmentValues;
+    if (!assessmentFields || !values || typeof values !== 'object' || Array.isArray(values)) {
+      throw new KPIError('kpi_assessment_invalid', 400);
+    }
+    const fields = new Map(assessmentFields.map((field) => [field.id, field]));
+    entry.assessmentValues = {};
+    for (const [id, value] of Object.entries(values)) {
+      const field = fields.get(id);
+      if (!field || (value !== null && (field.type === 'count'
+        ? !Number.isSafeInteger(value) || value < 0
+        : typeof value !== 'string'))) {
+        throw new KPIError('kpi_assessment_invalid', 400, { id });
+      }
+      entry.assessmentValues[id] = typeof value === 'string' ? value.trim().slice(0, 1000) || null : value;
+    }
+  }
+
   if (patch.notes !== undefined) entry.notes = String(patch.notes ?? '').trim().slice(0, MAX_SCORECARD_NOTES);
 
   if (!Object.keys(entry).length) throw new KPIError('kpi_patch_empty', 400);
@@ -155,7 +174,7 @@ function isSubject(scorecard, user, codes) {
   return codes.has(scorecard.subjectId);
 }
 
-function publicScorecard(scorecard, template, { includeEntry = true, departmentOnly = false } = {}) {
+function publicScorecard(scorecard, template, { includeEntry = true, departmentOnly = false, assessmentFields } = {}) {
   const result = scoreScorecard(template, departmentOnly ? { ...scorecard, incentives: {} } : scorecard);
   return {
     id: scorecard.id,
@@ -172,6 +191,11 @@ function publicScorecard(scorecard, template, { includeEntry = true, departmentO
     notes: scorecard.notes ?? '',
     values: includeEntry ? scorecard.values ?? {} : undefined,
     checks: includeEntry ? scorecard.checks ?? {} : undefined,
+    assessment: includeEntry && assessmentFields ? {
+      fields: assessmentFields,
+      values: Object.fromEntries(assessmentFields.flatMap(({ id }) =>
+        Object.hasOwn(scorecard.assessmentValues ?? {}, id) ? [[id, scorecard.assessmentValues[id]]] : [])),
+    } : undefined,
     incentives: includeEntry && !departmentOnly ? scorecard.incentives ?? {} : undefined,
     createdBy: scorecard.createdBy ?? null,
     updatedBy: scorecard.updatedBy ?? null,
@@ -188,13 +212,20 @@ function templatesForScope(scope) {
     : KPI_TEMPLATES;
 }
 
+function extraIdSubject(scope, card, template) {
+  if (template?.id !== ID_TEMPLATE || card.subjectType !== 'employee') return undefined;
+  return scope?.extraIdSubjects.find((person) => card.subjectOdooId !== undefined
+    ? person.odooId === card.subjectOdooId
+    : person.code === String(card.subjectId));
+}
+
 function scorecardInScope(scope, card, template) {
   if (!scope.subjectKpiDepartments) return performanceSubjectAllowed(scope, card);
   const key = card.subjectType === 'employee' && card.subjectOdooId
     ? `odoo:${card.subjectOdooId}`
     : `${card.subjectType}:${card.subjectId}`;
   const department = scope.subjectKpiDepartments.get(key);
-  return Boolean(department && department === template?.department);
+  return Boolean((department && department === template?.department) || extraIdSubject(scope, card, template));
 }
 
 export async function kpiCatalogueFor(user) {
@@ -211,6 +242,31 @@ async function kpiOdooDirectory(organizationId) {
   if (!index) throw new KPIError('kpi_odoo_unavailable', 503);
   const resolver = odooResolver([...state.profiles.values()], { ...index, byName: new Map() });
   return { index, personFor: (row) => kpiOdooEmployee(resolver, index, state.profiles, row) };
+}
+
+async function assessmentFieldsFor(card, template, scope) {
+  if (template.id !== ID_TEMPLATE) return undefined;
+  if (card.subjectType !== 'employee' || organizationOf(card) !== DEFAULT_ORGANIZATION_ID || !idAssessmentProfiles.people.size) {
+    return idAssessmentFields();
+  }
+  if (card.subjectOdooId !== undefined) return idAssessmentFields(card.subjectOdooId);
+  if (scope?.subjectKpiDepartments) {
+    const person = extraIdSubject(scope, card, template)
+      ?? scope.subjects.find(({ id }) => id === card.subjectId)?.person;
+    return idAssessmentFields(person?.odooId);
+  }
+
+  // Older cards may carry the verified employee code rather than the Odoo ID.
+  try {
+    const { index, personFor } = await kpiOdooDirectory(organizationOf(card));
+    for (const id of idAssessmentProfiles.people.keys()) {
+      const row = index.byId.get(id);
+      if (row?.active && personFor(row).code === card.subjectId) return idAssessmentFields(id);
+    }
+  } catch (error) {
+    if (error.code !== 'kpi_odoo_unavailable') throw error;
+  }
+  return idAssessmentFields();
 }
 
 const normaliseEmployeeQuery = (value) => normaliseArabic(value)
@@ -231,6 +287,7 @@ export async function searchKpiEmployees(user, templateId, query) {
     people = scope.subjects
       .map(({ person }) => person)
       .filter(({ odooId }) => scope.subjectKpiDepartments.get(`odoo:${odooId}`) === template.department);
+    if (template.id === ID_TEMPLATE) people.push(...scope.extraIdSubjects);
   } else {
     const { index, personFor } = await kpiOdooDirectory(organizationOf(user));
     people = index.rows.filter(({ active }) => active).map(personFor);
@@ -309,7 +366,11 @@ export async function kpiScorecardFor(user, id) {
     : !can(user, PERMISSIONS.HR_VIEW) && !isSubject(scorecard, user, await ownEmployeeCodes(user))) {
     throw new KPIError('forbidden', 403);
   }
-  return publicScorecard(scorecard, requireTemplate(scorecard.templateId), { departmentOnly: departmentKpiOnly(user) });
+  const template = requireTemplate(scorecard.templateId);
+  return publicScorecard(scorecard, template, {
+    departmentOnly: departmentKpiOnly(user),
+    assessmentFields: await assessmentFieldsFor(scorecard, template, scope),
+  });
 }
 
 /**
@@ -355,14 +416,15 @@ async function resolveSubject(organizationId, subjectType, subjectId, subjectNam
   throw new KPIError('kpi_subject_type_invalid', 400);
 }
 
-async function resolveOdooSubject(organizationId, subjectOdooId, subjectType, scope) {
+async function resolveOdooSubject(organizationId, subjectOdooId, subjectType, scope, template) {
   if (subjectType !== 'employee' || !Number.isSafeInteger(subjectOdooId) || subjectOdooId < 1) {
     throw new KPIError('kpi_subject_type_invalid', 400);
   }
   if (organizationId !== DEFAULT_ORGANIZATION_ID) throw new KPIError('kpi_odoo_unavailable', 503);
   let person;
   if (scope) {
-    person = scope.subjects.find(({ person }) => person.odooId === subjectOdooId)?.person;
+    person = scope.subjects.find(({ person }) => person.odooId === subjectOdooId)?.person
+      ?? extraIdSubject(scope, { subjectType, subjectOdooId }, template);
     if (!person) throw new KPIError('forbidden', 403);
   } else {
     const { index, personFor } = await kpiOdooDirectory(organizationId);
@@ -389,11 +451,13 @@ export async function createScorecard({
     throw new KPIError('forbidden', 403);
   }
   const employee = scope?.subjects.find((person) => subjectType === 'employee' && person.id === String(subjectId));
+  const assignedEmployee = extraIdSubject(scope, { subjectType, subjectId, subjectOdooId }, template);
+  const selectedOdooId = subjectOdooId === undefined ? assignedEmployee?.odooId : subjectOdooId;
   let subject;
-  if (subjectOdooId !== undefined) {
-    subject = await resolveOdooSubject(organizationId, subjectOdooId, subjectType, scope);
+  if (selectedOdooId !== undefined) {
+    subject = await resolveOdooSubject(organizationId, selectedOdooId, subjectType, scope, template);
     const sameEmployee = await findOne('kpiScorecards', (card) => organizationOf(card) === organizationId
-      && card.templateId === template.id && card.period === month && card.subjectOdooId === subjectOdooId);
+      && card.templateId === template.id && card.period === month && card.subjectOdooId === selectedOdooId);
     if (sameEmployee) throw new KPIError('kpi_scorecard_exists', 409, { id: sameEmployee.id });
   } else {
     subject = employee
@@ -417,7 +481,7 @@ export async function createScorecard({
     updatedBy: actorId,
   });
   if (!created) throw new KPIError('kpi_scorecard_exists', 409, { id });
-  return publicScorecard(doc, template, { departmentOnly });
+  return publicScorecard(doc, template, { departmentOnly, assessmentFields: await assessmentFieldsFor(doc, template, scope) });
 }
 
 export async function updateScorecard({ organizationId, id, patch, actorId, user }) {
@@ -427,7 +491,8 @@ export async function updateScorecard({ organizationId, id, patch, actorId, user
   );
   if (!current) throw new KPIError('kpi_scorecard_not_found', 404);
   const departmentOnly = departmentKpiOnly(user);
-  if (departmentOnly && !scorecardInScope(await performanceTeamFor(user), current, kpiTemplateById(current.templateId))) {
+  const scope = departmentOnly ? await performanceTeamFor(user) : null;
+  if (scope && !scorecardInScope(scope, current, kpiTemplateById(current.templateId))) {
     throw new KPIError('forbidden', 403);
   }
   // A finalised month is the record management signed. Reopen it deliberately
@@ -439,7 +504,8 @@ export async function updateScorecard({ organizationId, id, patch, actorId, user
 
   const template = requireTemplate(current.templateId);
   if (departmentOnly && patch?.incentives !== undefined) throw new KPIError('forbidden', 403);
-  const entry = cleanEntry(template, patch);
+  const assessmentFields = await assessmentFieldsFor(current, template, scope);
+  const entry = cleanEntry(template, patch, assessmentFields);
   const next = {
     values: entry.values ?? current.values ?? {},
     checks: entry.checks ?? current.checks ?? {},
@@ -447,9 +513,15 @@ export async function updateScorecard({ organizationId, id, patch, actorId, user
     notes: entry.notes ?? current.notes ?? '',
     updatedBy: actorId,
   };
+  if (entry.assessmentValues) {
+    next.assessmentValues = { ...current.assessmentValues, ...entry.assessmentValues };
+    for (const [id, value] of Object.entries(entry.assessmentValues)) {
+      if (value === null) delete next.assessmentValues[id];
+    }
+  }
   const updated = await (await getStore()).update('kpiScorecards', current.id, next, current);
   if (!updated) throw new KPIError('kpi_scorecard_conflict', 409);
-  return publicScorecard(updated, template, { departmentOnly });
+  return publicScorecard(updated, template, { departmentOnly, assessmentFields });
 }
 
 export async function setScorecardStatus({ organizationId, id, status, actorId }) {
@@ -481,7 +553,7 @@ export async function setScorecardStatus({ organizationId, id, status, actorId }
     updatedBy: actorId,
   }, current);
   if (!updated) throw new KPIError('kpi_scorecard_conflict', 409);
-  return publicScorecard(updated, template);
+  return publicScorecard(updated, template, { assessmentFields: await assessmentFieldsFor(updated, template) });
 }
 
 export async function deleteScorecard({ organizationId, id }) {

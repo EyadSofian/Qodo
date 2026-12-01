@@ -1,5 +1,6 @@
 import { departmentKpiOnly, performanceOnly } from '../../shared/permissions.js';
-import { organizationOf } from '../../shared/organization.js';
+import { DEFAULT_ORGANIZATION_ID, organizationOf } from '../../shared/organization.js';
+import { idAssessmentProfiles } from '../kpiIdAssessment.js';
 import { find } from '../store.js';
 import { organizationState } from '../hrModule.js';
 import { comparableCode, comparableEmail, odooDepartmentName, odooEmployeeIndex } from './odooPeople.js';
@@ -122,6 +123,15 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
     const department = divisionScoped ? departmentFor(employeeId) : null;
     if (department && !subjectKpiDepartments.has(key)) subjectKpiDepartments.set(key, department);
   }
+  const assignmentDepartment = departments.get(idAssessmentProfiles.managerDepartmentId);
+  const canReviewNamedIdEmployees = divisionScoped && organizationOf(user) === DEFAULT_ORGANIZATION_ID
+    && departmentIds.has(assignmentDepartment?.id) && assignmentDepartment.manager_id?.[0] === root?.id;
+  const extraIdSubjects = canReviewNamedIdEmployees
+    ? [...idAssessmentProfiles.people.keys()].flatMap((id) => {
+      const row = index.byId.get(id);
+      return row?.active && !odooIds.has(id) ? [kpiOdooEmployee(resolver, index, profileCodes, row)] : [];
+    })
+    : [];
   const subjects = people.filter((person) => person.code).map((person) => ({
     id: person.code,
     name: person.nameArabic || person.nameEnglish || person.code,
@@ -129,7 +139,7 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
     person,
   }));
   return {
-    codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable,
+    codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable, extraIdSubjects,
     kpiDepartments: divisionScoped ? new Set([...byDepartmentId.values()].filter(Boolean)) : null,
   };
 }
