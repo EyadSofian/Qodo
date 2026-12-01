@@ -7,7 +7,7 @@
  * the list below is every month already filed; the editor is the workbook,
  * without the formulas anyone could overwrite.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -36,6 +36,7 @@ import {
   formatPercent,
   formatPeriod,
   formatScore,
+  type KPIAssessmentField,
   type KPIAudience,
   type KPIOdooEmployee,
   type KPIOverview,
@@ -604,6 +605,7 @@ function ScorecardEditor({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [assessmentChanges, setAssessmentChanges] = useState<Record<string, string>>({});
 
   const load = async () => {
     try {
@@ -625,7 +627,7 @@ function ScorecardEditor({
    * a different number on screen than the one in the record.
    */
   const patch = async (body: Record<string, unknown>) => {
-    if (!card || card.status === 'final') return;
+    if (!card || card.status === 'final') return false;
     setBusy(true);
     try {
       const { scorecard } = await api.patch<{ scorecard: KPIScorecard }>(`/kpi/scorecards/${id}`, {
@@ -633,9 +635,11 @@ function ScorecardEditor({
       });
       setCard(scorecard);
       await onChanged();
+      return true;
     } catch (requestError) {
       push(errorMessage(requestError, lang), 'bad');
       await load();
+      return false;
     } finally {
       setBusy(false);
     }
@@ -670,6 +674,40 @@ function ScorecardEditor({
 
   const editable = (canManage || departmentOnly) && card?.status === 'draft';
   const complete = card?.result.completeness.complete ?? false;
+  const assessment = card?.assessment;
+  const fields = assessment?.fields ?? [];
+  const assessmentDirty = Object.keys(assessmentChanges).length > 0;
+  const invalidCount = fields.some(({ id, type }) => type === 'count' && assessmentChanges[id]
+    && (!Number.isSafeInteger(Number(assessmentChanges[id])) || Number(assessmentChanges[id]) < 0));
+  const changeAssessment = (id: string, value: string) => {
+    setAssessmentChanges((current) => {
+      const next = { ...current, [id]: value };
+      if (value === String(assessment?.values[id] ?? '')) delete next[id];
+      return next;
+    });
+  };
+  const saveAssessment = async () => {
+    if (!editable || !assessmentDirty || invalidCount) return;
+    const values = Object.fromEntries(fields.flatMap(({ id, type }) => {
+      const value = assessmentChanges[id];
+      if (value === undefined) return [];
+      return [[id, value === '' ? null : type === 'count' ? Number(value) : value]];
+    }));
+    if (await patch({ assessmentValues: values })) {
+      setAssessmentChanges({});
+      push(l('تم حفظ حقول تقييم ID.', 'ID assessment fields saved.'));
+    }
+  };
+  const assessmentInputs = (section: KPIAssessmentField['section']) => (
+    <AssessmentInputs
+      fields={fields.filter((field) => field.section === section)}
+      values={assessment?.values ?? {}}
+      changes={assessmentChanges}
+      onChange={changeAssessment}
+      lang={lang}
+      editable={editable && !busy}
+    />
+  );
 
   return (
     <Modal
@@ -686,6 +724,11 @@ function ScorecardEditor({
               </button>
             )}
             <button className="btn-ghost" onClick={onClose}>{l('إغلاق', 'Close')}</button>
+            {editable && assessment && (
+              <button className="btn-primary" onClick={() => void saveAssessment()} disabled={busy || !assessmentDirty || invalidCount}>
+                {l('حفظ حقول تقييم ID', 'Save ID assessment')}
+              </button>
+            )}
             {canManage && (card.status === 'final' ? (
               <button className="btn-ghost" onClick={() => void setStatus('draft')} disabled={busy}>
                 <LockOpen size={16} /> {l('إعادة فتح', 'Reopen')}
@@ -694,8 +737,10 @@ function ScorecardEditor({
               <button
                 className="btn-primary"
                 onClick={() => void setStatus('final')}
-                disabled={busy || !complete}
-                title={complete ? undefined : l('سجّل كل المؤشرات وبنود المراجعة الأول.', 'Record every KPI and review item first.')}
+                disabled={busy || !complete || assessmentDirty}
+                title={assessmentDirty
+                  ? l('احفظ حقول تقييم ID الأول.', 'Save the ID assessment first.')
+                  : complete ? undefined : l('سجّل كل المؤشرات وبنود المراجعة الأول.', 'Record every KPI and review item first.')}
               >
                 <BadgeCheck size={16} /> {l('اعتماد', 'Finalise')}
               </button>
@@ -732,9 +777,16 @@ function ScorecardEditor({
               open={openGroup === group.id}
               onToggle={() => setOpenGroup(openGroup === group.id ? null : group.id)}
               onPatch={patch}
+              assessment={group.id === 'productivity' && assessment ? assessmentInputs('productivity') : undefined}
             />
           ))}
 
+          {assessment && (
+            <>
+              <div className="rounded-2xl border border-surface-line p-4">{assessmentInputs('attitude')}</div>
+              <div className="rounded-2xl border border-surface-line p-4">{assessmentInputs('impression')}</div>
+            </>
+          )}
           <Field label={l('ملاحظات الإدارة', 'Management notes')}>
             <textarea
               className="field min-h-24"
@@ -786,6 +838,51 @@ function ScoreHeader({ card, lang }: { card: KPIScorecard; lang: 'ar' | 'en' }) 
   );
 }
 
+function AssessmentInputs({ fields, values, changes, onChange, lang, editable }: {
+  fields: KPIAssessmentField[];
+  values: Record<string, string | number>;
+  changes: Record<string, string>;
+  onChange: (id: string, value: string) => void;
+  lang: 'ar' | 'en';
+  editable: boolean;
+}) {
+  if (!fields.length) return null;
+  const titles = {
+    development: lang === 'ar' ? 'تطوير الموقع والأنظمة الخلفية' : 'Website and backend development',
+    implementation: lang === 'ar' ? 'تنفيذ التعديلات في Odoo' : 'Odoo implementation',
+  };
+  return (
+    <div className={cx('grid gap-3', fields.length > 1 && 'sm:grid-cols-2')}>
+      {fields.map((field, index) => {
+        const value = changes[field.id] ?? String(values[field.id] ?? '');
+        const count = Number(value);
+        const invalid = field.type === 'count' && value !== '' && (!Number.isSafeInteger(count) || count < 0);
+        const props = {
+          value, disabled: !editable,
+          onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(field.id, event.target.value),
+        };
+        return (
+          <Fragment key={field.id}>
+            {field.group && fields[index - 1]?.group !== field.group && (
+              <h4 className="sm:col-span-2 text-sm font-bold text-navy">{titles[field.group]}</h4>
+            )}
+            <Field
+              label={field[lang]}
+              error={invalid ? (lang === 'ar' ? 'اكتب عددًا صحيحًا من صفر فأكتر.' : 'Enter a whole number of zero or more.') : undefined}
+            >
+              {field.type === 'count' ? (
+                <input {...props} className="field" type="number" min="0" step="1" inputMode="numeric" aria-invalid={invalid || undefined} />
+              ) : (
+                <textarea {...props} className="field min-h-20" maxLength={1000} />
+              )}
+            </Field>
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 function GroupPanel({
   group,
   template,
@@ -796,6 +893,7 @@ function GroupPanel({
   open,
   onToggle,
   onPatch,
+  assessment,
 }: {
   group: KPIScoredGroup;
   template: KPITemplate | null;
@@ -805,7 +903,8 @@ function GroupPanel({
   showIncentives: boolean;
   open: boolean;
   onToggle: () => void;
-  onPatch: (body: Record<string, unknown>) => Promise<void>;
+  onPatch: (body: Record<string, unknown>) => Promise<boolean>;
+  assessment?: ReactNode;
 }) {
   const l = (ar: string, en: string) => (lang === 'en' ? en : ar);
   const definition = template?.groups.find((item) => item.id === group.id) ?? null;
@@ -954,6 +1053,8 @@ function GroupPanel({
               </tbody>
             </table>
           </div>
+
+          {assessment}
 
           {showIncentives && definition?.incentiveBands && (
             <div className="rounded-xl border border-accent-200 bg-accent-50/50 p-3">

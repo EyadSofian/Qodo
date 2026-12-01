@@ -130,6 +130,15 @@ export interface KPIOdooEmployee {
   department: string;
 }
 
+export interface KPIAssessmentField {
+  id: string;
+  section: 'productivity' | 'attitude' | 'impression';
+  type: 'text' | 'count';
+  group?: 'development' | 'implementation';
+  ar: string;
+  en: string;
+}
+
 export interface KPIScorecard {
   id: string;
   templateId: string;
@@ -143,6 +152,7 @@ export interface KPIScorecard {
   subjectName: string;
   status: KPIStatus;
   notes: string;
+  assessment?: { fields: KPIAssessmentField[]; values: Record<string, string | number> };
   values?: Record<string, { actual: number | null; target: number | null; note: string }>;
   checks?: Record<string, KPICheckState>;
   incentives?: Record<string, number>;
