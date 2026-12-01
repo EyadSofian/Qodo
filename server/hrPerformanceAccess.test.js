@@ -45,13 +45,17 @@ test('department KPI scope chooses one managed branch and rejects unrelated depa
     row(5, '500', 1, { department_id: [90, 'Executive'] }),
   ]);
   index.departments = new Map([
-    [10, { id: 10, active: true, manager_id: [1, 'Manager'] }],
-    [11, { id: 11, active: true, parent_id: [10, 'Marketing'], manager_id: [1, 'Manager'] }],
-    [20, { id: 20, active: true, manager_id: [1, 'Manager'] }],
+    [10, { id: 10, name: 'Marketing', active: true, manager_id: [1, 'Manager'] }],
+    [11, { id: 11, name: 'Operations', active: true, parent_id: [10, 'Marketing'], manager_id: [1, 'Manager'] }],
+    [20, { id: 20, name: 'Sales', active: true, manager_id: [1, 'Manager'] }],
   ]);
   assert.equal(resolvePerformanceTeam(editor, [], index).codes.size, 0, 'two unrelated managed branches require a selection');
   assert.deepEqual([...resolvePerformanceTeam({ ...editor, kpiDepartmentIds: [10] }, [], index).codes], ['200', '300']);
-  assert.deepEqual([...resolvePerformanceTeam({ ...editor, kpiDepartmentIds: [10, 20] }, [], index).codes], ['200', '300', '400']);
+  const both = resolvePerformanceTeam({ ...editor, kpiDepartmentIds: [10, 20] }, [], index);
+  assert.deepEqual([...both.codes], ['200', '300', '400']);
+  assert.deepEqual([...both.kpiDepartments].sort(), ['marketing', 'sales']);
+  assert.equal(both.subjectKpiDepartments.get('employee:300'), 'marketing', 'a subteam inherits its sector');
+  assert.equal(both.subjectKpiDepartments.get('employee:400'), 'sales');
   assert.equal(resolvePerformanceTeam({ ...editor, kpiDepartmentIds: [10, 90] }, [], index).codes.size, 0);
   index.departments.delete(20);
   assert.deepEqual([...resolvePerformanceTeam(editor, [], index).codes], ['200', '300']);

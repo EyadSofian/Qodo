@@ -43,7 +43,9 @@ import {
   type KPITemplateSummary,
 } from '../../lib/kpi';
 
-type Subject = { id: string; name: string; type: 'employee' | 'user' };
+type Subject = { id: string; name: string; type: 'employee' | 'user'; department?: string };
+
+const keyForSubject = (subject: Subject) => `${subject.type}:${subject.id}`;
 
 const departmentLabels: Record<string, { ar: string; en: string }> = {
   hr: { ar: 'الموارد البشرية', en: 'Human Resources' },
@@ -500,7 +502,15 @@ function NewScorecard({
   const [templateId, setTemplateId] = useState(initialTemplateId || templates[0]?.id || '');
   // `record:` is the escape hatch the workbooks themselves need — they grade
   // people who have no workspace account yet.
-  const [subjectKey, setSubjectKey] = useState(subjects[0] ? `${subjects[0].type}:${subjects[0].id}` : 'record:');
+  const [selectedSubject, setSelectedSubject] = useState('');
+  const templateDepartment = templates.find((template) => template.id === templateId)?.department;
+  const eligibleSubjects = allowManualSubject ? subjects : subjects.filter((subject) => subject.department === templateDepartment);
+  const selectionAvailable = (allowManualSubject && selectedSubject === 'record:')
+    || eligibleSubjects.some((subject) => keyForSubject(subject) === selectedSubject);
+  const defaultSubject = allowManualSubject ? 'record:' : '';
+  const subjectKey = selectionAvailable
+    ? selectedSubject
+    : eligibleSubjects[0] ? keyForSubject(eligibleSubjects[0]) : defaultSubject;
   const [typedName, setTypedName] = useState('');
   const [period, setPeriod] = useState(initialPeriod);
   const [saving, setSaving] = useState(false);
@@ -556,9 +566,12 @@ function NewScorecard({
           </select>
         </Field>
         <Field label={l('الشخص', 'Subject')}>
-          <select className="field" value={subjectKey} onChange={(event) => setSubjectKey(event.target.value)}>
-            {subjects.map((subject) => (
-              <option key={`${subject.type}:${subject.id}`} value={`${subject.type}:${subject.id}`}>
+          <select className="field" value={subjectKey} onChange={(event) => setSelectedSubject(event.target.value)}>
+            {!allowManualSubject && !eligibleSubjects.length && (
+              <option value="">{l('مفيش موظفين متاحين للقالب ده.', 'No employees are available for this template.')}</option>
+            )}
+            {eligibleSubjects.map((subject) => (
+              <option key={keyForSubject(subject)} value={keyForSubject(subject)}>
                 {subject.name}
               </option>
             ))}

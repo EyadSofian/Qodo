@@ -127,6 +127,20 @@ test('department KPI editors can file draft measurements and evidence only insid
 
   const templateId = 'instructional_designer';
   const period = '2026-11';
+  const catalogue = await request('/kpi/catalogue', { cookie });
+  assert.deepEqual(catalogue.data.templates.map(({ id }) => id), [templateId]);
+  const crossDepartmentCard = await request('/kpi/scorecards', {
+    method: 'POST', cookie: admin,
+    body: { templateId: 'hr_manager', period, subjectId: editor.data.user.id, subjectType: 'user' },
+  });
+  assert.equal(crossDepartmentCard.status, 201);
+  const crossPath = `/kpi/scorecards/${crossDepartmentCard.data.scorecard.id}`;
+  assert.equal((await request(crossPath, { cookie: admin })).status, 200);
+  assert.equal((await request(crossPath, { cookie })).status, 403);
+  assert.equal((await request(crossPath, { method: 'PATCH', cookie, body: { notes: 'wrong department' } })).status, 403);
+  assert.equal((await request('/kpi/scorecards', {
+    method: 'POST', cookie, body: { templateId: 'hr_manager', period, subjectId: 'o402', subjectType: 'employee' },
+  })).status, 403);
   const createDraft = (subjectId, subjectType = 'employee') => request('/kpi/scorecards', {
     method: 'POST', cookie, body: { templateId, period, subjectId, subjectType },
   });
@@ -152,7 +166,8 @@ test('department KPI editors can file draft measurements and evidence only insid
 
   const overview = await request('/kpi/overview', { cookie });
   assert.deepEqual(overview.data.departmentSubjects.map(({ id }) => id), ['o401', 'o402']);
-  assert.ok(overview.data.templates.some(({ id, department }) => id === templateId && department === 'elearning'));
+  assert.deepEqual(overview.data.templates.map(({ id, department }) => [id, department]), [[templateId, 'elearning']]);
+  assert.ok(overview.data.departmentSubjects.every(({ department }) => department === 'elearning'));
   assert.deepEqual(overview.data.scorecards.map(({ id }) => id), [card.id]);
 });
 

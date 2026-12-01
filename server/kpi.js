@@ -177,6 +177,23 @@ function publicScorecard(scorecard, template, { includeEntry = true, departmentO
   };
 }
 
+function templatesForScope(scope) {
+  return scope?.kpiDepartments
+    ? KPI_TEMPLATES.filter((template) => scope.kpiDepartments.has(template.department))
+    : KPI_TEMPLATES;
+}
+
+function scorecardInScope(scope, card, template) {
+  if (!performanceSubjectAllowed(scope, card)) return false;
+  if (!scope.subjectKpiDepartments) return true;
+  const department = scope.subjectKpiDepartments.get(`${card.subjectType}:${card.subjectId}`);
+  return Boolean(department && department === template?.department);
+}
+
+export async function kpiCatalogueFor(user) {
+  return templatesForScope(departmentKpiOnly(user) ? await performanceTeamFor(user) : null);
+}
+
 export async function kpiOverviewFor(user) {
   const organizationId = organizationOf(user);
   const scope = await performanceTeamFor(user);
@@ -188,11 +205,12 @@ export async function kpiOverviewFor(user) {
     ownEmployeeCodes(user),
   ]);
 
-  const visible = scope ? stored.filter((item) => performanceSubjectAllowed(scope, item)) : canRead ? stored : stored.filter((item) => isSubject(item, user, codes));
-  const scorecards = visible
+  const scorecards = stored
     .map((item) => {
       const template = kpiTemplateById(item.templateId);
-      return template ? publicScorecard(item, template, { includeEntry: false, departmentOnly }) : null;
+      if (!template) return null;
+      const visible = scope ? scorecardInScope(scope, item, template) : canRead || isSubject(item, user, codes);
+      return visible ? publicScorecard(item, template, { includeEntry: false, departmentOnly }) : null;
     })
     .filter(Boolean)
     .sort(
@@ -203,8 +221,11 @@ export async function kpiOverviewFor(user) {
 
   return {
     permissions: { canRead, canManage, selfOnly: !canRead },
-    departmentSubjects: departmentOnly ? scope.subjects : undefined,
-    templates: KPI_TEMPLATES.map(kpiTemplateSummary),
+    departmentSubjects: departmentOnly ? scope.subjects.flatMap((subject) => {
+      const department = scope.subjectKpiDepartments.get(`employee:${subject.id}`);
+      return department ? [{ ...subject, department }] : [];
+    }) : undefined,
+    templates: templatesForScope(scope).map(kpiTemplateSummary),
     periods: [...new Set(scorecards.map((item) => item.period))].sort().reverse(),
     scorecards,
   };
@@ -217,7 +238,8 @@ export async function kpiScorecardFor(user, id) {
   );
   if (!scorecard) throw new KPIError('kpi_scorecard_not_found', 404);
   const scope = await performanceTeamFor(user);
-  if (scope ? !performanceSubjectAllowed(scope, scorecard) : !can(user, PERMISSIONS.HR_VIEW) && !isSubject(scorecard, user, await ownEmployeeCodes(user))) {
+  if (scope ? !scorecardInScope(scope, scorecard, kpiTemplateById(scorecard.templateId))
+    : !can(user, PERMISSIONS.HR_VIEW) && !isSubject(scorecard, user, await ownEmployeeCodes(user))) {
     throw new KPIError('forbidden', 403);
   }
   return publicScorecard(scorecard, requireTemplate(scorecard.templateId), { departmentOnly: departmentKpiOnly(user) });
@@ -273,7 +295,7 @@ export async function createScorecard({
   const month = requirePeriod(period);
   const departmentOnly = departmentKpiOnly(user);
   const scope = departmentOnly ? await performanceTeamFor(user) : null;
-  if (scope && !performanceSubjectAllowed(scope, { subjectType, subjectId })) {
+  if (scope && !scorecardInScope(scope, { subjectType, subjectId }, template)) {
     throw new KPIError('forbidden', 403);
   }
   const employee = scope?.subjects.find((person) => subjectType === 'employee' && person.id === String(subjectId));
@@ -307,7 +329,7 @@ export async function updateScorecard({ organizationId, id, patch, actorId, user
   );
   if (!current) throw new KPIError('kpi_scorecard_not_found', 404);
   const departmentOnly = departmentKpiOnly(user);
-  if (departmentOnly && !performanceSubjectAllowed(await performanceTeamFor(user), current)) {
+  if (departmentOnly && !scorecardInScope(await performanceTeamFor(user), current, kpiTemplateById(current.templateId))) {
     throw new KPIError('forbidden', 403);
   }
   // A finalised month is the record management signed. Reopen it deliberately
