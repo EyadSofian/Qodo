@@ -10,13 +10,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Briefcase, Check, ClipboardCheck, Gauge, LayoutDashboard, Lock, Search, TrendingDown } from 'lucide-react';
 import { errorMessage } from '../../../lib/api';
 import { cx } from '../../../lib/utils';
-import { useWorkspace } from '../../../lib/workspace';
-import { KPIScorecards, type KPISubject } from '../../../components/hr/KPIScorecards';
+import { KPIScorecards } from '../../../components/hr/KPIScorecards';
 import { Modal, Spinner, useToast } from '../../../components/ui';
 import { hrApi, hrMutate, useHRQuery } from '../api';
 import { currentPeriod, currentQuarter, dateTime, monthLabel, normaliseSearch, num, pct, quarterLabel, shiftPeriod, shiftQuarter, useHRText } from '../format';
 import { useHR } from '../shell/HRContext';
-import type { PeopleData, PerformanceData, PerformanceRow, QuarterlyReviewData } from '../types';
+import type { PerformanceData, PerformanceRow, QuarterlyReviewData } from '../types';
 import { DataTable, type Column } from '../ui/DataTable';
 import { Badge, Metric, PageHeader } from '../ui/primitives';
 import { PillTabs } from '../ui/PillTabs';
@@ -239,13 +238,7 @@ function Reviews({ data, onReview }: { data: PerformanceData; onReview: (code: s
 function Scorecards() {
   const { lang } = useHRText();
   const { access } = useHR();
-  const { directory } = useWorkspace();
-  const people = useHRQuery<PeopleData>(access?.people ? hrApi.people : null);
-  const subjects: KPISubject[] = useMemo(() => [
-    ...(people.data?.employees ?? []).map((employee) => ({ id: employee.employeeCode, name: employee.nameArabic || employee.nameEnglish || `#${employee.employeeCode}`, type: 'employee' as const })),
-    ...directory.map((user) => ({ id: user.id, name: user.name, type: 'user' as const })),
-  ], [people.data, directory]);
-  return <KPIScorecards lang={lang} canManage={Boolean(access?.manage)} subjects={subjects} />;
+  return <KPIScorecards lang={lang} canManage={Boolean(access?.manage)} />;
 }
 
 export function PerformancePage() {
