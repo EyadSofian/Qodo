@@ -36,7 +36,13 @@ const learningTemplate = {
 };
 
 const learningManagerTemplate = { ...learningTemplate, id: 'elearning_manager', audience: 'manager' };
+const supportTemplate = { ...learningTemplate, id: 'learning_moderator' };
+const videoTemplate = { ...learningTemplate, id: 'learning_video_editor' };
 const idProfiles = {
+  assignments: [
+    { odooId: 406, templateIds: ['learning_moderator'], aliases: ['متخصص الموقع'] },
+    { odooId: 403, templateIds: ['learning_video_editor'] },
+  ],
   managerDepartmentId: 101,
   employees: [
     { odooId: 404, fields: [{ id: 'course-count', ar: 'عدد الدورات', en: 'Course count', type: 'count' }] },
@@ -89,7 +95,7 @@ before(async () => {
       ODOO_LOGIN: 'app',
       ODOO_API_KEY: 'test-key',
       ODOO_UID: '1',
-      KPI_EXTRA_TEMPLATES_JSON: JSON.stringify([learningTemplate, learningManagerTemplate]),
+      KPI_EXTRA_TEMPLATES_JSON: JSON.stringify([learningTemplate, learningManagerTemplate, supportTemplate, videoTemplate]),
       KPI_ID_PRODUCTIVITY_PROFILES_JSON: JSON.stringify(idProfiles),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -141,7 +147,7 @@ test('department KPI editors can file draft measurements and evidence only insid
   const templateId = 'instructional_designer';
   const period = '2026-11';
   const catalogue = await request('/kpi/catalogue', { cookie });
-  assert.deepEqual(catalogue.data.templates.map(({ id }) => id), [templateId, 'elearning_manager']);
+  assert.deepEqual(catalogue.data.templates.map(({ id }) => id), [templateId, 'elearning_manager', supportTemplate.id, videoTemplate.id]);
   const crossDepartmentCard = await request('/kpi/scorecards', {
     method: 'POST', cookie: admin,
     body: { templateId: 'hr_manager', period, subjectId: editor.data.user.id, subjectType: 'user' },
@@ -198,7 +204,7 @@ test('department KPI editors can file draft measurements and evidence only insid
   const overview = await request('/kpi/overview', { cookie });
   assert.deepEqual(overview.data.departmentSubjects.map(({ id }) => id), ['o401', 'o402']);
   assert.deepEqual(overview.data.templates.map(({ id, department }) => [id, department]), [
-    [templateId, 'elearning'], ['elearning_manager', 'elearning'],
+    [templateId, 'elearning'], ['elearning_manager', 'elearning'], [supportTemplate.id, 'elearning'], [videoTemplate.id, 'elearning'],
   ]);
   assert.ok(overview.data.departmentSubjects.every(({ department }) => department === 'elearning'));
   assert.deepEqual(overview.data.scorecards.map(({ id }) => id), [card.id]);
@@ -213,6 +219,15 @@ test('the sector manager can fill named productivity and common ID fields withou
   const searchNamed = (templateId) => request('/kpi/subjects?' + new URLSearchParams({ templateId, q: 'Website Specialist' }), { cookie });
   assert.deepEqual((await searchNamed('instructional_designer')).data.employees.map(({ odooId }) => odooId), [406]);
   assert.deepEqual((await searchNamed('elearning_manager')).data.employees, []);
+  const aliasSearch = await request('/kpi/subjects?' + new URLSearchParams({
+    templateId: supportTemplate.id, q: 'متخصص الموقع',
+  }), { cookie });
+  assert.deepEqual(aliasSearch.data.employees.map(({ odooId }) => odooId), [406]);
+  assert.equal((await requestCard(406, supportTemplate.id)).status, 201);
+  assert.equal((await requestCard(406, videoTemplate.id)).status, 403);
+  assert.equal((await requestCard(403, videoTemplate.id)).status, 201);
+  assert.equal((await requestCard(403, supportTemplate.id)).status, 403);
+
   assert.equal((await requestCard(404, 'elearning_manager')).status, 403);
   assert.equal((await requestCard(403)).status, 403);
 
@@ -305,7 +320,7 @@ test('the catalogue is readable by anyone signed in and filing a card is not', a
   const catalogue = await request('/kpi/catalogue', { cookie: memberCookie });
   assert.equal(catalogue.status, 200);
   assert.deepEqual(catalogue.data.templates.filter(({ department }) => department === 'elearning'), [
-    learningTemplate, learningManagerTemplate,
+    learningTemplate, learningManagerTemplate, supportTemplate, videoTemplate,
   ]);
 
   // Reading the catalogue is not permission to grade anyone with it.

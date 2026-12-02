@@ -147,7 +147,7 @@ export function KPISubjectSearch({
           : searching
             ? result?.error || (showResults
               ? l(`${employees.length} نتيجة`, `${employees.length} results`)
-              : result ? l('مفيش موظفين مطابقين للبحث.', 'No matching employees.') : l('جاري البحث في Odoo…', 'Searching Odoo…'))
+              : result ? l('مفيش موظفين مطابقين للاسم في نطاق القالب ده.', 'No matching employees in this template’s scope.') : l('جاري البحث في Odoo…', 'Searching Odoo…'))
             : focused && term.length < 2 ? l('اكتب حرفين على الأقل.', 'Enter at least two characters.') : ''}
       </p>
     </div>

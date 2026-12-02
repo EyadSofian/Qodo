@@ -124,12 +124,13 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
     if (department && !subjectKpiDepartments.has(key)) subjectKpiDepartments.set(key, department);
   }
   const assignmentDepartment = departments.get(idAssessmentProfiles.managerDepartmentId);
-  const canReviewNamedIdEmployees = divisionScoped && organizationOf(user) === DEFAULT_ORGANIZATION_ID
+  const canReviewAssignedEmployees = divisionScoped && organizationOf(user) === DEFAULT_ORGANIZATION_ID
     && departmentIds.has(assignmentDepartment?.id) && assignmentDepartment.manager_id?.[0] === root?.id;
-  const extraIdSubjects = canReviewNamedIdEmployees
-    ? [...idAssessmentProfiles.people.keys()].flatMap((id) => {
+  const extraKpiSubjects = canReviewAssignedEmployees
+    ? [...idAssessmentProfiles.assignments].flatMap(([id, { templateIds }]) => {
       const row = index.byId.get(id);
-      return row?.active && !odooIds.has(id) ? [kpiOdooEmployee(resolver, index, profileCodes, row)] : [];
+      return row?.active && !odooIds.has(id) && templateIds.length
+        ? [{ ...kpiOdooEmployee(resolver, index, profileCodes, row), templateIds }] : [];
     })
     : [];
   const subjects = people.filter((person) => person.code).map((person) => ({
@@ -139,7 +140,7 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
     person,
   }));
   return {
-    codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable, extraIdSubjects,
+    codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable, extraKpiSubjects,
     kpiDepartments: divisionScoped ? new Set([...byDepartmentId.values()].filter(Boolean)) : null,
   };
 }
