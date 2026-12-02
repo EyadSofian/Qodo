@@ -6,9 +6,9 @@ const commonFields = [
 ];
 
 function loadProfiles(raw) {
-  if (!raw?.trim()) return { managerDepartmentId: null, people: new Map() };
+  if (!raw?.trim()) return { managerDepartmentId: null, people: new Map(), assignments: new Map() };
   try {
-    const { managerDepartmentId, employees } = JSON.parse(raw);
+    const { managerDepartmentId, employees, assignments: configuredAssignments = [] } = JSON.parse(raw);
     const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
     if (!positiveId(managerDepartmentId) || !Array.isArray(employees)) throw new Error();
     const people = new Map();
@@ -24,7 +24,20 @@ function loadProfiles(raw) {
       });
       people.set(odooId, definitions);
     }
-    return { managerDepartmentId, people };
+    const assignments = new Map([...people.keys()].map((odooId) => [odooId, { templateIds: [ID_TEMPLATE], aliases: [] }]));
+    const allowedTemplates = new Set([ID_TEMPLATE, 'learning_moderator', 'learning_video_editor']);
+    const seen = new Set();
+    for (const { odooId, templateIds = [], aliases = [] } of configuredAssignments) {
+      if (!positiveId(odooId) || seen.has(odooId) || !Array.isArray(templateIds) || !Array.isArray(aliases)) throw new Error();
+      if (!templateIds.every((id) => allowedTemplates.has(id))
+        || !aliases.every((name) => typeof name === 'string' && name.trim())) throw new Error();
+      seen.add(odooId);
+      assignments.set(odooId, {
+        templateIds: [...new Set([...(assignments.get(odooId)?.templateIds ?? []), ...templateIds])],
+        aliases,
+      });
+    }
+    return { managerDepartmentId, people, assignments };
   } catch {
     throw new Error('KPI_ID_PRODUCTIVITY_PROFILES_JSON must contain valid Odoo employees and assessment fields.');
   }

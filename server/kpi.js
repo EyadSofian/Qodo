@@ -212,11 +212,11 @@ function templatesForScope(scope) {
     : KPI_TEMPLATES;
 }
 
-function extraIdSubject(scope, card, template) {
-  if (template?.id !== ID_TEMPLATE || card.subjectType !== 'employee') return undefined;
-  return scope?.extraIdSubjects.find((person) => card.subjectOdooId !== undefined
-    ? person.odooId === card.subjectOdooId
-    : person.code === String(card.subjectId));
+function extraKpiSubject(scope, card, template) {
+  if (template?.department !== 'elearning' || card.subjectType !== 'employee') return undefined;
+  return scope?.extraKpiSubjects.find((person) => person.templateIds.includes(template.id) && (
+    card.subjectOdooId !== undefined ? person.odooId === card.subjectOdooId : person.code === String(card.subjectId)
+  ));
 }
 
 function scorecardInScope(scope, card, template) {
@@ -225,7 +225,7 @@ function scorecardInScope(scope, card, template) {
     ? `odoo:${card.subjectOdooId}`
     : `${card.subjectType}:${card.subjectId}`;
   const department = scope.subjectKpiDepartments.get(key);
-  return Boolean((department && department === template?.department) || extraIdSubject(scope, card, template));
+  return Boolean((department && department === template?.department) || extraKpiSubject(scope, card, template));
 }
 
 export async function kpiCatalogueFor(user) {
@@ -251,7 +251,7 @@ async function assessmentFieldsFor(card, template, scope) {
   }
   if (card.subjectOdooId !== undefined) return idAssessmentFields(card.subjectOdooId);
   if (scope?.subjectKpiDepartments) {
-    const person = extraIdSubject(scope, card, template)
+    const person = extraKpiSubject(scope, card, template)
       ?? scope.subjects.find(({ id }) => id === card.subjectId)?.person;
     return idAssessmentFields(person?.odooId);
   }
@@ -287,7 +287,9 @@ export async function searchKpiEmployees(user, templateId, query) {
     people = scope.subjects
       .map(({ person }) => person)
       .filter(({ odooId }) => scope.subjectKpiDepartments.get(`odoo:${odooId}`) === template.department);
-    if (template.id === ID_TEMPLATE) people.push(...scope.extraIdSubjects);
+    if (template.department === 'elearning') {
+      people.push(...scope.extraKpiSubjects.filter((person) => person.templateIds.includes(template.id)));
+    }
   } else {
     const { index, personFor } = await kpiOdooDirectory(organizationOf(user));
     people = index.rows.filter(({ active }) => active).map(personFor);
@@ -295,7 +297,8 @@ export async function searchKpiEmployees(user, templateId, query) {
 
   const terms = needle.split(' ');
   const rank = (person) => {
-    const names = [person.nameArabic, person.nameEnglish, person.odooName].map(normaliseEmployeeQuery);
+    const aliases = idAssessmentProfiles.assignments.get(person.odooId)?.aliases ?? [];
+    const names = [person.nameArabic, person.nameEnglish, person.odooName, ...aliases].map(normaliseEmployeeQuery);
     const codes = [person.code, person.registrationNumber].filter(Boolean).map(comparableCode);
     if (codes.includes(comparableCode(raw))) return 4;
     if (names.includes(needle)) return 3;
@@ -424,7 +427,7 @@ async function resolveOdooSubject(organizationId, subjectOdooId, subjectType, sc
   let person;
   if (scope) {
     person = scope.subjects.find(({ person }) => person.odooId === subjectOdooId)?.person
-      ?? extraIdSubject(scope, { subjectType, subjectOdooId }, template);
+      ?? extraKpiSubject(scope, { subjectType, subjectOdooId }, template);
     if (!person) throw new KPIError('forbidden', 403);
   } else {
     const { index, personFor } = await kpiOdooDirectory(organizationId);
@@ -451,7 +454,7 @@ export async function createScorecard({
     throw new KPIError('forbidden', 403);
   }
   const employee = scope?.subjects.find((person) => subjectType === 'employee' && person.id === String(subjectId));
-  const assignedEmployee = extraIdSubject(scope, { subjectType, subjectId, subjectOdooId }, template);
+  const assignedEmployee = extraKpiSubject(scope, { subjectType, subjectId, subjectOdooId }, template);
   const selectedOdooId = subjectOdooId === undefined ? assignedEmployee?.odooId : subjectOdooId;
   let subject;
   if (selectedOdooId !== undefined) {
