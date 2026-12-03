@@ -24,6 +24,8 @@ const catalogueDepartments = new Map([
   ['marketing', 'marketing'], ['marketing sector', 'marketing'], ['marketing b2c sector', 'marketing'],
   ['marketing b2b sector', 'marketing'], ['التسويق', 'marketing'],
   ['sales', 'sales'], ['sales director', 'sales'], ['sales sector', 'sales'], ['sales operations', 'sales'],
+  ['accounting department', 'finance'], ['finance', 'finance'], ['finance account', 'finance'],
+  ['finance and accounting', 'finance'], ['المحاسبة', 'finance'], ['الحسابات', 'finance'],
   ['operation', 'sales'], ['operations', 'sales'], ['المبيعات والعمليات', 'sales'],
 ]);
 

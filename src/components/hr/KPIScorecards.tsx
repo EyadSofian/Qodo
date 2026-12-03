@@ -47,6 +47,7 @@ import {
 } from '../../lib/kpi';
 
 const departmentLabels: Record<string, { ar: string; en: string }> = {
+  finance: { ar: 'المحاسبة', en: 'Accounting' },
   hr: { ar: 'الموارد البشرية', en: 'Human Resources' },
   sales: { ar: 'المبيعات والعمليات', en: 'Sales & Operations' },
   marketing: { ar: 'التسويق', en: 'Marketing' },
