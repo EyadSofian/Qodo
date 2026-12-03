@@ -142,7 +142,7 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
     person,
   }));
   return {
-    codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable, extraKpiSubjects,
+    codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable, extraKpiSubjects, odooIds,
     rootCode: root ? resolver.codeFor(root.id) : null,
     kpiDepartments: divisionScoped ? new Set([...byDepartmentId.values()].filter(Boolean)) : null,
   };
@@ -159,6 +159,9 @@ export async function performanceTeamFor(user, state) {
 }
 
 export function performanceSubjectAllowed(scope, scorecard) {
+  if (scorecard.subjectType === 'employee' && scorecard.subjectOdooId !== undefined) {
+    return scope.odooIds.has(scorecard.subjectOdooId);
+  }
   return scorecard.subjectType === 'employee' ? scope.codes.has(String(scorecard.subjectId))
     : scorecard.subjectType === 'user' && scope.userIds.has(String(scorecard.subjectId));
 }
