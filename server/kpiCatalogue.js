@@ -1,7 +1,7 @@
 import { KPI_TEMPLATES as workbookTemplates } from '../shared/kpi.js';
 import { ACCOUNTING_KPI_TEMPLATES } from '../shared/accountingKpiCatalogue.js';
 
-const builtInTemplates = [...workbookTemplates, ...ACCOUNTING_KPI_TEMPLATES];
+const builtInTemplates = [...workbookTemplates, ...ACCOUNTING_KPI_TEMPLATES.map((template) => ({ ...template, retired: true }))];
 
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const positive = (value) => Number.isFinite(value) && value > 0;
@@ -13,7 +13,9 @@ function distinctIds(items) {
 function validTemplate(template) {
   if (!template || !['id', 'department', 'ar', 'en', 'descAr', 'descEn', 'sourceFile'].every((key) => text(template[key]))) return false;
   if (!['manager', 'employee'].includes(template.audience) || template.checklistMode !== 'none') return false;
+  if (template.scoringMode !== undefined && template.scoringMode !== 'accounting_workbook') return false;
   const { groups } = template;
+  if (template.scoringMode === 'accounting_workbook' && (template.department !== 'finance' || groups?.length !== 1)) return false;
   if (!Array.isArray(groups) || !groups.length || !distinctIds(groups)) return false;
   for (const group of groups) {
     if (!text(group.ar) || !text(group.en) || !positive(group.weight) || group.minimumRatio !== null || group.incentiveBands !== null) return false;
@@ -21,6 +23,7 @@ function validTemplate(template) {
     for (const kpi of group.kpis) {
       if (!text(kpi?.ar) || !positive(kpi.weight) || !['higher', 'lower'].includes(kpi.direction)) return false;
       if (kpi.target !== null && !Number.isFinite(kpi.target)) return false;
+      if (template.scoringMode === 'accounting_workbook' && (kpi.direction !== 'higher' || !positive(kpi.target) || kpi.inputScale !== 1)) return false;
       if (kpi.inputScale !== undefined && ![1, 100].includes(kpi.inputScale)) return false;
       if (kpi.bands !== null) return false;
     }

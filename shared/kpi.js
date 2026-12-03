@@ -27,6 +27,7 @@
  */
 
 import { KPI_TEMPLATES } from './kpiCatalogue.js';
+import { scoreAccountingWorkbook } from './accountingWorkbook.js';
 
 export { KPI_TEMPLATES };
 
@@ -243,6 +244,7 @@ function scoreGroup(group, entry, checklistMode) {
  */
 export function scoreScorecard(template, entry = {}) {
   if (!template) throw new Error('kpi_template_required');
+  if (template.scoringMode === 'accounting_workbook') return scoreAccountingWorkbook(template, entry);
   const groups = template.groups.map((group) => scoreGroup(group, entry, template.checklistMode));
   const scored = groups.filter((group) => group.score !== null);
   const measuredWeight = scored.reduce((sum, group) => sum + group.weight, 0);
@@ -300,6 +302,8 @@ export function kpiTemplateSummary(template) {
     descEn: template.descEn,
     checklistMode: template.checklistMode,
     sourceFile: template.sourceFile,
+    scoringMode: template.scoringMode,
+    retired: template.retired,
     groups: template.groups.length,
     kpis: template.groups.reduce((sum, group) => sum + group.kpis.length, 0),
     checks: template.groups.reduce((sum, group) => sum + group.checklist.length, 0),

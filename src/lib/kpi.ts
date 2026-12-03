@@ -49,6 +49,8 @@ export interface KPITemplate {
   descEn: string;
   checklistMode: 'multiplier' | 'evidence' | 'none';
   sourceFile: string;
+  scoringMode?: 'accounting_workbook';
+  retired?: boolean;
   groups: KPIGroup[];
 }
 
@@ -62,6 +64,8 @@ export interface KPITemplateSummary {
   descEn: string;
   checklistMode: KPITemplate['checklistMode'];
   sourceFile: string;
+  scoringMode?: 'accounting_workbook';
+  retired?: boolean;
   groups: number;
   kpis: number;
   checks: number;
@@ -117,6 +121,7 @@ export interface KPIResult {
   performance: { score: number | null; percent: number | null };
   verification: { ratio: number | null; counted: number; answered: number; total: number };
   approved: { score: number; max: number; totalWeight: number; percent: number | null; rating: KPIRating | null };
+  workbook?: { totalTarget: number; totalActual: number };
   completeness: { kpis: number; measured: number; checks: number; answered: number; complete: boolean };
 }
 

@@ -22,6 +22,16 @@ let observerCookie;
 let memberId;
 let odoo;
 
+const accountingTemplates = ['receivables', 'banks', 'treasury'].map((role) => ({
+  id: 'accounting_' + role + '_oct26', department: 'finance', audience: 'employee',
+  ar: 'بطاقة اختبار', en: 'Test ' + role, descAr: 'اختبار', descEn: 'Test',
+  sourceFile: 'Test workbook', checklistMode: 'none', scoringMode: 'accounting_workbook',
+  groups: [{
+    id: 'indicators', ar: 'المؤشرات', en: 'Indicators', weight: 100, minimumRatio: null, incentiveBands: null, checklist: [],
+    kpis: ['row-1', 'row-2'].map(id => ({ id, ar: id, weight: 1, target: 100, direction: 'higher', unit: '%', inputScale: 1, bands: null, source: 'Test verification' })),
+  }],
+}));
+
 const learningTemplate = {
   id: 'instructional_designer', department: 'elearning', audience: 'employee',
   ar: 'مصمم تعليمي', en: 'Instructional Designer (ID)',
@@ -98,7 +108,7 @@ before(async () => {
       ODOO_LOGIN: 'app',
       ODOO_API_KEY: 'test-key',
       ODOO_UID: '1',
-      KPI_EXTRA_TEMPLATES_JSON: JSON.stringify([learningTemplate, learningManagerTemplate, supportTemplate, videoTemplate]),
+      KPI_EXTRA_TEMPLATES_JSON: JSON.stringify([learningTemplate, learningManagerTemplate, supportTemplate, videoTemplate, ...accountingTemplates]),
       KPI_ID_PRODUCTIVITY_PROFILES_JSON: JSON.stringify(idProfiles),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -513,7 +523,7 @@ test('an unknown template, month or subject is rejected before anything is store
 });
 
 
-test('accounting editor gets six templates and only Odoo accounting employees', async () => {
+test('accounting editor uses workbook templates while legacy cards keep their definitions', async () => {
   const admin = await login('admin@test.local', 'AdminPass123!');
   const added = await request('/users', { method: 'POST', cookie: admin, body: {
     name: 'Accounting Manager', email: 'accounting@test.local', password: 'Accounting123!',
@@ -522,23 +532,36 @@ test('accounting editor gets six templates and only Odoo accounting employees', 
   assert.equal(added.status, 201);
   const cookie = await login('accounting@test.local', 'Accounting123!');
   const catalogue = await request('/kpi/catalogue', { cookie });
-  assert.equal(catalogue.data.templates.length, 6);
+  assert.equal(catalogue.data.templates.filter(t => !t.retired).length, 3);
+  assert.ok(catalogue.data.templates.filter(t => t.retired).length === 6);
   assert.ok(catalogue.data.templates.every(({ department }) => department === 'finance'));
   const overview = await request('/kpi/overview', { cookie });
   assert.deepEqual(overview.data.departmentSubjects.map(({ id }) => id), ['o501', 'o502']);
-  const query = (q) => '/kpi/subjects?' + new URLSearchParams({ q, templateId: 'treasury_accountant' });
+  const query = (q) => '/kpi/subjects?' + new URLSearchParams({ q, templateId: 'accounting_treasury_oct26' });
   assert.deepEqual((await request(query('Treasury'), { cookie })).data.employees.map(({ odooId }) => odooId), [502]);
   assert.deepEqual((await request(query('Instructional'), { cookie })).data.employees, []);
   const create = (subjectOdooId) => request('/kpi/scorecards', { method: 'POST', cookie, body: {
-    templateId: 'treasury_accountant', period: '2026-11', subjectType: 'employee', subjectOdooId,
+    templateId: 'accounting_treasury_oct26', period: '2026-11', subjectType: 'employee', subjectOdooId,
   } });
   assert.equal((await create(402)).status, 403);
   const created = await create(502);
   assert.equal(created.status, 201);
   const updated = await request('/kpi/scorecards/' + created.data.scorecard.id, { method: 'PATCH', cookie,
-    body: { values: { cash: { actual: 1 }, reconciliations: { actual: 1 } } },
+    body: { values: { 'row-1': { actual: 100 }, 'row-2': { actual: 100 } } },
   });
   assert.equal(updated.status, 200);
   assert.equal(updated.data.scorecard.result.approved.percent, 100);
+  const cardPath = '/kpi/scorecards/' + created.data.scorecard.id;
+  const invalid = await request(cardPath, { method: 'PATCH', cookie, body: { values: { 'row-1': { target: 0, actual: 50 } } } });
+  assert.equal(invalid.status, 400);
+  const partial = await request(cardPath, { method: 'PATCH', cookie, body: { values: { 'row-1': { target: 200, actual: 100 }, 'row-2': { actual: 50 } } } });
+  assert.equal(partial.data.scorecard.result.workbook.totalTarget, 300);
+  assert.equal(partial.data.scorecard.result.approved.percent, 50);
+  const legacy = await request('/kpi/scorecards', { method: 'POST', cookie, body: {
+    templateId: 'treasury_accountant', period: '2026-11', subjectType: 'employee', subjectOdooId: 502,
+  } });
+  assert.equal(legacy.status, 409);
+  assert.equal(legacy.data.error, 'kpi_template_retired');
+
   assert.equal((await request('/hr/payroll', { cookie })).status, 403);
 });

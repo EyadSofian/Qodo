@@ -791,6 +791,8 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
     en: 'Notifications are not configured on the server.',
   },
   kpi_assessment_invalid: { ar: 'راجع حقول تقييم ID. عدد الدورات لازم يكون رقم صحيح من صفر فأكتر.', en: 'Check the ID assessment fields. Course counts must be whole numbers of zero or more.' },
+  kpi_workbook_value_invalid: { ar: 'الفعلي لازم يكون صفر أو أكبر، والمستهدف لازم يكون أكبر من صفر.', en: 'Actual must be zero or more and target must be greater than zero.' },
+  kpi_template_retired: { ar: 'القالب ده اتستبدل. اختار بطاقة المحاسبة الجديدة.', en: 'This template has been replaced. Choose a new accounting scorecard.' },
   kpi_odoo_unavailable: { ar: 'بحث الموظفين في Odoo مش متاح دلوقتي. جرّب مرة تانية بعد شوية.', en: 'Odoo employee search is temporarily unavailable. Try again shortly.' },
   kpi_subject_not_found: { ar: 'الموظف غير متاح. ابحث عنه في Odoo مرة تانية.', en: 'The employee is unavailable. Search Odoo again.' },
   kpi_scorecard_conflict: { ar: 'البطاقة اتغيّرت أثناء التعديل. راجع القيم الحالية وأعد التعديل.', en: 'This scorecard changed while you were editing. Review the current values and try again.' },
