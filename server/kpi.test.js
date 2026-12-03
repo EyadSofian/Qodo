@@ -267,3 +267,29 @@ test('every seeded row points at a KPI its template actually declares', () => {
     }
   }
 });
+
+
+test('accounting workbook totals follow sums, uncapped row ratios, and its four grade bands', async () => {
+  const template = {
+    id: 'accounting_test', scoringMode: 'accounting_workbook', checklistMode: 'none',
+    groups: [{ id: 'indicators', ar: 'مؤشرات', en: 'Indicators', weight: 100, minimumRatio: null,
+      incentiveBands: null, checklist: [], kpis: ['one', 'two'].map(id => ({
+        id, ar: id, target: 100, weight: 1, direction: 'higher', unit: '%',
+      })),
+    }],
+  };
+  const at = (actual) => scoreScorecard(template, { values: { one: { actual }, two: { actual } } });
+  for (const [actual, rating] of [[90, 'excellent'], [89, 'very_good'], [75, 'very_good'], [74, 'fair'], [60, 'fair'], [59, 'weak']]) {
+    assert.equal(at(actual).approved.rating.id, rating);
+  }
+  const unequal = scoreScorecard(template, { values: { one: { actual: 100, target: 200 }, two: { actual: 50, target: 100 } } });
+  assert.equal(unequal.approved.percent, 50);
+  assert.equal(at(120).approved.percent, 120);
+  assert.equal(at(120).groups[0].kpis[0].ratio, 1.2);
+  const missing = scoreScorecard(template, { values: { one: { actual: 100 } } });
+  assert.equal(missing.approved.percent, 50);
+  assert.equal(missing.completeness.complete, false);
+  assert.equal(scoreScorecard(template, {}).approved.percent, null);
+  assert.equal(at(0).approved.percent, 0);
+  assert.equal(at(0).completeness.complete, true);
+});

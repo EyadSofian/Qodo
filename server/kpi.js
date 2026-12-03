@@ -98,6 +98,9 @@ export function cleanEntry(template, patch, assessmentFields) {
       const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : { actual: raw };
       const actual = finiteOrNull(value.actual);
       const target = finiteOrNull(value.target);
+      if (template.scoringMode === 'accounting_workbook' && ((actual !== null && actual < 0) || (target !== null && target <= 0))) {
+        throw new KPIError('kpi_workbook_value_invalid', 400);
+      }
       const note = String(value.note ?? '').trim().slice(0, MAX_NOTE);
       // An emptied field is an erased measurement, not a zero.
       if (actual === null && target === null && !note) continue;
@@ -448,6 +451,7 @@ export async function createScorecard({
 }) {
   const template = requireTemplate(templateId);
   const month = requirePeriod(period);
+  if (template.retired) throw new KPIError('kpi_template_retired', 409);
   const departmentOnly = departmentKpiOnly(user);
   const scope = departmentOnly ? await performanceTeamFor(user) : null;
   if (scope && !scorecardInScope(scope, { subjectType, subjectId, subjectOdooId }, template)) {

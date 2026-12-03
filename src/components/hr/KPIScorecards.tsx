@@ -29,6 +29,7 @@ import { api, errorMessage } from '../../lib/api';
 import { cx } from '../../lib/utils';
 import { Avatar, EmptyState, Field, Modal, Spinner, useToast } from '../ui';
 import { KPISubjectSearch } from './KPISubjectSearch';
+import { AccountingWorkbookDesk, AccountingWorkbookTable, AccountingRatingGuide } from './AccountingWorkbook';
 import {
   KPI_CHECK_LABELS,
   KPI_CHECK_ORDER,
@@ -93,10 +94,13 @@ export function KPIScorecards({
   }, []);
 
   const visibleTemplates = useMemo(() => overview?.templates.filter(
-    (template) => (department === 'all' || template.department === department)
+    (template) => !template.retired && (department === 'all' || template.department === department)
       && (audience === 'all' || template.audience === audience)
   ) ?? [], [overview, department, audience]);
-  const visibleTemplateIds = useMemo(() => new Set(visibleTemplates.map(({ id }) => id)), [visibleTemplates]);
+  const visibleTemplateIds = useMemo(() => new Set(overview?.templates.filter(
+    (template) => (department === 'all' || template.department === department)
+      && (audience === 'all' || template.audience === audience)
+  ).map(({ id }) => id) ?? []), [overview, department, audience]);
   const scorecards = useMemo(() => overview?.scorecards.filter(
     (card) => visibleTemplateIds.has(card.templateId) && (period === 'all' || card.period === period)
   ) ?? [], [overview, visibleTemplateIds, period]);
@@ -129,6 +133,8 @@ export function KPIScorecards({
   const finalised = finalCards.length;
   const departmentOnly = overview.departmentSubjects !== undefined;
   const canCreate = canManage || Boolean(overview.departmentSubjects?.length);
+  const accountingTemplates = templates.filter(template => template.scoringMode === 'accounting_workbook');
+  const accountingDesk = accountingTemplates.length > 0 && (department === 'finance' || overview.templates.every(template => template.department === 'finance'));
   const departments = [...new Set(overview.templates.map((template) => template.department))]
     .sort((left, right) => departmentLabel(left, lang).localeCompare(departmentLabel(right, lang), lang));
 
@@ -150,7 +156,7 @@ export function KPIScorecards({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-[#EAF0F7] bg-surface-sunken/60 px-4 py-3 sm:px-5">
-          <div className="flex gap-1 rounded-xl bg-white p-1 shadow-sm">
+          {!accountingDesk && <div className="flex gap-1 rounded-xl bg-white p-1 shadow-sm">
             {([
               ['all', 'الكل', 'All'],
               ['manager', 'المديرون', 'Managers'],
@@ -168,12 +174,12 @@ export function KPIScorecards({
                 {l(ar, en)}
               </button>
             ))}
-          </div>
+          </div>}
           <select
             aria-label={l('القسم', 'Department')}
             className="field h-9 w-auto min-w-[9.5rem] py-0 text-[13px]"
             value={department}
-            onChange={(event) => setDepartment(event.target.value)}
+            onChange={(event) => { setDepartment(event.target.value); if (event.target.value === 'finance') setAudience('all'); }}
           >
             <option value="all">{l('كل الأقسام', 'All departments')}</option>
             {departments.map((id) => (
@@ -194,7 +200,7 @@ export function KPIScorecards({
           <button className="btn-ghost btn-sm ms-auto" onClick={() => void load()} aria-label={l('تحديث', 'Refresh')}>
             <RefreshCw size={15} />
           </button>
-          {canCreate && visibleTemplates.length > 0 && (
+          {!accountingDesk && canCreate && visibleTemplates.length > 0 && (
             <button className="btn-primary btn-sm" onClick={() => setCreating('')}>
               <Plus size={15} /> {l('بطاقة جديدة', 'New scorecard')}
             </button>
@@ -202,6 +208,16 @@ export function KPIScorecards({
         </div>
       </section>
 
+      {accountingDesk ? (
+        <AccountingWorkbookDesk
+          templates={accountingTemplates}
+          scorecards={scorecards}
+          lang={lang}
+          canCreate={canCreate}
+          onCreate={setCreating}
+          onOpen={setOpenId}
+        />
+      ) : <>
       <section>
         <h2 className="hr-eyebrow mb-2 px-1">
           {l('قوالب بطاقات الأداء', 'Scorecard templates')}
@@ -251,6 +267,8 @@ export function KPIScorecards({
           />
         )}
       </section>
+
+      </>}
 
       {canCreate && creating !== null && (
         <NewScorecard
@@ -754,9 +772,15 @@ function ScorecardEditor({
         error ? <EmptyState icon={<AlertTriangle size={24} />} title={l('مقدرناش نفتح البطاقة', 'Could not open')} body={error} /> : <div className="grid place-items-center py-12"><Spinner size={26} /></div>
       ) : (
         <div className="space-y-4">
-          <ScoreHeader card={card} lang={lang} />
+          {template?.scoringMode === 'accounting_workbook' ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#103D5D] p-4 text-white">
+              <span className="font-bold">{l('نسبة التحقق الإجمالية', 'Overall achievement')}</span>
+              <span className="text-3xl font-bold">{formatPercent(card.result.approved.percent)}</span>
+              {card.result.approved.rating && <span className="font-bold">{l(card.result.approved.rating.ar, card.result.approved.rating.en)}</span>}
+            </div>
+          ) : <ScoreHeader card={card} lang={lang} />}
 
-          {!complete && card.status === 'draft' && (
+          {!complete && card.status === 'draft' && template?.scoringMode !== 'accounting_workbook' && (
             <p className="flex items-start gap-2 rounded-xl bg-status-warnBg px-3 py-2.5 text-[12px] font-semibold leading-6 text-accent-600">
               <AlertTriangle size={15} className="mt-0.5 shrink-0" />
               {l(
@@ -766,7 +790,15 @@ function ScorecardEditor({
             </p>
           )}
 
-          {card.result.groups.map((group) => (
+          {template?.scoringMode === 'accounting_workbook' ? (
+            <>
+              <AccountingWorkbookTable template={template} card={card} lang={lang} editable={editable && !busy} onPatch={patch} />
+              <details className="rounded-xl border border-surface-line p-3">
+                <summary className="cursor-pointer font-semibold">{l('نظام التقييم', 'Rating system')}</summary>
+                <div className="mt-3"><AccountingRatingGuide lang={lang} /></div>
+              </details>
+            </>
+          ) : card.result.groups.map((group) => (
             <GroupPanel
               key={group.id}
               group={group}
