@@ -25,6 +25,7 @@ import {
   TrendingUp,
 
 } from 'lucide-react';
+import { matchesKpiSearch } from '@shared/kpiSearch';
 import { api, errorMessage } from '../../lib/api';
 import { cx } from '../../lib/utils';
 import { Avatar, EmptyState, Field, Modal, Spinner, useToast } from '../ui';
@@ -72,6 +73,7 @@ export function KPIScorecards({
   const [audience, setAudience] = useState<KPIAudience | 'all'>('all');
   const [department, setDepartment] = useState('all');
   const [period, setPeriod] = useState('all');
+  const [personQuery, setPersonQuery] = useState('');
   const [creating, setCreating] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -102,8 +104,8 @@ export function KPIScorecards({
       && (audience === 'all' || template.audience === audience)
   ).map(({ id }) => id) ?? []), [overview, department, audience]);
   const scorecards = useMemo(() => overview?.scorecards.filter(
-    (card) => visibleTemplateIds.has(card.templateId) && (period === 'all' || card.period === period)
-  ) ?? [], [overview, visibleTemplateIds, period]);
+    (card) => visibleTemplateIds.has(card.templateId) && matchesKpiSearch(card, period, personQuery)
+  ) ?? [], [overview, visibleTemplateIds, period, personQuery]);
 
   if (!overview && !error) {
     return (
@@ -186,17 +188,12 @@ export function KPIScorecards({
               <option key={id} value={id}>{departmentLabel(id, lang)}</option>
             ))}
           </select>
-          <select
-            aria-label={l('الشهر', 'Month')}
-            className="field h-9 w-auto min-w-[9.5rem] py-0 text-[13px]"
-            value={period}
-            onChange={(event) => setPeriod(event.target.value)}
-          >
-            <option value="all">{l('كل الشهور', 'All months')}</option>
-            {overview.periods.map((item) => (
-              <option key={item} value={item}>{formatPeriod(item, lang)}</option>
-            ))}
-          </select>
+          <label className="flex items-center gap-2 text-sm text-ink-muted">
+            {l('الشهر', 'Month')}
+            <input aria-label={l('البحث بالشهر', 'Search by month')} type="month" className="field h-9 w-auto py-0 text-[13px]" value={period === 'all' ? '' : period} onInput={event => setPeriod(event.currentTarget.value || 'all')} onChange={event => setPeriod(event.target.value || 'all')} onBlur={event => setPeriod(event.currentTarget.value || 'all')} />
+          </label>
+          {period !== 'all' && <button className="btn-ghost btn-sm" onClick={() => setPeriod('all')}>{l('كل الشهور', 'All months')}</button>}
+          <input type="search" className="field h-9 w-auto py-0 text-[13px]" aria-label={l('البحث باسم الموظف', 'Search employee name')} placeholder={l('ابحث باسم الموظف', 'Search employee name')} value={personQuery} onChange={event => setPersonQuery(event.target.value)} />
           <button className="btn-ghost btn-sm ms-auto" onClick={() => void load()} aria-label={l('تحديث', 'Refresh')}>
             <RefreshCw size={15} />
           </button>
@@ -207,6 +204,15 @@ export function KPIScorecards({
           )}
         </div>
       </section>
+
+      {overview.teamSubjects && overview.teamSubjects.length > 0 && (
+        <section className="hr-panel space-y-3 p-4">
+          <h2 className="font-bold text-navy">{l('موظفو فريقك في أودو', 'Your Odoo team')} · {overview.teamSubjects.length}</h2>
+          <div className="flex flex-wrap gap-2">
+            {overview.teamSubjects.map(person => <button key={person.id} type="button" className="btn-ghost btn-sm" onClick={() => setPersonQuery(person.name)}>{person.name}</button>)}
+          </div>
+        </section>
+      )}
 
       {accountingDesk ? (
         <AccountingWorkbookDesk
@@ -594,7 +600,7 @@ function NewScorecard({
           )}
         </div>
         <Field label={l('الشهر', 'Month')}>
-          <input className="field ltr" type="month" value={period} onChange={(event) => setPeriod(event.target.value)} />
+          <input className="field ltr" type="month" value={period} onInput={event => setPeriod(event.currentTarget.value)} onChange={(event) => setPeriod(event.target.value)} onBlur={event => setPeriod(event.currentTarget.value)} />
         </Field>
       </div>
     </Modal>
@@ -779,6 +785,17 @@ function ScorecardEditor({
               {card.result.approved.rating && <span className="font-bold">{l(card.result.approved.rating.ar, card.result.approved.rating.en)}</span>}
             </div>
           ) : <ScoreHeader card={card} lang={lang} />}
+
+          {card.sourceSummary && (
+            <section className="space-y-3 rounded-xl border border-surface-line bg-slate-50 p-4">
+              <h3 className="font-bold text-navy">{l('تفاصيل الشهر من الملف', 'Monthly workbook details')} · {formatPeriod(card.sourceSummary.period, lang)}</h3>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {card.sourceSummary.metrics.map(metric => <div key={metric.en} className="rounded-lg bg-white p-3"><span className="block text-xs text-ink-muted">{l(metric.ar, metric.en)}</span><b className="text-xl tabular-nums">{metric.value.toLocaleString(lang)}</b></div>)}
+              </div>
+              <p className="text-xs leading-6 text-ink-muted">{l(card.sourceSummary.caveatAr, card.sourceSummary.caveatEn)}</p>
+              <p className="text-xs text-ink-muted">{card.sourceSummary.sourceFile}</p>
+            </section>
+          )}
 
           {!complete && card.status === 'draft' && template?.scoringMode !== 'accounting_workbook' && (
             <p className="flex items-start gap-2 rounded-xl bg-status-warnBg px-3 py-2.5 text-[12px] font-semibold leading-6 text-accent-600">

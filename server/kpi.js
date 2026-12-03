@@ -190,8 +190,10 @@ function publicScorecard(scorecard, template, { includeEntry = true, departmentO
     subjectId: scorecard.subjectId,
     subjectOdooId: scorecard.subjectOdooId,
     subjectName: scorecard.subjectName,
+    subjectAliases: scorecard.subjectAliases ?? [],
     status: scorecard.status,
     notes: scorecard.notes ?? '',
+    sourceSummary: includeEntry ? scorecard.sourceSummary : undefined,
     values: includeEntry ? scorecard.values ?? {} : undefined,
     checks: includeEntry ? scorecard.checks ?? {} : undefined,
     assessment: includeEntry && assessmentFields ? {
@@ -355,6 +357,7 @@ export async function kpiOverviewFor(user) {
       const department = scope.subjectKpiDepartments.get(`employee:${id}`);
       return department ? [{ id, name, type, department }] : [];
     }) : undefined,
+    teamSubjects: scope && !departmentOnly ? scope.subjects.filter(({ id }) => id !== scope.rootCode).map(({ id, name, type }) => ({ id, name, type })) : undefined,
     templates: templatesForScope(scope).map(kpiTemplateSummary),
     periods: [...new Set(scorecards.map((item) => item.period))].sort().reverse(),
     scorecards,

@@ -155,8 +155,10 @@ export interface KPIScorecard {
   subjectId: string;
   subjectOdooId?: number;
   subjectName: string;
+  subjectAliases?: string[];
   status: KPIStatus;
   notes: string;
+  sourceSummary?: { sourceFile: string; period: string; metrics: Array<{ ar: string; en: string; value: number }>; caveatAr: string; caveatEn: string };
   assessment?: { fields: KPIAssessmentField[]; values: Record<string, string | number> };
   values?: Record<string, { actual: number | null; target: number | null; note: string }>;
   checks?: Record<string, KPICheckState>;
@@ -171,6 +173,7 @@ export interface KPIScorecard {
 
 export interface KPIOverview {
   permissions: { canRead: boolean; canManage: boolean; selfOnly: boolean };
+  teamSubjects?: Array<{ id: string; name: string; type: 'employee' }>;
   departmentSubjects?: Array<{ id: string; name: string; type: 'employee'; department: string }>;
   templates: KPITemplateSummary[];
   periods: string[];

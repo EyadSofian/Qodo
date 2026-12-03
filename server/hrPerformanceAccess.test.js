@@ -21,6 +21,7 @@ test('team performance includes all active descendants and self, rejects peers a
   const profiles=[{employeeCode:'100',linkedUserId:manager.id},{employeeCode:'200',linkedUserId:'report'},{employeeCode:'300'},{employeeCode:'400'},{employeeCode:'500',linkedUserId:'peer'}];
   const scope=resolvePerformanceTeam(manager,profiles,index,[{id:'grandchild',email:'person3@example.test',organizationId:'test-org'},{id:'foreign',email:'person3@example.test',organizationId:'foreign'}]);
   assert.deepEqual([...scope.codes].sort(),['100','200','300']);
+  assert.equal(scope.rootCode, '100');
   assert.deepEqual([...scope.userIds].sort(),['grandchild','manager','report']);
   assert.equal(performanceSubjectAllowed(scope,{subjectType:'employee',subjectId:'200'}),true);
   assert.equal(performanceSubjectAllowed(scope,{subjectType:'user',subjectId:'grandchild'}),true);
