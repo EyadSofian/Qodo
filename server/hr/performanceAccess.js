@@ -143,6 +143,7 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
   }));
   return {
     codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable, extraKpiSubjects,
+    rootCode: root ? resolver.codeFor(root.id) : null,
     kpiDepartments: divisionScoped ? new Set([...byDepartmentId.values()].filter(Boolean)) : null,
   };
 }

@@ -61,6 +61,8 @@ const idProfiles = {
 };
 
 const odooEmployees = [
+  { id: 600, name: 'Reporting Supervisor', active: true, work_email: 'team-viewer@test.local', department_id: false },
+  { id: 601, name: 'Reporting Employee', active: true, department_id: [102, 'Sales'], parent_id: [600, 'Reporting Supervisor'] },
   { id: 401, name: 'Department Manager', active: true, work_email: 'kpi-manager@test.local', department_id: [101, 'E-Learning'] },
   { id: 402, name: 'Instructional Designer', active: true, work_email: 'same@test.local', department_id: [103, 'Instructional Design'] },
   { id: 403, name: 'Other Department', active: true, work_email: 'other@test.local', department_id: [102, 'Sales'], parent_id: [401, 'Department Manager'] },
@@ -564,4 +566,27 @@ test('accounting editor uses workbook templates while legacy cards keep their de
   assert.equal(legacy.data.error, 'kpi_template_retired');
 
   assert.equal((await request('/hr/payroll', { cookie })).status, 403);
+});
+
+
+test('a reporting supervisor sees their Odoo roster and monthly cards without another team or HR edit access', async () => {
+  const admin = await login('admin@test.local', 'AdminPass123!');
+  const result = await request('/users', { method: 'POST', cookie: admin, body: {
+    name: 'Reporting Supervisor', email: 'team-viewer@test.local', password: 'TeamViewer123!', role: 'member',
+    permissions: [PERMISSIONS.APPS_VIEW, PERMISSIONS.HR_PERFORMANCE_TEAM_VIEW],
+  }});
+  assert.equal(result.status, 201);
+  const cookie = await login('team-viewer@test.local', 'TeamViewer123!');
+  const ownCard = await request('/kpi/scorecards', { method: 'POST', cookie: admin, body: {
+    templateId: 'instructional_designer', period: '2026-11', subjectType: 'employee', subjectOdooId: 601,
+  }});
+  assert.equal(ownCard.status, 201);
+  const overview = await request('/kpi/overview', { cookie });
+  assert.equal(overview.status, 200);
+  assert.deepEqual(overview.data.teamSubjects.map(person => person.name), ['Reporting Employee']);
+  assert(overview.data.scorecards.some(card => card.id === ownCard.data.scorecard.id));
+  assert(overview.data.scorecards.every(card => card.subjectOdooId === 601));
+  assert.equal(overview.data.permissions.canManage, false);
+  assert.equal((await request('/kpi/scorecards/' + ownCard.data.scorecard.id, {method:'PATCH', cookie, body:{notes:'change'}})).status,403);
+  assert.equal((await request('/hr/payroll', {cookie})).status,403);
 });
