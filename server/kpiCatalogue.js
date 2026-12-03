@@ -1,4 +1,7 @@
-import { KPI_TEMPLATES as builtInTemplates } from '../shared/kpi.js';
+import { KPI_TEMPLATES as workbookTemplates } from '../shared/kpi.js';
+import { ACCOUNTING_KPI_TEMPLATES } from '../shared/accountingKpiCatalogue.js';
+
+const builtInTemplates = [...workbookTemplates, ...ACCOUNTING_KPI_TEMPLATES];
 
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const positive = (value) => Number.isFinite(value) && value > 0;
