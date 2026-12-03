@@ -22,6 +22,8 @@ test('team performance includes all active descendants and self, rejects peers a
   const scope=resolvePerformanceTeam(manager,profiles,index,[{id:'grandchild',email:'person3@example.test',organizationId:'test-org'},{id:'foreign',email:'person3@example.test',organizationId:'foreign'}]);
   assert.deepEqual([...scope.codes].sort(),['100','200','300']);
   assert.equal(scope.rootCode, '100');
+  assert.equal(performanceSubjectAllowed(scope,{subjectType:'employee',subjectId:'o3',subjectOdooId:3}),true,'an Odoo-linked card survives a changed or missing HR code');
+  assert.equal(performanceSubjectAllowed(scope,{subjectType:'employee',subjectId:'200',subjectOdooId:5}),false,'matching an HR code cannot override an outside Odoo identity');
   assert.deepEqual([...scope.userIds].sort(),['grandchild','manager','report']);
   assert.equal(performanceSubjectAllowed(scope,{subjectType:'employee',subjectId:'200'}),true);
   assert.equal(performanceSubjectAllowed(scope,{subjectType:'user',subjectId:'grandchild'}),true);
