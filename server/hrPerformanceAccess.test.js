@@ -64,3 +64,16 @@ test('department KPI scope chooses one managed branch and rejects unrelated depa
   assert.deepEqual([...resolvePerformanceTeam(editor, [], index).codes], ['200', '300']);
   assert.equal(resolvePerformanceTeam(editor, [], { ...index, departmentsLoaded: false }).codes.size, 0);
 });
+
+
+test('configured operations supervisor edits only active Odoo reports across department boundaries', () => {
+  const editor = {...manager, department:'operations', permissions:[P.HR_KPI_DEPARTMENT_EDIT], kpiScope:'reporting_team', kpiTeamDepartment:'sales'};
+  const index = indexOf([row(1,'100',null,{work_email:manager.email}),row(2,'200',1,{department_id:[10,'Coordination']}),row(3,'300',2,{department_id:false}),row(4,'400',null,{department_id:[10,'Coordination']}),row(5,'500',1,{active:false})]);
+  const scope = resolvePerformanceTeam(editor,[],index);
+  assert.deepEqual([...scope.odooIds].sort(),[1,2,3]);
+  assert.deepEqual([...scope.kpiDepartments],['sales']);
+  assert.equal(scope.subjectKpiDepartments.get('odoo:3'),'sales');
+  assert.equal(scope.subjectKpiDepartments.has('odoo:4'),false);
+  assert.equal(resolvePerformanceTeam(editor,[],null).codes.size,0);
+  assert.equal(resolvePerformanceTeam({...editor,email:'unknown@example.test'},[],index).codes.size,0);
+});
