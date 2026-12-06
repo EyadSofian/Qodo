@@ -79,18 +79,24 @@ export function kpiOdooEmployee(resolver, index, profileCodes, row) {
 /** KPI edits require a verified Odoo identity and a verified department scope. */
 export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
   const divisionScoped = departmentKpiOnly(user);
+  const reportingScoped = divisionScoped && user.department === 'operations'
+    && user.kpiScope === 'reporting_team' && user.kpiTeamDepartment === 'sales';
   const lookup = divisionScoped && index ? { ...index, byName: new Map() } : index;
   const resolver = odooResolver(profiles, lookup);
   const root = index ? ownOdooEmployee(user, profiles, resolver, index) : null;
   const departments = index?.departments ?? new Map();
   const odooDepartmentsAvailable = Boolean(index && index.departmentsLoaded !== false);
-  const departmentIds = divisionScoped && odooDepartmentsAvailable
+  const departmentIds = divisionScoped && !reportingScoped && odooDepartmentsAvailable
     ? kpiDepartmentIds(user, root, departments)
     : new Set();
   const byDepartmentId = new Map([...departmentIds].map((id) => [id, catalogueDepartmentFor(departments, id)]));
   const subjectKpiDepartments = divisionScoped ? new Map() : null;
-  const departmentFor = (employeeId) => byDepartmentId.get(index?.byId.get(employeeId)?.department_id?.[0]);
-  const odooIds = divisionScoped
+  const reportingIds = reportingScoped && root?.active ? teamOdooIds(index.rows, root.id) : new Set();
+  if (reportingScoped && root?.active) reportingIds.add(root.id);
+  const departmentFor = (employeeId) => reportingScoped
+    ? reportingIds.has(employeeId) ? 'sales' : null
+    : byDepartmentId.get(index?.byId.get(employeeId)?.department_id?.[0]);
+  const odooIds = reportingScoped ? reportingIds : divisionScoped
     ? new Set((index?.rows ?? []).filter((row) => row.active && departmentIds.has(row.department_id?.[0])).map((row) => row.id))
     : root ? teamOdooIds(index.rows, root.id) : new Set();
   if (root && !divisionScoped) odooIds.add(root.id);
@@ -144,7 +150,8 @@ export function resolvePerformanceTeam(user, profiles, index, accounts = []) {
   return {
     codes, userIds, subjects, subjectKpiDepartments, odooDepartmentsAvailable, extraKpiSubjects, odooIds,
     rootCode: root ? resolver.codeFor(root.id) : null,
-    kpiDepartments: divisionScoped ? new Set([...byDepartmentId.values()].filter(Boolean)) : null,
+    kpiDepartments: reportingScoped ? new Set(reportingIds.size ? ['sales'] : [])
+      : divisionScoped ? new Set([...byDepartmentId.values()].filter(Boolean)) : null,
   };
 }
 
