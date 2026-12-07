@@ -56,6 +56,7 @@ export const COLLECTIONS = [
   // are stored; the grade is derived on read, so a corrected band never leaves
   // stale scores behind.
   'kpiScorecards',
+  'payrollClosings',
   // HR V2 — recruitment operations live here, not in a workbook payload. The
   // request is the one mutable document; approvals, assignments, extensions,
   // KPI events and activity are append-only rows beside it, so the history of a

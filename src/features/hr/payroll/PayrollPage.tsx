@@ -5,6 +5,7 @@
  * up. Imports moved to HR Settings; this page links there.
  */
 
+import { PayrollClosing } from './PayrollClosing';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Building2, Calculator, Search, ShieldCheck, Upload, UsersRound, Wallet } from 'lucide-react';
@@ -113,6 +114,8 @@ export function PayrollPage() {
         description={data.source ? t(`من ${data.source.fileName} · رُفع ${date(data.source.importedAt, lang)}`, `From ${data.source.fileName} · uploaded ${date(data.source.importedAt, lang)}`) : t('لم يُرفع ملف الرواتب بعد.', 'No payroll workbook has been uploaded yet.')}
         actions={access?.manage ? <Link to="/hr/settings?section=imports" className="btn-ghost btn-sm"><Upload size={15} />{t('رفع ملف رواتب', 'Upload payroll')}</Link> : null}
       />
+
+      <PayrollClosing canManage={Boolean(access?.manage)} sourceName={data.source?.fileName} sourceStamp={data.source?.importedAt} />
 
       <div className="hr-stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Metric emphasis icon={Wallet} tone="success" label={t('إجمالي المسير (USD)', 'Total payroll (USD)')} value={usd(analytics.totalUsd, lang)} hint={money(analytics.totalEgp, lang)} />

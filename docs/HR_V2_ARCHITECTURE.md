@@ -542,3 +542,26 @@ MCP: `hr_employee_profile` (code or Arabic/English name → the
 balances and requests; never pay, bank or ID numbers) and
 `hr_attendance_today` (who is in, late, absent, on leave, not yet in, per
 department). Both run as the MCP account through the routes above.
+
+### Basic monthly payroll closing
+
+`/hr/payroll` includes a monthly closing desk. `/api/hr/payroll/closings` stores one
+organization-scoped draft per salary month in `payrollClosings`. It snapshots
+`baseSalary` (EGP), its workbook provenance, attendance evidence, and the policy
+version. Neither total salary nor KPI entitlement contributes to basic pay.
+A November closing covers 20 October through 19 November, with a 30-day divisor.
+
+Payroll permission is required for reads and CSV export; changes and approval
+also require HR management. Approval requires every included employee to be
+reviewed, missing inputs to be resolved, and exceptions/overrides/exclusions to
+carry reasons. Missing attendance and leave data stay unresolved, never an
+inferred zero absence. Late penalties use the company grace and quarter/half-day
+bands; punch loss, short hours, partial/unknown leave, employment proration and
+pending requests are flagged for human review. No overtime, insurance, tax,
+loan or KPI deduction is inferred in this first phase.
+
+Row updates and approval use revisions plus compare-and-swap. Approval stores
+locked monetary amounts and totals, locks mutation, and records its actor and
+time. This approves a statement only; it does not execute payroll transfers.
+Drafts and approved statements can be exported locally as UTF-8 CSV, including
+review reasons and unresolved source warnings.

@@ -443,3 +443,36 @@ test('email-bound HR invitations preserve least privilege through signup and app
   assert.equal((await request('/hr/imports/payroll',{method:'POST',cookie,body:{}})).status,403);
   assert.equal((await request('/hr/employees/611/payroll',{method:'PATCH',cookie,body:{totalSalary:1}})).status,403);
 });
+
+test('monthly basic payroll is permission-scoped, reviewed, revisioned and locked after approval', async () => {
+  const path='/hr/payroll/closings';
+  assert.equal((await request(path,{cookie:employeeCookie})).status,403);
+  const view=await createUser({name:'Payroll reader',email:'payroll-reader@test.local',password:'PayrollRead123!',role:'member',permissions:[PERMISSIONS.HR_PAYROLL]});
+  const reader=await login(view.email,'PayrollRead123!');
+  assert.equal((await request(path,{cookie:reader})).status,200);
+  assert.equal((await request(path,{method:'POST',cookie:reader,body:{period:'2026-11',sourceConfirmed:true,policyConfirmed:true}})).status,403);
+  const {data:{source}}=await request('/hr/payroll',{cookie:adminCookie});
+  const created=await request(path,{method:'POST',cookie:adminCookie,body:{period:'2026-11',sourceConfirmed:true,policyConfirmed:true,sourceFileName:source.fileName,sourceImportedAt:source.importedAt}});
+  assert.equal(created.status,200,JSON.stringify(created.data));
+  let run=created.data;
+  const endpoint=path+'/'+encodeURIComponent(run.id);
+  assert.equal(run.status,'draft');assert.equal(run.range.from,'2026-10-20');
+  assert(run.rows.some(r=>r.employeeCode==='611'));
+  assert(run.unresolved>0);
+  assert.equal((await request(endpoint+'/approve',{method:'POST',cookie:adminCookie,body:{revision:run.revision}})).status,409);
+  assert.equal((await request(path,{method:'POST',cookie:adminCookie,body:{period:'2026-11',sourceConfirmed:true,policyConfirmed:true,sourceFileName:source.fileName,sourceImportedAt:source.importedAt}})).status,409);
+  const patch=async body=>request(endpoint,{method:'PATCH',cookie:adminCookie,body:{revision:run.revision,...body}});
+  assert.equal((await patch({employeeCode:'611',absenceDays:-1})).status,400);
+  assert.equal((await patch({employeeCode:'611',baseSalary:9000})).status,400);
+  for(const row of run.rows){const updated=await patch({employeeCode:row.employeeCode,baseSalary:9000,payableDays:30,absenceDays:2,latePenaltyDays:0.25,addition:0,administrativeDeduction:0,reviewed:true,reason:'Checked approved attendance evidence',excluded:row.employeeCode!=='611'});assert.equal(updated.status,200,JSON.stringify(updated.data));run=updated.data;}
+  assert.equal(run.unresolved,0);assert.equal(run.totals.net,8325);
+  assert.equal((await request(endpoint,{method:'PATCH',cookie:adminCookie,body:{revision:1,employeeCode:'611',reason:'stale'}})).status,409);
+  assert.equal((await request(endpoint,{cookie:reader})).status,200);
+  // A member without payroll rights cannot use even an exact run ID.
+  assert.equal((await request(endpoint,{cookie:observerCookie})).status,403);
+  const simultaneous=await Promise.all([patch({employeeCode:'611',reason:'Concurrent review A'}),patch({employeeCode:'611',reason:'Concurrent review B'})]);
+  assert.deepEqual(simultaneous.map(r=>r.status).sort(),[200,409]);run=simultaneous.find(r=>r.status===200).data;
+  const approved=await request(endpoint+'/approve',{method:'POST',cookie:adminCookie,body:{revision:run.revision}});
+  assert.equal(approved.status,200,JSON.stringify(approved.data));assert.equal(approved.data.status,'approved');assert.equal(approved.data.lockedTotals.net,8325);
+  assert.equal((await request(endpoint,{method:'PATCH',cookie:adminCookie,body:{revision:approved.data.revision,employeeCode:'611',absenceDays:0,reason:'edit'}})).status,409);
+});

@@ -18,6 +18,7 @@ import { fail as failWith, handle } from './hrFail.js';
 import recruitmentRoutes from './hrRecruitment.js';
 import { employeeOdoo, hrAccess, hrHome, odooOnlyProfile, organizationOverview, payrollOverview, peopleDirectory } from '../hr/workspace.js';
 import { performanceOverview, reviewFor, saveReview } from '../hr/performance.js';
+import { listPayrollClosings, payrollClosing, createPayrollClosing, updatePayrollClosing, approvePayrollClosing } from '../hr/payrollClosing.js';
 import { buildReport, reportsFor } from '../hr/reports.js';
 import { applyRecruitmentWorkbookSnapshot, auditLog, reconciliationView, saveSettings, settingsView } from '../hr/admin.js';
 import { saveRewardRules } from '../hr/recruitment/rewards.js';
@@ -347,6 +348,12 @@ router.get('/people/:employeeCode/photo', async (req, res) => {
 });
 
 router.get('/payroll', h((req) => payrollOverview(req.user)));
+router.get('/payroll/closings', h(req => listPayrollClosings(req.user)));
+router.post('/payroll/closings', h(req => createPayrollClosing(req.user, req.body ?? {})));
+router.get('/payroll/closings/:id', h(req => payrollClosing(req.user, req.params.id)));
+router.patch('/payroll/closings/:id', h(req => updatePayrollClosing(req.user, req.params.id, req.body ?? {})));
+router.post('/payroll/closings/:id/approve', h(req => approvePayrollClosing(req.user, req.params.id, req.body ?? {})));
+
 router.get('/organization', h((req) => organizationOverview(req.user)));
 
 router.get('/performance', h((req) => performanceOverview(req.user, { period: req.query.period, quarter: req.query.quarter })));
