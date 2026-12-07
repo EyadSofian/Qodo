@@ -40,6 +40,7 @@ import { organizationOf } from '../../shared/organization.js';
 import { DEFAULT_DEPARTMENT, getDepartment, getJobRole, getSubteam, isSettledStage } from '../../shared/departments.js';
 import { isAssignee } from '../../shared/workflow.js';
 import { chatUser } from '../chat/adapters/qodo.js';
+import { CHAT_BRIDGE_AUDIENCE, signBridgeRequest } from '../chat/bridge.js';
 import { agentConfig, createChatModel } from './model.js';
 import { playbookFor } from './playbooks.js';
 
@@ -365,12 +366,37 @@ async function linkedPeople() {
   return map;
 }
 
-/** Post as Qodo Assistant in the person's assistant chat. */
-export async function sendAsAssistant(chat, user, body, meta) {
-  const identity = chatUser(user);
-  const conversationId = await chat.service.ensureAssistantConversation(identity);
-  const message = await chat.service.sendMessage(identity, conversationId, { body }, { asAssistant: true, internal: true, meta });
-  return { conversationId, messageId: message.id };
+/**
+ * Post as Qodo Assistant in the person's assistant chat — the chat inside Qodo,
+ * and the standalone Qodo Chat app when one is linked (CHAT_STANDALONE_URL, the
+ * shared SSO_SECRET), so the message reaches whichever one they use. Succeeds
+ * when either took it.
+ */
+export async function sendAsAssistant(chat, user, body, meta, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
+  const results = await Promise.allSettled([
+    (async () => {
+      if (!chat?.db?.isAvailable?.()) throw new Error('workspace chat unavailable');
+      const identity = chatUser(user);
+      const conversationId = await chat.service.ensureAssistantConversation(identity);
+      const message = await chat.service.sendMessage(identity, conversationId, { body }, { asAssistant: true, internal: true, meta });
+      return { conversationId, messageId: message.id };
+    })(),
+    (async () => {
+      if (!env.CHAT_STANDALONE_URL || !env.SSO_SECRET || !user.email) throw new Error('standalone chat not linked');
+      const request = await signBridgeRequest(env.SSO_SECRET, { audience: CHAT_BRIDGE_AUDIENCE, email: user.email, payload: { body, meta } });
+      const response = await fetchImpl(new URL('/api/chat/bridge/assistant', env.CHAT_STANDALONE_URL), {
+        method: 'POST',
+        headers: request.headers,
+        body: request.body,
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) throw new Error(`standalone chat answered HTTP ${response.status}`);
+      return { standalone: true, ...(await response.json()) };
+    })(),
+  ]);
+  const delivered = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+  if (!delivered.length) throw new Error(results.map((result) => result.reason?.message).join('; '));
+  return { ...delivered[0], channels: delivered.map((entry) => (entry.standalone ? 'standalone' : 'workspace')) };
 }
 
 export function createCheckinEngine({ chat, config = checkinConfig(), log = console, deps = {} } = {}) {
@@ -389,7 +415,7 @@ export function createCheckinEngine({ chat, config = checkinConfig(), log = cons
   }
 
   const ready = () =>
-    config.mode !== 'off' && (deps.compose || agentConfig().enabled) && (deps.deliver || chat?.db?.isAvailable?.());
+    config.mode !== 'off' && (deps.compose || agentConfig().enabled) && (deps.deliver || chat?.db?.isAvailable?.() || process.env.CHAT_STANDALONE_URL);
 
   async function write(kind, user, context) {
     try {

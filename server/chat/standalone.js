@@ -16,6 +16,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { createChatModule } from './module.js';
 import { createStandaloneAdapter } from './adapters/standalone.js';
+import { createAgentLink } from './agentLink.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', '..', 'dist-chat');
@@ -50,6 +51,14 @@ app.use((req, res, next) => {
 });
 
 const chat = createChatModule({ adapter: createStandaloneAdapter() });
+// Qodo Assistant answered by the workspace's Qodo agent, and the workspace's
+// daily check-in delivered here (both signed with the shared SSO secret).
+const agentLink = createAgentLink({ chat });
+if (agentLink.config.enabled) {
+  chat.setAssistantHandler(agentLink.onAssistantMessage);
+  app.post('/api/chat/bridge/assistant', ...agentLink.deliveryRoute);
+}
+console.log(`[chat] Qodo agent link ${agentLink.config.enabled ? `on → ${agentLink.config.hub}` : 'off (needs CHAT_SSO_HUB_ORIGIN and CHAT_SSO_SECRET)'}`);
 app.use('/api/chat', chat.router);
 app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'qodo-chat', uptime: Math.round(process.uptime()) }));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));

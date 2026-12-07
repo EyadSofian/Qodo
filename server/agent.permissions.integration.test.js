@@ -275,6 +275,31 @@ test('a person cannot continue someone else’s conversation with the agent', as
   assert.equal(resume.status, 404);
 });
 
+test('the standalone chat bridge: signed per person, bound to the text, and answered with that person’s permissions', async () => {
+  const { signBridgeRequest, AGENT_BRIDGE_AUDIENCE } = await import('./chat/bridge.js');
+  const secret = 'agent-permissions-sso-secret-1234567890';
+  const turn = async (request) => {
+    const response = await fetch(`${ORIGIN}/api/agent-bridge/turn`, { method: 'POST', headers: request.headers, body: request.body });
+    return { status: response.status, data: await response.json().catch(() => null) };
+  };
+  const signed = (email, text, options = {}) => signBridgeRequest(options.secret ?? secret, { audience: options.audience ?? AGENT_BRIDGE_AUDIENCE, email, payload: { text } });
+
+  // As the sales member: the agent reads the task board as them.
+  const asSales = await turn(await signed('sales.member@test.local', 'CALL search_tasks {"query":"TASK"}'));
+  assert.equal(asSales.status, 200, JSON.stringify(asSales.data));
+  assert.deepEqual(titlesIn(asSales.data.text), titlesIn((await api('/tasks', { cookie: people.salesMember.cookie })).text));
+  assert.ok(!asSales.data.text.includes('TASK-MARKETING-ONLY'));
+
+  // Refused: no token, another secret, a sign-in token's audience, other text than signed, unknown and HR-only people.
+  assert.equal((await fetch(`${ORIGIN}/api/agent-bridge/turn`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hi"}' })).status, 401);
+  assert.equal((await turn(await signed('sales.member@test.local', 'hi', { secret: 'some-other-secret-0123456789' }))).status, 401);
+  assert.equal((await turn(await signed('sales.member@test.local', 'hi', { audience: 'chat' }))).status, 401);
+  const tampered = await signed('sales.member@test.local', 'hi');
+  assert.equal((await turn({ ...tampered, body: JSON.stringify({ text: 'CALL search_tasks {}' }) })).status, 401);
+  assert.equal((await turn(await signed('nobody@test.local', 'hi'))).status, 404);
+  assert.equal((await turn(await signed('hr.only@test.local', 'hi'))).status, 403);
+});
+
 test('an HR-only account and a disabled account get no agent at all', async () => {
   const hrOnly = await api('/agent/chat', { method: 'POST', cookie: people.hrOnly.cookie, body: { message: 'CALL search_tasks {}' } });
   assert.equal(hrOnly.status, 403);
