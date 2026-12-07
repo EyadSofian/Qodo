@@ -45,27 +45,27 @@ type Edit = { kind: 'priority' | 'extend' | 'assign'; job: JobRequest };
 export function OdooJobRow({ job, onNavigate }: { job: OdooJob; onNavigate?: () => void }) {
   const { t, lang } = useHRText();
   return (
-    <li className="rounded-2xl border border-violet-100 bg-violet-50/50 p-3">
+    <li className="rounded-2xl border border-secondary-100 bg-secondary-50/50 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="hr-bidi truncate text-[13px] font-bold text-navy">{job.name}</p>
-          <p className="mt-0.5 text-[11.5px] text-[#5A6C82]">
+          <p className="hr-bidi truncate text-[13px] font-bold text-ink">{job.name}</p>
+          <p className="mt-0.5 text-[11.5px] text-[#727272]">
             {t(`${num(job.toRecruit, lang)} مقعد · ${num(job.applications, lang)} متقدم`, `${num(job.toRecruit, lang)} seats · ${num(job.applications, lang)} applications`)}
             {job.department ? ` · ${job.department}` : ''}
           </p>
         </div>
-        {job.newApplications > 0 && <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-bold text-white">{t(`${num(job.newApplications, lang)} جديد`, `${num(job.newApplications, lang)} new`)}</span>}
+        {job.newApplications > 0 && <span className="shrink-0 rounded-full bg-secondary-600 px-2 py-0.5 text-[11px] font-bold text-white">{t(`${num(job.newApplications, lang)} جديد`, `${num(job.newApplications, lang)} new`)}</span>}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] font-semibold">
         {job.request ? (
-          <Link to={`/hr/recruitment/requests/${encodeURIComponent(job.request.id)}`} onClick={onNavigate} className="inline-flex items-center gap-1 text-[rgb(var(--hr-a1))] hover:underline">
+          <Link to={`/hr/recruitment/requests/${encodeURIComponent(job.request.id)}`} onClick={onNavigate} className="inline-flex items-center gap-1 text-brand-500 hover:underline">
             <Pencil size={12} aria-hidden="true" />
             {t(`طلب ${job.request.reference}`, `Request ${job.request.reference}`)}
           </Link>
         ) : (
           <span className="text-ink-faint">{t('غير مرتبطة بطلب في Qodo', 'No Qodo request linked')}</span>
         )}
-        <a href={job.odooUrl} target="_blank" rel="noreferrer" className="ms-auto inline-flex items-center gap-1 text-violet-700 hover:underline">
+        <a href={job.odooUrl} target="_blank" rel="noreferrer" className="ms-auto inline-flex items-center gap-1 text-secondary-700 hover:underline">
           {t('فتح في Odoo', 'Open in Odoo')}
           <ExternalLink size={12} aria-hidden="true" />
         </a>
@@ -100,16 +100,16 @@ export function RecruiterDrawer({ card, onClose }: { card: RecruiterCardData | n
               <PersonAvatar name={name} photoUrl={live.member.photoUrl} size={64} />
               <dl className="grid flex-1 grid-cols-3 gap-2 text-center">
                 {(['critical', 'required', 'planned'] as const).map((key) => (
-                  <div key={key} className={cx('rounded-2xl px-2 py-2.5', live.level[key] === 'over' ? 'bg-red-50 ring-1 ring-red-200' : live.level[key] === 'full' ? 'bg-amber-50 ring-1 ring-amber-200' : 'bg-[#F6F8FB]')}>
-                    <dt className="text-[11px] font-semibold text-[#5A6C82]">{pick(PRIORITY_LABEL[key])}</dt>
-                    <dd className={cx('mt-0.5 text-[16px] font-bold tabular-nums', live.level[key] === 'over' ? TONE.critical.text : live.level[key] === 'full' ? TONE.warning.text : 'text-navy')}>{live.workload[key]}{live.limits[key] !== null ? <span className="text-[12px] font-semibold text-ink-faint"> / {live.limits[key]}</span> : null}</dd>
+                  <div key={key} className={cx('rounded-2xl px-2 py-2.5', live.level[key] === 'over' ? 'bg-danger-50 ring-1 ring-danger-200' : live.level[key] === 'full' ? 'bg-warning-50 ring-1 ring-warning-200' : 'bg-[#F5F5F5]')}>
+                    <dt className="text-[11px] font-semibold text-[#727272]">{pick(PRIORITY_LABEL[key])}</dt>
+                    <dd className={cx('mt-0.5 text-[16px] font-bold tabular-nums', live.level[key] === 'over' ? TONE.critical.text : live.level[key] === 'full' ? TONE.warning.text : 'text-ink')}>{live.workload[key]}{live.limits[key] !== null ? <span className="text-[12px] font-semibold text-ink-faint"> / {live.limits[key]}</span> : null}</dd>
                   </div>
                 ))}
               </dl>
             </div>
 
             {live.overdue > 0 && (
-              <p className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12.5px] font-bold text-red-700">
+              <p className="flex items-center gap-2 rounded-2xl border border-danger-200 bg-danger-50 px-3.5 py-2.5 text-[12.5px] font-bold text-danger-700">
                 <TimerOff size={15} aria-hidden="true" />
                 {t(`${num(live.overdue, lang)} وظيفة تجاوزت مهلتها — تظهر أولاً بالأسفل.`, `${num(live.overdue, lang)} jobs are past their deadline — listed first below.`)}
               </p>
@@ -117,7 +117,7 @@ export function RecruiterDrawer({ card, onClose }: { card: RecruiterCardData | n
 
             <section>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="text-[13px] font-bold text-navy">{t('الوظائف المسندة', 'Assigned jobs')}{jobs.length ? <span className="ms-1.5 font-semibold text-ink-faint">{num(jobs.length, lang)}</span> : null}</h3>
+                <h3 className="text-[13px] font-bold text-ink">{t('الوظائف المسندة', 'Assigned jobs')}{jobs.length ? <span className="ms-1.5 font-semibold text-ink-faint">{num(jobs.length, lang)}</span> : null}</h3>
                 <LinkArrow to={`/hr/recruitment/hiring?recruiter=${encodeURIComponent(live.member.employeeCode)}`}>{t('في التوظيف النشط', 'In Active Hiring')}</LinkArrow>
               </div>
               {loading && !data ? <Skeleton className="h-32" /> : jobs.length === 0 ? (
@@ -133,31 +133,31 @@ export function RecruiterDrawer({ card, onClose }: { card: RecruiterCardData | n
                       job.abilities.assign && { kind: 'assign' as const, icon: UserPlus, label: t('إعادة إسناد', 'Reassign') },
                     ].filter(Boolean) as Array<{ kind: Edit['kind']; icon: typeof Flag; label: string }>;
                     return (
-                      <li key={job.id} className={cx('rounded-2xl border p-3', overdue ? 'border-red-200 bg-red-50/40' : 'border-[#E6ECF3]')}>
+                      <li key={job.id} className={cx('rounded-2xl border p-3', overdue ? 'border-danger-200 bg-danger-50/40' : 'border-[#EEEEEE]')}>
                         <div className="flex items-start justify-between gap-2">
                           <Link to={`/hr/recruitment/requests/${encodeURIComponent(job.id)}`} onClick={onClose} className="min-w-0 hover:underline">
-                            <p className="hr-bidi truncate text-[13px] font-bold text-navy">{job.title}</p>
+                            <p className="hr-bidi truncate text-[13px] font-bold text-ink">{job.title}</p>
                             <p className="text-[11.5px] text-ink-faint">{job.reference} · {job.department || '—'}</p>
                           </Link>
                           <div className="flex shrink-0 flex-wrap justify-end gap-1.5"><PriorityBadge priority={job.priority} />{job.status !== 'hiring' && <StatusBadge status={job.status} />}<JobOrigin job={job} odooConnected={Boolean(data?.odooConnected)} /></div>
                         </div>
                         <div className="mt-2.5"><SlaMeter sla={job.slaSnapshot} source={job.source} /></div>
                         {posting && (
-                          <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-violet-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-violet-800">
+                          <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-secondary-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-secondary-800">
                             <Globe2 size={12} aria-hidden="true" />
                             {t(`${num(posting.toRecruit, lang)} مقعد · ${num(posting.applications, lang)} متقدم`, `${num(posting.toRecruit, lang)} seats · ${num(posting.applications, lang)} applications`)}
-                            {posting.newApplications > 0 && <span className="rounded-full bg-violet-600 px-1.5 py-px text-[10.5px] font-bold text-white">{t(`${num(posting.newApplications, lang)} جديد`, `${num(posting.newApplications, lang)} new`)}</span>}
+                            {posting.newApplications > 0 && <span className="rounded-full bg-secondary-600 px-1.5 py-px text-[10.5px] font-bold text-white">{t(`${num(posting.newApplications, lang)} جديد`, `${num(posting.newApplications, lang)} new`)}</span>}
                             <a href={posting.odooUrl} target="_blank" rel="noreferrer" className="ms-auto inline-flex items-center gap-1 hover:underline">{t('فتح في Odoo', 'Open in Odoo')}<ExternalLink size={11} aria-hidden="true" /></a>
                           </p>
                         )}
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#EEF2F7] pt-2.5">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F2F5FA] pt-2.5">
                           {actions.map((action) => (
-                            <button key={action.kind} type="button" onClick={() => setEdit({ kind: action.kind, job })} className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-[#E6ECF3] bg-white px-2.5 text-[12px] font-semibold text-navy hover:border-[rgb(var(--hr-a1)/0.5)] hover:text-[rgb(var(--hr-a1))]">
+                            <button key={action.kind} type="button" onClick={() => setEdit({ kind: action.kind, job })} className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-[#EEEEEE] bg-white px-2.5 text-[12px] font-semibold text-ink hover:border-brand-200 hover:text-brand-500">
                               <action.icon size={13} aria-hidden="true" />
                               {action.label}
                             </button>
                           ))}
-                          <Link to={`/hr/recruitment/requests/${encodeURIComponent(job.id)}`} onClick={onClose} className="ms-auto inline-flex min-h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-bold text-[rgb(var(--hr-a1))] hover:underline">
+                          <Link to={`/hr/recruitment/requests/${encodeURIComponent(job.id)}`} onClick={onClose} className="ms-auto inline-flex min-h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-bold text-brand-500 hover:underline">
                             <Pencil size={13} aria-hidden="true" />
                             {t('فتح وتعديل', 'Open & edit')}
                           </Link>
@@ -172,11 +172,11 @@ export function RecruiterDrawer({ card, onClose }: { card: RecruiterCardData | n
             {live.odoo && !fromOdoo && (
               <section>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-navy"><Globe2 size={14} className="text-violet-600" aria-hidden="true" />{t('منشور في Odoo', 'Published in Odoo')}{odooJobs.length ? <span className="font-semibold text-ink-faint">{num(odooJobs.length, lang)}</span> : null}</h3>
+                  <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-ink"><Globe2 size={14} className="text-secondary-600" aria-hidden="true" />{t('منشور في Odoo', 'Published in Odoo')}{odooJobs.length ? <span className="font-semibold text-ink-faint">{num(odooJobs.length, lang)}</span> : null}</h3>
                   <LinkArrow to="/hr/recruitment/odoo-jobs">{t('كل وظائف Odoo', 'All Odoo jobs')}</LinkArrow>
                 </div>
                 {loading && !data ? <Skeleton className="h-20" /> : odooJobs.length === 0 ? (
-                  <p className="rounded-2xl bg-[#F6F8FB] px-3.5 py-3 text-[12.5px] text-[#5A6C82]">{t('لا توجد وظائف منشورة باسم هذا المسؤول في Odoo الآن.', 'Odoo has no published job under this name right now.')}</p>
+                  <p className="rounded-2xl bg-[#F5F5F5] px-3.5 py-3 text-[12.5px] text-[#727272]">{t('لا توجد وظائف منشورة باسم هذا المسؤول في Odoo الآن.', 'Odoo has no published job under this name right now.')}</p>
                 ) : (
                   <ul className="space-y-2">{odooJobs.map((job) => <OdooJobRow key={job.id} job={job} onNavigate={onClose} />)}</ul>
                 )}
@@ -184,14 +184,14 @@ export function RecruiterDrawer({ card, onClose }: { card: RecruiterCardData | n
             )}
 
             <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-[#E6ECF3] p-3.5">
-                <p className="text-[12px] font-semibold text-[#5A6C82]">{t('مؤشر الأداء هذا الشهر', 'KPI this month')}</p>
-                <p className="mt-1 text-[22px] font-bold text-navy">{live.kpi.percent === null ? '—' : `${Math.round(live.kpi.percent)}%`}</p>
+              <div className="rounded-2xl border border-[#EEEEEE] p-3.5">
+                <p className="text-[12px] font-semibold text-[#727272]">{t('مؤشر الأداء هذا الشهر', 'KPI this month')}</p>
+                <p className="mt-1 text-[22px] font-bold text-ink">{live.kpi.percent === null ? '—' : `${Math.round(live.kpi.percent)}%`}</p>
                 <div className="mt-2"><LinkArrow to={`/hr/recruitment/kpi?recruiter=${encodeURIComponent(live.member.employeeCode)}`}>{t('لماذا هذه النتيجة؟', 'Why this score?')}</LinkArrow></div>
               </div>
-              <div className={cx('rounded-2xl border p-3.5', live.reward.ready > 0 ? 'border-emerald-200 bg-emerald-50/60' : 'border-[#E6ECF3]')}>
-                <p className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[#5A6C82]">{t('تقدم المكافأة', 'Reward progress')}{live.reward.ready > 0 && <Badge tone="success">{t('دفعة جاهزة', 'Batch ready')}</Badge>}</p>
-                <div className="mt-2 flex items-center gap-2"><ProgressDots done={live.reward.ready > 0 ? live.reward.of : live.reward.done} of={live.reward.of} /><span className="text-[13px] font-bold text-navy">{live.reward.done} / {live.reward.of}</span></div>
+              <div className={cx('rounded-2xl border p-3.5', live.reward.ready > 0 ? 'border-success-200 bg-success-50/60' : 'border-[#EEEEEE]')}>
+                <p className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[#727272]">{t('تقدم المكافأة', 'Reward progress')}{live.reward.ready > 0 && <Badge tone="success">{t('دفعة جاهزة', 'Batch ready')}</Badge>}</p>
+                <div className="mt-2 flex items-center gap-2"><ProgressDots done={live.reward.ready > 0 ? live.reward.of : live.reward.done} of={live.reward.of} /><span className="text-[13px] font-bold text-ink">{live.reward.done} / {live.reward.of}</span></div>
                 <div className="mt-2"><LinkArrow to={`/hr/recruitment/rewards?recruiter=${encodeURIComponent(live.member.employeeCode)}`}>{t('فتح المكافآت', 'Open rewards')}</LinkArrow></div>
               </div>
             </section>

@@ -211,8 +211,8 @@ export function ReportsPage() {
       const value = row[key];
       if (key === 'priority') return <PriorityBadge priority={(value as Priority | null) ?? null} />;
       const text = cellText(key, value, lang);
-      if (key === 'title' || key === 'name' || key === 'recruiter') return <span className="block min-w-[9rem] font-semibold text-navy">{text}</span>;
-      if (key === 'outcome') return <span className={cx('font-semibold', OUTCOME_TONE[String(value)] ?? 'text-navy')}>{text}</span>;
+      if (key === 'title' || key === 'name' || key === 'recruiter') return <span className="block min-w-[9rem] font-semibold text-ink">{text}</span>;
+      if (key === 'outcome') return <span className={cx('font-semibold', OUTCOME_TONE[String(value)] ?? 'text-ink')}>{text}</span>;
       return <span className={cx('whitespace-nowrap', typeof value === 'number' && 'tabular-nums', text === '—' && 'text-ink-faint')}>{text}</span>;
     },
   }));
@@ -243,7 +243,7 @@ export function ReportsPage() {
       {reportId && (
         <>
           <Card padded={false} className="p-3">
-            <p className="mb-2.5 px-1 text-[12.5px] text-[#5A6C82]">{pick(REPORT_META[reportId].hint)}</p>
+            <p className="mb-2.5 px-1 text-[12.5px] text-[#727272]">{pick(REPORT_META[reportId].hint)}</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
               <label className="block"><span className="sr-only">{t('من', 'From')}</span><input type="date" className="field !py-2" value={filters.from} onChange={(event) => set({ from: event.target.value, drill: null })} aria-label={t('من تاريخ', 'From date')} /></label>
               <label className="block"><span className="sr-only">{t('إلى', 'To')}</span><input type="date" className="field !py-2" value={filters.to} onChange={(event) => set({ to: event.target.value, drill: null })} aria-label={t('إلى تاريخ', 'To date')} /></label>
@@ -257,7 +257,7 @@ export function ReportsPage() {
                 </select>
               ) : <span className="hidden lg:block" />}
             </div>
-            {invalidRange && <p className="mt-2 px-1 text-[12px] font-semibold text-red-700">{t('تاريخ البداية بعد تاريخ النهاية.', 'The start date is after the end date.')}</p>}
+            {invalidRange && <p className="mt-2 px-1 text-[12px] font-semibold text-danger-700">{t('تاريخ البداية بعد تاريخ النهاية.', 'The start date is after the end date.')}</p>}
             {FILTER_KEYS.some((key) => filters[key]) && (
               <button type="button" className="mt-2 inline-flex items-center gap-1 px-1 text-[12px] font-semibold text-brand-700 hover:underline" onClick={() => set(Object.fromEntries([...FILTER_KEYS, 'drill'].map((key) => [key, null])))}><X size={12} aria-hidden="true" />{t('مسح الفلاتر', 'Clear filters')}</button>
             )}
@@ -277,25 +277,25 @@ export function ReportsPage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => set({ drill: active ? null : entry.key })}
-                      className={cx('group min-w-0 rounded-2xl border bg-white px-4 py-3.5 text-start shadow-[0_1px_2px_rgba(11,37,69,0.04)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:shadow-[0_8px_22px_-14px_rgba(11,37,69,0.35)]', active ? 'border-brand-400 ring-2 ring-brand-100' : 'border-[#E6ECF3] hover:border-brand-200')}
+                      className={cx('group min-w-0 rounded-2xl border bg-white px-4 py-3.5 text-start shadow-[0_1px_2px_rgba(39,39,39,0.04)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:shadow-[0_8px_22px_-14px_rgba(39,39,39,0.35)]', active ? 'border-brand-400 ring-2 ring-brand-100' : 'border-[#EEEEEE] hover:border-brand-200')}
                     >
-                      <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#5A6C82]">
+                      <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#727272]">
                         {tone !== 'neutral' && <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', TONE[tone].dot)} aria-hidden="true" />}
                         <span className="truncate">{pick(entry.label)}</span>
                       </span>
-                      <span className="mt-1.5 block text-[22px] font-bold leading-7 tabular-nums text-navy">
+                      <span className="mt-1.5 block text-[22px] font-bold leading-7 tabular-nums text-ink">
                         {entry.value === null ? '—' : entry.unit === 'USD' ? money(entry.value, lang, 'USD') : `${num(entry.value, lang, 1)}${entry.unit === '%' ? '%' : ''}`}
                       </span>
                     </button>
                   );
                 })}
               </div>
-              {current.note && <p className="text-[12px] text-[#5A6C82]">{pick(current.note)}</p>}
+              {current.note && <p className="text-[12px] text-[#727272]">{pick(current.note)}</p>}
               {current.rate && <p className="text-[11.5px] text-ink-faint">{t(`سعر الدولار ${num(current.rate.sell, lang, 2)} ج.م · ${current.rate.source} · ${current.rate.asOf}`, `USD at EGP ${num(current.rate.sell, lang, 2)} · ${current.rate.source} · ${current.rate.asOf}`)}</p>}
 
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#5A6C82]">
-                  <span className="font-semibold text-navy">{t(`${num(rows.length, 'ar')} صف`, `${num(rows.length, 'en')} rows`)}</span>
+                <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#727272]">
+                  <span className="font-semibold text-ink">{t(`${num(rows.length, 'ar')} صف`, `${num(rows.length, 'en')} rows`)}</span>
                   {drilled && <button type="button" className="chip bg-brand-50 text-brand-700" onClick={() => set({ drill: null })}>{pick(drilled.label)} ✕</button>}
                 </div>
                 <div className="relative sm:w-72">

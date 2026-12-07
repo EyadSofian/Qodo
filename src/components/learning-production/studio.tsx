@@ -250,8 +250,8 @@ export function OriginBadge({ origin, source, compact = false }: { origin: Origi
 
 const METER_FILL = {
   accent: 'var(--lps-grad)',
-  ok: 'linear-gradient(90deg, #6ee7b7, #10b981 45%, #059669)',
-  attention: 'linear-gradient(90deg, #fcd34d, #f59e0b)',
+  ok: '#32B771',
+  attention: '#FFC53D',
 } as const;
 
 export function Meter({ value, label, tone = 'accent' }: { value: number; label?: string; tone?: 'accent' | 'ok' | 'attention' }) {
@@ -266,14 +266,14 @@ export function Meter({ value, label, tone = 'accent' }: { value: number; label?
 /** One compact figure: the number, what it counts, and optionally where it opens. */
 /** [chip background, chip icon, number] — colour only where it means something. */
 const FIGURE_TONE = {
-  neutral: ['#eef1f6', '#475569', 'var(--lps-ink)'],
-  accent: ['#eef2ff', '#4f46e5', 'var(--lps-ink)'],
-  indigo: ['#eef2ff', '#4f46e5', 'var(--lps-ink)'],
-  violet: ['#f3e8ff', '#7c3aed', 'var(--lps-ink)'],
-  sky: ['#e0f2fe', '#0284c7', 'var(--lps-ink)'],
-  ok: ['#e7f8ef', '#059669', '#047857'],
-  attention: ['#fff4e0', '#d97706', '#b45309'],
-  danger: ['#ffe8ee', '#e11d48', '#e11d48'],
+  neutral: ['#EEEEEE', '#5A5A5A', 'var(--lps-ink)'],
+  accent: ['#F2F5FA', '#1444FF', 'var(--lps-ink)'],
+  indigo: ['#F2F5FA', '#1444FF', 'var(--lps-ink)'],
+  violet: ['#E5F0FF', '#1444FF', 'var(--lps-ink)'],
+  sky: ['#E8F5FF', '#56A1FF', 'var(--lps-ink)'],
+  ok: ['#F5F5F5', '#27975C', '#1E7A4A'],
+  attention: ['#FFFAEB', '#FF6600', '#B34400'],
+  danger: ['#FDF0F0', '#CF3036', '#CF3036'],
 } as const;
 
 export type FigureTone = keyof typeof FIGURE_TONE;
@@ -402,7 +402,7 @@ export function PersonLine({ userId, people, fallback, size = 20 }: { userId: st
   const name = person?.name ?? t('common.removedUser');
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <Avatar name={name} color={person?.avatarColor ?? '#94A3B8'} size={size} />
+      <Avatar name={name} color={person?.avatarColor ?? '#A3A3A3'} size={size} />
       <span className="lps-bidi truncate text-[12.5px]">{name}</span>
     </span>
   );
@@ -482,7 +482,7 @@ export function Panel({ title, action, children, className, bodyClassName, id }:
 export function EmptyNote({ icon: Icon = CircleDashed, title, body, action }: { icon?: LucideIcon; title: string; body?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-      <span className="grid h-12 w-12 place-items-center rounded-2xl text-white" style={{ background: 'var(--lps-grad)', boxShadow: '0 12px 24px -12px rgb(var(--lp-a1, 79 70 229) / 0.9)' }}>
+      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-500">
         <Icon size={20} aria-hidden="true" />
       </span>
       <p className="text-[14px] font-semibold">{title}</p>
@@ -868,19 +868,12 @@ export function Disclosure({ title, count, children, defaultOpen = false, classN
 /* ------------------------------------------------------------------ */
 
 /**
- * The top of a page: a band in the area's colours (or the page's own, via
- * `style`) with the title, one line under it, the page's actions, and room
- * for a row of chips.
+ * The top of a page: a white sheet with the title, one line under it, the
+ * page's actions, and room for a row of chips.
  */
 export function Hero({ back, title, subtitle, actions, children, style }: { back?: ReactNode; title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode; style?: CSSProperties }) {
   return (
     <header className="lps-hero-band" style={style}>
-      {/* The decoration is clipped on its own layer, so a menu opened from the band can spill out of it. */}
-      <span className="lps-hero-deco" aria-hidden="true">
-        <span className="lps-hero-grid" />
-        <span className="lps-hero-orb lps-hero-orb-1" />
-        <span className="lps-hero-orb lps-hero-orb-2" />
-      </span>
       {back}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -905,7 +898,7 @@ const ICON_TONE: Record<IconTone, string> = {
   slate: 'lps-icon-slate',
 };
 
-/** A small gradient square with an icon — the colour of a section. */
+/** A small tinted square with an icon — the tone of a section. */
 export function IconChip({ icon: Icon, tone, size = 16 }: { icon: LucideIcon; tone: IconTone; size?: number }) {
   return (
     <span className={cx('lps-icon-chip', ICON_TONE[tone])} aria-hidden="true">
@@ -949,13 +942,13 @@ export function Ring({ value, size = 88, tone = 'ok', label }: { value: number; 
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
             {tone === 'ok' ? (
               <>
-                <stop offset="0%" stopColor="#6ee7b7" />
-                <stop offset="100%" stopColor="#059669" />
+                <stop offset="0%" stopColor="#32B771" />
+                <stop offset="100%" stopColor="#32B771" />
               </>
             ) : (
               <>
-                <stop offset="0%" stopColor="rgb(var(--lp-a1, 79 70 229))" />
-                <stop offset="100%" stopColor="rgb(var(--lp-a2, 147 51 234))" />
+                <stop offset="0%" stopColor="#0046FF" />
+                <stop offset="100%" stopColor="#0046FF" />
               </>
             )}
           </linearGradient>
@@ -984,7 +977,7 @@ export function Ring({ value, size = 88, tone = 'ok', label }: { value: number; 
 // Written out whole so Tailwind keeps them.
 const MODULE_CLASS = ['lps-mod-0', 'lps-mod-1', 'lps-mod-2', 'lps-mod-3', 'lps-mod-4', 'lps-mod-5'];
 
-/** Each module gets one of six colours, in order, so neighbours never match. */
+/** Module classes, kept for the markup; on the design system all six render in Brand Blue. */
 export const moduleClass = (index: number) => MODULE_CLASS[index % MODULE_CLASS.length];
 
 /** A lesson's files as five small marks in production order, coloured by state. */

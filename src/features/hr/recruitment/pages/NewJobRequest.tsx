@@ -52,9 +52,9 @@ interface Form {
 function Field({ label, required, hint, children, error }: { label: string; required?: boolean; hint?: string; children: ReactNode; error?: string }) {
   return (
     <label className="block">
-      <span className="label">{label}{required && <span className="text-red-600"> *</span>}</span>
+      <span className="label">{label}{required && <span className="text-danger-600"> *</span>}</span>
       {children}
-      {error ? <span className="mt-1 block text-[12px] font-semibold text-red-700">{error}</span> : hint ? <span className="mt-1 block text-[11.5px] text-ink-faint">{hint}</span> : null}
+      {error ? <span className="mt-1 block text-[12px] font-semibold text-danger-700">{error}</span> : hint ? <span className="mt-1 block text-[11.5px] text-ink-faint">{hint}</span> : null}
     </label>
   );
 }
@@ -63,7 +63,7 @@ function RecruiterPicker({ context, priority, value, onChange }: { context: Recr
   const { t, lang, pick } = useHRText();
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <button type="button" onClick={() => onChange('')} className={cx('rounded-xl border px-3 py-2.5 text-start text-[12.5px] font-semibold', !value ? 'border-brand-300 bg-brand-50/60 text-brand-700' : 'border-[#E6ECF3] text-[#5A6C82] hover:bg-surface-sunken')}>
+      <button type="button" onClick={() => onChange('')} className={cx('rounded-xl border px-3 py-2.5 text-start text-[12.5px] font-semibold', !value ? 'border-brand-300 bg-brand-50/60 text-brand-700' : 'border-[#EEEEEE] text-[#727272] hover:bg-surface-sunken')}>
         {t('يُسند لاحقاً', 'Assign later')}
       </button>
       {context.team.map((member) => (
@@ -78,14 +78,14 @@ function RecruiterChoice({ code, name, title, photoUrl, priority, selected, onSe
   const { data } = useHRQuery<{ capacity: CapacityCheck }>(priority ? hrApi.recruitment.capacityCheck(code, priority) : null);
   const check = data?.capacity;
   return (
-    <button type="button" onClick={onSelect} aria-pressed={selected} className={cx('flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start transition-colors', selected ? 'border-brand-300 bg-brand-50/60' : 'border-[#E6ECF3] hover:bg-[#F7FAFD]')}>
+    <button type="button" onClick={onSelect} aria-pressed={selected} className={cx('flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start transition-colors', selected ? 'border-brand-300 bg-brand-50/60' : 'border-[#EEEEEE] hover:bg-[#F5F5F5]')}>
       <PersonAvatar name={name} photoUrl={photoUrl} size={32} />
       <span className="min-w-0 flex-1">
-        <span className="hr-bidi block truncate text-[12.5px] font-bold text-navy">{name}</span>
+        <span className="hr-bidi block truncate text-[12.5px] font-bold text-ink">{name}</span>
         <span className="hr-bidi block truncate text-[11px] text-ink-faint">{title}</span>
       </span>
       {check && priority && (
-        <span className={cx('shrink-0 text-[11px] font-semibold', check.ok ? 'text-[#5A6C82]' : TONE.critical.text)}>
+        <span className={cx('shrink-0 text-[11px] font-semibold', check.ok ? 'text-[#727272]' : TONE.critical.text)}>
           {check.current[priority]}{check.limits[priority] !== null ? ` / ${check.limits[priority]}` : ''} {labelFor(priority)}
           {!check.ok && <span className="block">{t('ممتلئ', 'Full')}</span>}
         </span>
@@ -222,8 +222,8 @@ export function NewJobRequest() {
         {steps.map((label, index) => (
           <li key={label}>
             <button type="button" onClick={() => index < step && go(index)} disabled={index > step} className="w-full text-start" aria-current={index === step ? 'step' : undefined}>
-              <span className={cx('block h-1 rounded-full transition-colors duration-300', index <= step ? 'bg-brand-500' : 'bg-slate-200')} />
-              <span className={cx('mt-2 flex items-center gap-1.5 text-[12px] font-semibold', index === step ? 'text-navy' : index < step ? 'text-brand-600' : 'text-ink-faint')}>
+              <span className={cx('block h-1 rounded-full transition-colors duration-300', index <= step ? 'bg-brand-500' : 'bg-neutral-200')} />
+              <span className={cx('mt-2 flex items-center gap-1.5 text-[12px] font-semibold', index === step ? 'text-ink' : index < step ? 'text-brand-600' : 'text-ink-faint')}>
                 {index < step ? <Check size={13} aria-hidden="true" /> : <span className="tabular-nums">{index + 1}.</span>}
                 <span className="truncate">{label}</span>
               </span>
@@ -248,7 +248,7 @@ export function NewJobRequest() {
                 <Field label={t('الموقع', 'Location')} required error={err('location', 0)}>
                   <div className="flex gap-2">
                     {(['EG', 'KSA'] as const).map((code) => (
-                      <button key={code} type="button" onClick={() => setForm((current) => ({ ...current, location: code, locationCode: code }))} className={cx('flex-1 rounded-xl border px-3 py-2.5 text-[13px] font-semibold', form.locationCode === code ? 'border-brand-300 bg-brand-50/60 text-brand-700' : 'border-[#E6ECF3] text-navy hover:bg-surface-sunken')}>{pick(LOCATION_LABEL[code])}</button>
+                      <button key={code} type="button" onClick={() => setForm((current) => ({ ...current, location: code, locationCode: code }))} className={cx('flex-1 rounded-xl border px-3 py-2.5 text-[13px] font-semibold', form.locationCode === code ? 'border-brand-300 bg-brand-50/60 text-brand-700' : 'border-[#EEEEEE] text-ink hover:bg-surface-sunken')}>{pick(LOCATION_LABEL[code])}</button>
                     ))}
                     <input className="field flex-1" value={form.locationCode ? '' : form.location} onChange={(event) => setForm((current) => ({ ...current, location: event.target.value, locationCode: null }))} placeholder={t('مكان آخر', 'Other')} aria-label={t('مكان آخر', 'Other location')} />
                   </div>
@@ -258,7 +258,7 @@ export function NewJobRequest() {
                   <Field label={t('التصنيف', 'Classification')} required error={err('classification', 0)} hint={t('نوع الوظيفة — منفصل تماماً عن الأولوية.', 'The kind of role — separate from priority.')}>
                     <div className="flex flex-wrap gap-2">
                       {context.policy.classifications.filter((item) => item.active).map((item) => (
-                        <button key={item.id} type="button" onClick={() => set('classification', item.id)} aria-pressed={form.classification === item.id} className={cx('rounded-xl border px-3.5 py-2 text-[13px] font-semibold', form.classification === item.id ? 'border-navy bg-navy text-white' : 'border-[#E6ECF3] text-navy hover:bg-surface-sunken')}>{pick(item)}</button>
+                        <button key={item.id} type="button" onClick={() => set('classification', item.id)} aria-pressed={form.classification === item.id} className={cx('rounded-xl border px-3.5 py-2 text-[13px] font-semibold', form.classification === item.id ? 'border-brand-500 bg-brand-500 text-white' : 'border-[#EEEEEE] text-ink hover:bg-surface-sunken')}>{pick(item)}</button>
                       ))}
                     </div>
                   </Field>
@@ -285,9 +285,9 @@ export function NewJobRequest() {
                 <div className="sm:col-span-2"><Field label={t('المتطلبات', 'Requirements')} required error={err('requirements', 1)}><textarea className="field min-h-24" value={form.requirements} onChange={(event) => set('requirements', event.target.value)} /></Field></div>
                 <fieldset className="sm:col-span-2">
                   <legend className="label">{t('متطلبات إلزامية للمرشح', 'Mandatory for the candidate')}</legend>
-                  <div className="flex flex-wrap gap-4 text-[13px] font-semibold text-navy">
+                  <div className="flex flex-wrap gap-4 text-[13px] font-semibold text-ink">
                     {([['demo', t('Demo', 'Demo')], ['technicalTest', t('اختبار فني', 'Technical test')], ['offer', t('عرض وظيفي مكتوب', 'Written offer')]] as const).map(([key, label]) => (
-                      <label key={key} className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 rounded border-slate-300" checked={form.requirementChecks[key]} onChange={(event) => set('requirementChecks', { ...form.requirementChecks, [key]: event.target.checked })} />{label}</label>
+                      <label key={key} className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 rounded border-neutral-300" checked={form.requirementChecks[key]} onChange={(event) => set('requirementChecks', { ...form.requirementChecks, [key]: event.target.checked })} />{label}</label>
                     ))}
                   </div>
                 </fieldset>
@@ -307,9 +307,9 @@ export function NewJobRequest() {
                       const keyBand = context.policy.bands[key];
                       const selected = form.priority === key;
                       return (
-                        <button key={key} type="button" role="radio" aria-checked={selected} onClick={() => setForm((current) => ({ ...current, priority: key, targetWorkingDays: keyBand.default }))} className={cx('rounded-2xl border p-3.5 text-start transition-colors', selected ? `${TONE[PRIORITY_TONE[key]].border} ${TONE[PRIORITY_TONE[key]].bg}` : 'border-[#E6ECF3] hover:bg-surface-sunken')}>
-                          <span className={cx('text-[14px] font-bold', selected ? TONE[PRIORITY_TONE[key]].text : 'text-navy')}>{pick(PRIORITY_LABEL[key])}</span>
-                          <span className="mt-0.5 block text-[12px] text-[#5A6C82]">{keyBand.min === 1 ? t(`حتى ${keyBand.max} يوم عمل`, `Up to ${keyBand.max} working days`) : t(`${keyBand.min}–${keyBand.max} يوم عمل`, `${keyBand.min}–${keyBand.max} working days`)}</span>
+                        <button key={key} type="button" role="radio" aria-checked={selected} onClick={() => setForm((current) => ({ ...current, priority: key, targetWorkingDays: keyBand.default }))} className={cx('rounded-2xl border p-3.5 text-start transition-colors', selected ? `${TONE[PRIORITY_TONE[key]].border} ${TONE[PRIORITY_TONE[key]].bg}` : 'border-[#EEEEEE] hover:bg-surface-sunken')}>
+                          <span className={cx('text-[14px] font-bold', selected ? TONE[PRIORITY_TONE[key]].text : 'text-ink')}>{pick(PRIORITY_LABEL[key])}</span>
+                          <span className="mt-0.5 block text-[12px] text-[#727272]">{keyBand.min === 1 ? t(`حتى ${keyBand.max} يوم عمل`, `Up to ${keyBand.max} working days`) : t(`${keyBand.min}–${keyBand.max} يوم عمل`, `${keyBand.min}–${keyBand.max} working days`)}</span>
                         </button>
                       );
                     })}
@@ -328,7 +328,7 @@ export function NewJobRequest() {
                     <RecruiterPicker context={context} priority={form.priority} value={form.recruiterCode} onChange={(code) => set('recruiterCode', code)} />
                   </Field>
                 ) : (
-                  <p className="rounded-xl bg-[#F6F8FB] px-3.5 py-2.5 text-[12.5px] text-[#5A6C82]">{t('يُسند فريق الموارد البشرية مسؤول التوظيف بعد الاعتماد.', 'HR assigns the recruiter after approval.')}</p>
+                  <p className="rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-[12.5px] text-[#727272]">{t('يُسند فريق الموارد البشرية مسؤول التوظيف بعد الاعتماد.', 'HR assigns the recruiter after approval.')}</p>
                 )}
                 <Field label={t('مدير المقابلات', 'Interview manager')}><input className="field" value={form.interviewManager} onChange={(event) => set('interviewManager', event.target.value)} placeholder={t('من يجري المقابلة الفنية؟', 'Who runs the technical interview?')} /></Field>
               </div>
@@ -351,12 +351,12 @@ export function NewJobRequest() {
                     [t('مسؤول التوظيف', 'Recruiter'), recruiter ? shortName(recruiter.shortName, lang) : t('يُسند لاحقاً', 'Assigned later')],
                     [t('مدير المقابلات', 'Interview manager'), form.interviewManager || '—'],
                   ].map(([label, value]) => (
-                    <div key={label} className="min-w-0"><dt className="text-[11.5px] font-semibold text-[#5A6C82]">{label}</dt><dd className="mt-0.5 break-words text-[13.5px] font-semibold text-navy">{value}</dd></div>
+                    <div key={label} className="min-w-0"><dt className="text-[11.5px] font-semibold text-[#727272]">{label}</dt><dd className="mt-0.5 break-words text-[13.5px] font-semibold text-ink">{value}</dd></div>
                   ))}
                 </dl>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl bg-[#F6F8FB] p-3.5"><p className="text-[11.5px] font-semibold text-[#5A6C82]">{t('المسؤوليات', 'Responsibilities')}</p><p className="mt-1 whitespace-pre-line text-[12.5px] leading-6 text-navy">{form.responsibilities}</p></div>
-                  <div className="rounded-xl bg-[#F6F8FB] p-3.5"><p className="text-[11.5px] font-semibold text-[#5A6C82]">{t('المتطلبات', 'Requirements')}</p><p className="mt-1 whitespace-pre-line text-[12.5px] leading-6 text-navy">{form.requirements}</p></div>
+                  <div className="rounded-xl bg-[#F5F5F5] p-3.5"><p className="text-[11.5px] font-semibold text-[#727272]">{t('المسؤوليات', 'Responsibilities')}</p><p className="mt-1 whitespace-pre-line text-[12.5px] leading-6 text-ink">{form.responsibilities}</p></div>
+                  <div className="rounded-xl bg-[#F5F5F5] p-3.5"><p className="text-[11.5px] font-semibold text-[#727272]">{t('المتطلبات', 'Requirements')}</p><p className="mt-1 whitespace-pre-line text-[12.5px] leading-6 text-ink">{form.requirements}</p></div>
                 </div>
                 <p className="rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-2.5 text-[12.5px] leading-6 text-brand-800">{t('بعد الإرسال: مراجعة مدير القسم ← الاعتماد النهائي ← بدء التوظيف. الـSLA يبدأ عند الاعتماد النهائي فقط.', 'After you submit: department review → final approval → hiring starts. The SLA begins at final approval only.')}</p>
               </div>

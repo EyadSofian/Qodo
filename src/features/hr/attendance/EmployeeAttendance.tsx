@@ -31,7 +31,7 @@ export function TodayChip({ data }: { data: EmployeeAttendanceData | null }) {
   else if (today.timeOff) text = `${pick(STATUS[status]?.label)} · ${today.timeOff.type}`;
   const meta = STATUS[status] ?? STATUS.none;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-[11.5px] font-bold" style={{ color: `rgb(${meta.color})` }}>
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-surface-line bg-white px-2.5 py-0.5 text-[11.5px] font-bold" style={{ color: `rgb(${meta.color})` }}>
       <Fingerprint size={12} aria-hidden="true" />
       {text}
       {today.late > 0 && status === 'late' && <span className="tabular-nums">· +{minutesText(today.late, lang)}</span>}
@@ -47,8 +47,8 @@ export function AttendanceToday({ data, loading, onOpen }: { data: EmployeeAtten
   if (!data.found) {
     return (
       <Card>
-        <SectionTitle title={<span className="flex items-center gap-2"><Fingerprint size={16} className="text-[rgb(var(--hr-a1))]" aria-hidden="true" />{t('الحضور اليوم', 'Today')}</span>} />
-        <p className="text-[12.5px] leading-6 text-slate-600">{t('لا توجد بصمة لهذا الكود في أجهزة الحضور.', 'The fingerprint devices have no record for this code.')}</p>
+        <SectionTitle title={<span className="flex items-center gap-2"><Fingerprint size={16} className="text-brand-500" aria-hidden="true" />{t('الحضور اليوم', 'Today')}</span>} />
+        <p className="text-[12.5px] leading-6 text-neutral-600">{t('لا توجد بصمة لهذا الكود في أجهزة الحضور.', 'The fingerprint devices have no record for this code.')}</p>
       </Card>
     );
   }
@@ -57,15 +57,15 @@ export function AttendanceToday({ data, loading, onOpen }: { data: EmployeeAtten
   return (
     <Card>
       <SectionTitle
-        title={<span className="flex items-center gap-2"><Fingerprint size={16} className="text-[rgb(var(--hr-a1))]" aria-hidden="true" />{t('الحضور اليوم', 'Today')}</span>}
+        title={<span className="flex items-center gap-2"><Fingerprint size={16} className="text-brand-500" aria-hidden="true" />{t('الحضور اليوم', 'Today')}</span>}
         hint={data.range?.data_until ? t(`آخر مزامنة ${formatDate(data.range.data_until.slice(0, 10), lang)} ${clockText(data.range.data_until.slice(11, 16), lang)}`, `Synced ${formatDate(data.range.data_until.slice(0, 10), lang)} ${clockText(data.range.data_until.slice(11, 16), lang)}`) : undefined}
-        action={onOpen ? <button type="button" className="text-[12.5px] font-semibold text-[rgb(var(--hr-a1))] hover:underline" onClick={onOpen}>{t('كل الأيام', 'All days')}</button> : null}
+        action={onOpen ? <button type="button" className="text-[12.5px] font-semibold text-brand-500 hover:underline" onClick={onOpen}>{t('كل الأيام', 'All days')}</button> : null}
       />
       <div className="flex flex-wrap items-center gap-2">
         <StatusPill status={today?.effective ?? 'none'} />
-        {summary.in_office && <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-0.5 text-[11.5px] font-bold text-green-800 ring-1 ring-green-200"><DoorOpen size={12} aria-hidden="true" />{t('داخل المكتب الآن', 'In the office now')}</span>}
-        {today?.timeOff && <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-[11.5px] font-bold text-violet-800 ring-1 ring-violet-200"><Plane size={12} aria-hidden="true" />{today.timeOff.type}</span>}
-        <span className="text-[12px] text-slate-500">{t('الوردية', 'Shift')} <b className="tabular-nums text-slate-700">{summary.effective_schedule === 'flexible' ? t('مرنة', 'flexible') : summary.effective_schedule === 'exempt' ? t('غير ملزم', 'exempt') : summary.shift.split('–').map((part) => clockText(part, lang)).join(' – ')}</b></span>
+        {summary.in_office && <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2.5 py-0.5 text-[11.5px] font-bold text-success-800 ring-1 ring-success-200"><DoorOpen size={12} aria-hidden="true" />{t('داخل المكتب الآن', 'In the office now')}</span>}
+        {today?.timeOff && <span className="inline-flex items-center gap-1 rounded-full bg-secondary-50 px-2.5 py-0.5 text-[11.5px] font-bold text-secondary-800 ring-1 ring-secondary-200"><Plane size={12} aria-hidden="true" />{today.timeOff.type}</span>}
+        <span className="text-[12px] text-neutral-500">{t('الوردية', 'Shift')} <b className="tabular-nums text-neutral-700">{summary.effective_schedule === 'flexible' ? t('مرنة', 'flexible') : summary.effective_schedule === 'exempt' ? t('غير ملزم', 'exempt') : summary.shift.split('–').map((part) => clockText(part, lang)).join(' – ')}</b></span>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <TodayFact icon={LogIn} label={t('أول بصمة', 'First in')} value={clockText(today?.first, lang)} />
@@ -79,9 +79,9 @@ export function AttendanceToday({ data, loading, onOpen }: { data: EmployeeAtten
 
 function TodayFact({ icon: Icon, label, value, warn = false }: { icon: typeof LogIn; label: string; value: string; warn?: boolean }) {
   return (
-    <div className="rounded-2xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
-      <dt className="flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-500"><Icon size={13} aria-hidden="true" />{label}</dt>
-      <dd className={cx('mt-0.5 text-[16px] font-extrabold tabular-nums', warn ? 'text-amber-700' : 'text-navy')}>{value}</dd>
+    <div className="rounded-2xl bg-neutral-50 px-3 py-2.5 ring-1 ring-neutral-200/70">
+      <dt className="flex items-center gap-1.5 text-[11.5px] font-semibold text-neutral-500"><Icon size={13} aria-hidden="true" />{label}</dt>
+      <dd className={cx('mt-0.5 text-[16px] font-extrabold tabular-nums', warn ? 'text-warning-700' : 'text-ink')}>{value}</dd>
     </div>
   );
 }
@@ -105,9 +105,9 @@ export function AttendanceFigures({ data }: { data: EmployeeAttendanceData | nul
 function Figure({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'good' | 'warn' | 'bad' }) {
   return (
     <div className="hr-glass min-w-0 rounded-2xl px-4 py-3.5">
-      <p className="text-[12px] font-semibold text-slate-600">{label}</p>
-      <p className={cx('mt-1 text-[24px] font-extrabold leading-8 tabular-nums', tone === 'bad' ? 'text-rose-700' : tone === 'warn' ? 'text-amber-700' : 'text-navy')}>{value}</p>
-      {hint && <p className="mt-0.5 truncate text-[11.5px] text-slate-500">{hint}</p>}
+      <p className="text-[12px] font-semibold text-neutral-600">{label}</p>
+      <p className={cx('mt-1 text-[24px] font-extrabold leading-8 tabular-nums', tone === 'bad' ? 'text-danger-700' : tone === 'warn' ? 'text-warning-700' : 'text-ink')}>{value}</p>
+      {hint && <p className="mt-0.5 truncate text-[11.5px] text-neutral-500">{hint}</p>}
     </div>
   );
 }
@@ -141,7 +141,7 @@ export function AttendancePanel({ code }: { code: string }) {
     <div className={cx('space-y-5', loading && 'opacity-80 transition-opacity')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <RangePicker value={range} onChange={setRange} presets={['week', 'month', 'lastMonth', 'last30']} />
-        <p className="text-[12px] text-slate-500">{formatDate(data.range?.from, lang)} – {formatDate(data.range?.to, lang)}</p>
+        <p className="text-[12px] text-neutral-500">{formatDate(data.range?.from, lang)} – {formatDate(data.range?.to, lang)}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -175,7 +175,7 @@ export function AttendancePanel({ code }: { code: string }) {
             </dl>
             {known.length > 0 && (
               <div className="mt-4">
-                <p className="mb-2 text-[11.5px] font-bold text-slate-500">{t('متوسط الوصول حسب اليوم', 'Average arrival by weekday')}</p>
+                <p className="mb-2 text-[11.5px] font-bold text-neutral-500">{t('متوسط الوصول حسب اليوم', 'Average arrival by weekday')}</p>
                 <ul className="space-y-1.5">
                   {[5, 6, 0, 1, 2, 3, 4].map((index) => {
                     const value = weekday[index];
@@ -183,19 +183,19 @@ export function AttendancePanel({ code }: { code: string }) {
                     const late = data.shift && e.effective_schedule === 'fixed' && value > data.shift.start + (data.settings?.grace_minutes ?? 0);
                     return (
                       <li key={index} className="flex items-center gap-2 text-[12px]">
-                        <span className="w-14 shrink-0 font-semibold text-slate-600">{pick(WEEKDAY[index])}</span>
-                        <span className="relative h-2 flex-1 rounded-full bg-slate-100">
-                          <span className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full" style={{ insetInlineStart: `calc(${((value - earliest) / Math.max(1, latest - earliest)) * 100}% - 6px)`, background: late ? 'rgb(180 83 9)' : 'rgb(21 128 61)' }} />
+                        <span className="w-14 shrink-0 font-semibold text-neutral-600">{pick(WEEKDAY[index])}</span>
+                        <span className="relative h-2 flex-1 rounded-full bg-neutral-100">
+                          <span className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full" style={{ insetInlineStart: `calc(${((value - earliest) / Math.max(1, latest - earliest)) * 100}% - 6px)`, background: late ? 'rgb(179 68 0)' : 'rgb(30 122 74)' }} />
                         </span>
-                        <span className="w-16 shrink-0 text-end font-bold tabular-nums text-navy">{clock(value, lang)}</span>
+                        <span className="w-16 shrink-0 text-end font-bold tabular-nums text-ink">{clock(value, lang)}</span>
                       </li>
                     );
                   })}
                 </ul>
               </div>
             )}
-            {(data.devices?.length ?? 0) > 0 && <p className="mt-4 text-[11.5px] text-slate-500">{t('الأجهزة:', 'Devices:')} {data.devices!.map(([device, count]) => `${device} (${num(count, lang)})`).join('، ')}</p>}
-            <p className="mt-1 text-[11.5px] text-slate-500">{t('كود البصمة', 'Fingerprint code')} <b className="font-mono text-slate-700">{data.fingerprintCode}</b> · {t('أول بصمة مسجّلة', 'First seen')} {formatDate(e.first_seen, lang)}</p>
+            {(data.devices?.length ?? 0) > 0 && <p className="mt-4 text-[11.5px] text-neutral-500">{t('الأجهزة:', 'Devices:')} {data.devices!.map(([device, count]) => `${device} (${num(count, lang)})`).join('، ')}</p>}
+            <p className="mt-1 text-[11.5px] text-neutral-500">{t('كود البصمة', 'Fingerprint code')} <b className="font-mono text-neutral-700">{data.fingerprintCode}</b> · {t('أول بصمة مسجّلة', 'First seen')} {formatDate(e.first_seen, lang)}</p>
           </Card>
         </div>
       </div>

@@ -131,7 +131,7 @@ export function KPISubjectSearch({
                 onClick={() => pick(employee)}
               >
                 <span className="min-w-0 flex-1">
-                  <b dir="auto" className="block truncate text-[13px] text-navy">{displayName(employee, lang)}</b>
+                  <b dir="auto" className="block truncate text-[13px] text-ink">{displayName(employee, lang)}</b>
                   {details && <span dir="auto" className="block truncate text-[11px] text-ink-muted">{details}</span>}
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-ink-muted" dir="ltr">#{employee.employeeCode}</span>

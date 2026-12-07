@@ -50,7 +50,7 @@ export function TodaySessions({ version, onOpen }: { version: number; onOpen: (i
 
   if (error && !data) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-rose-300/20 bg-rose-50 px-4 py-3 text-[13px] font-semibold text-rose-700">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-danger-300/20 bg-danger-50 px-4 py-3 text-[13px] font-semibold text-danger-700">
         <AlertCircle size={16} />
         {error}
         <button type="button" className="btn-ghost btn-sm ms-auto gap-1.5" onClick={load}>
@@ -78,24 +78,24 @@ export function TodaySessions({ version, onOpen }: { version: number; onOpen: (i
     <div className="grid gap-5">
       <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4 ${GLASS}`}>
         <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/30">
+          <span className="grid h-11 w-11 place-items-center rounded-xl bg-success-500 text-white shadow-lg shadow-success-500/30">
             <CalendarClock size={20} />
           </span>
           <div>
-            <p className="text-[12px] font-bold text-slate-500">النهاردة</p>
-            <h2 className="text-[19px] font-black text-slate-900">{cairoDay(`${data.date}T12:00:00Z`)}</h2>
+            <p className="text-[12px] font-bold text-neutral-500">النهاردة</p>
+            <h2 className="text-[19px] font-black text-neutral-900">{cairoDay(`${data.date}T12:00:00Z`)}</h2>
           </div>
         </div>
         <div className="flex flex-wrap gap-2 text-[12.5px] font-bold">
-          <span className="rounded-full bg-blue-50 px-3 py-1.5 text-blue-700 ring-1 ring-inset ring-blue-200">{data.sessions.length} محاضرة</span>
-          {live > 0 && <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-emerald-700 ring-1 ring-inset ring-emerald-200">{live} شغّالة دلوقتي</span>}
-          <span className="rounded-full bg-violet-50 px-3 py-1.5 text-violet-700 ring-1 ring-inset ring-violet-200">{upcoming.length - live} لسه جاية</span>
-          {done.length > 0 && <span className="rounded-full bg-slate-100 px-3 py-1.5 text-slate-600 ring-1 ring-inset ring-slate-200">{done.length} خلصت</span>}
+          <span className="rounded-full bg-brand-50 px-3 py-1.5 text-brand-700 ring-1 ring-inset ring-brand-200">{data.sessions.length} محاضرة</span>
+          {live > 0 && <span className="rounded-full bg-success-50 px-3 py-1.5 text-success-700 ring-1 ring-inset ring-success-200">{live} شغّالة دلوقتي</span>}
+          <span className="rounded-full bg-secondary-50 px-3 py-1.5 text-secondary-700 ring-1 ring-inset ring-secondary-200">{upcoming.length - live} لسه جاية</span>
+          {done.length > 0 && <span className="rounded-full bg-neutral-100 px-3 py-1.5 text-neutral-600 ring-1 ring-inset ring-neutral-200">{done.length} خلصت</span>}
         </div>
       </div>
 
       {data.stale && (
-        <p className="flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-gradient-to-l from-amber-50 to-orange-50 px-4 py-3 text-[13px] font-bold text-amber-900">
+        <p className="flex items-center gap-2.5 rounded-2xl border border-warning-300 bg-warning-50 px-4 py-3 text-[13px] font-bold text-warning-900">
           <AlertCircle size={16} />
           أودو مش متاح دلوقتي — دي آخر مزامنة ناجحة {agoLabel(data.fetchedAt)}.
         </p>
@@ -110,13 +110,13 @@ export function TodaySessions({ version, onOpen }: { version: number; onOpen: (i
           {upcoming.length > 0 ? (
             <Timeline sessions={upcoming} now={now} onOpen={onOpen} />
           ) : (
-            <p className={`rounded-2xl px-5 py-4 text-[13.5px] font-semibold text-slate-600 ${GLASS}`}>كل محاضرات النهاردة خلصت.</p>
+            <p className={`rounded-2xl px-5 py-4 text-[13.5px] font-semibold text-neutral-600 ${GLASS}`}>كل محاضرات النهاردة خلصت.</p>
           )}
           {done.length > 0 && (
             <details className="group">
-              <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] font-bold text-neutral-700 shadow-sm ring-1 ring-neutral-200 [&::-webkit-details-marker]:hidden">
                 خلصت النهاردة ({done.length.toLocaleString('en-US')})
-                <span className="text-blue-700 group-open:rotate-45">＋</span>
+                <span className="text-brand-700 group-open:rotate-45">＋</span>
               </summary>
               <div className="mt-4 opacity-80">
                 <Timeline sessions={done} now={now} onOpen={onOpen} />
@@ -155,19 +155,19 @@ function Timeline({ sessions, now, onOpen }: { sessions: TodaySession[]; now: Da
         return (
           <li key={hour} className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-4 sm:grid-cols-[6rem_minmax(0,1fr)]">
             <div className="pt-3 text-end">
-              <p className="text-[19px] font-black leading-none tabular-nums text-slate-900">{hour}</p>
-              <p className="mt-1 text-[11px] font-bold text-slate-500">السعودية</p>
-              <p className="text-[11px] text-slate-400">{cairoTime(at)} القاهرة</p>
+              <p className="text-[19px] font-black leading-none tabular-nums text-neutral-900">{hour}</p>
+              <p className="mt-1 text-[11px] font-bold text-neutral-500">السعودية</p>
+              <p className="text-[11px] text-neutral-400">{cairoTime(at)} القاهرة</p>
             </div>
-            <div className={cx('relative border-s-2 ps-5', index === hours.length - 1 ? 'border-transparent pb-0' : 'border-slate-200 pb-5')}>
+            <div className={cx('relative border-s-2 ps-5', index === hours.length - 1 ? 'border-transparent pb-0' : 'border-neutral-200 pb-5')}>
               <span
                 aria-hidden
                 className={cx(
-                  'absolute -start-[9px] top-4 grid h-4 w-4 place-items-center rounded-full ring-4 ring-slate-100',
-                  liveHere ? 'bg-emerald-500' : 'bg-blue-600'
+                  'absolute -start-[9px] top-4 grid h-4 w-4 place-items-center rounded-full ring-4 ring-neutral-100',
+                  liveHere ? 'bg-success-500' : 'bg-brand-600'
                 )}
               >
-                {liveHere && <span className="absolute h-4 w-4 animate-ping rounded-full bg-emerald-400 opacity-60" />}
+                {liveHere && <span className="absolute h-4 w-4 animate-ping rounded-full bg-success-400 opacity-60" />}
               </span>
               <ul className="grid gap-3">
                 {items.map((session) => (
@@ -193,30 +193,30 @@ function SessionCard({ session, now, onOpen }: { session: TodaySession; now: Dat
   return (
     <li
       className={cx(
-        'relative flex flex-wrap items-center gap-3 overflow-hidden rounded-2xl border bg-white p-4 ps-5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_28px_-16px_rgba(15,23,42,0.2)] transition-all hover:-translate-y-0.5',
-        live ? 'border-emerald-300 ring-4 ring-emerald-100' : 'border-slate-200 hover:border-blue-200'
+        'relative flex flex-wrap items-center gap-3 overflow-hidden rounded-2xl border bg-white p-4 ps-5 shadow-[0_1px_2px_rgba(26,26,26,0.05),0_10px_28px_-16px_rgba(26,26,26,0.2)] transition-all hover:-translate-y-0.5',
+        live ? 'border-success-300 ring-4 ring-success-100' : 'border-neutral-200 hover:border-brand-200'
       )}
     >
-      <span aria-hidden className={cx('absolute inset-y-0 start-0 w-1', online ? 'bg-blue-500' : 'bg-orange-500')} />
+      <span aria-hidden className={cx('absolute inset-y-0 start-0 w-1', online ? 'bg-brand-500' : 'bg-accent-500')} />
       <button
         type="button"
         onClick={() => session.event.id && onOpen(session.event.id)}
-        className="min-w-0 flex-1 rounded-xl text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+        className="min-w-0 flex-1 rounded-xl text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
       >
         <span className="flex flex-wrap items-center gap-2">
-          <span dir="auto" className="min-w-0 truncate text-[15.5px] font-extrabold text-slate-900">
+          <span dir="auto" className="min-w-0 truncate text-[15.5px] font-extrabold text-neutral-900">
             {session.event.courseName ?? '—'}
           </span>
           {live && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11.5px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-50 px-2.5 py-0.5 text-[11.5px] font-bold text-success-700 ring-1 ring-inset ring-success-200">
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-success-500" />
               شغّالة دلوقتي
             </span>
           )}
         </span>
-        <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] font-medium text-slate-600">
+        <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] font-medium text-neutral-600">
           {session.number && (
-            <span className="rounded-full bg-violet-50 px-2.5 py-0.5 font-bold text-violet-700 ring-1 ring-inset ring-violet-200">
+            <span className="rounded-full bg-secondary-50 px-2.5 py-0.5 font-bold text-secondary-700 ring-1 ring-inset ring-secondary-200">
               محاضرة <span className="tabular-nums">{session.number}</span>
               {total ? <> من <span className="tabular-nums">{total}</span></> : null}
             </span>
@@ -224,14 +224,14 @@ function SessionCard({ session, now, onOpen }: { session: TodaySession; now: Dat
           {session.event.instructor && (
             <span className="inline-flex items-center gap-1.5">
               <Avatar name={session.event.instructor} size={22} color={AVATAR_TINT} />
-              <span dir="auto" className="font-bold text-slate-800">
+              <span dir="auto" className="font-bold text-neutral-800">
                 {session.event.instructor}
               </span>
             </span>
           )}
           {place && (
             <span className="inline-flex items-center gap-1">
-              {online ? <Video size={13} className="text-blue-500" /> : <MapPin size={13} className="text-orange-500" />}
+              {online ? <Video size={13} className="text-brand-500" /> : <MapPin size={13} className="text-accent-500" />}
               {place}
             </span>
           )}
@@ -239,7 +239,7 @@ function SessionCard({ session, now, onOpen }: { session: TodaySession; now: Dat
         </span>
       </button>
       <JoinAction session={session} />
-      <ChevronLeft size={18} aria-hidden className="hidden shrink-0 text-slate-400 sm:block" />
+      <ChevronLeft size={18} aria-hidden className="hidden shrink-0 text-neutral-400 sm:block" />
     </li>
   );
 }
@@ -251,7 +251,7 @@ function JoinAction({ session }: { session: TodaySession }) {
         href={session.joinUrl}
         target="_blank"
         rel="noreferrer noopener"
-        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-[13px] font-bold text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700"
+        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-[13px] font-bold text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700"
       >
         <Video size={15} />
         ادخل على زووم
@@ -260,7 +260,7 @@ function JoinAction({ session }: { session: TodaySession }) {
   }
   if (session.zoomExpected && session.meetingReady !== true) {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-[12px] font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-warning-50 px-3 py-2 text-[12px] font-bold text-warning-800 ring-1 ring-inset ring-warning-200">
         <AlertCircle size={14} />
         لينك الزووم لسه مااتعملش
       </span>

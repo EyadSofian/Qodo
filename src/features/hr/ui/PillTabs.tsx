@@ -23,12 +23,12 @@ export function PillTabs<T extends string>({ value, onChange, options, label, la
               role="tab"
               aria-selected={active}
               onClick={() => onChange(option.id)}
-              className={cx('relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold transition-colors duration-200', active ? 'text-white' : 'text-slate-600 hover:bg-white/70 hover:text-navy')}
+              className={cx('relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold transition-colors duration-200', active ? 'text-white' : 'text-neutral-600 hover:bg-white hover:text-ink')}
             >
               {active && (
                 <motion.span
                   layoutId={layoutId}
-                  className="absolute inset-0 rounded-xl bg-[linear-gradient(135deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))] shadow-[0_10px_22px_-12px_rgb(var(--hr-a1)/0.9)]"
+                  className="absolute inset-0 rounded-xl bg-brand-500"
                   transition={motionPresets.spring}
                   aria-hidden="true"
                 />
@@ -37,7 +37,7 @@ export function PillTabs<T extends string>({ value, onChange, options, label, la
                 {option.icon}
                 {option.label}
                 {option.count !== undefined && (
-                  <span className={cx('rounded-full px-1.5 text-[10.5px] font-bold tabular-nums transition-colors', active ? 'bg-white/25 text-white' : 'bg-[rgb(var(--hr-a1)/0.1)] text-[rgb(var(--hr-a1))]')}>{option.count}</span>
+                  <span className={cx('rounded-full px-1.5 text-[10.5px] font-bold tabular-nums transition-colors', active ? 'bg-white/25 text-white' : 'bg-brand-50 text-brand-500')}>{option.count}</span>
                 )}
               </span>
             </button>

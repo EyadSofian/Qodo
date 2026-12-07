@@ -44,22 +44,22 @@ export function RecruiterCard({ card, active = false, onOpen }: { card: Recruite
       animate={motionPresets.reduce ? undefined : { y: active ? -4 : 0 }}
       transition={motionPresets.spring}
       className={cx(
-        'group relative flex h-full w-full flex-col overflow-hidden rounded-3xl border bg-white/90 p-4 text-start outline-none backdrop-blur transition-[box-shadow,border-color] duration-200 focus-visible:ring-2 focus-visible:ring-[rgb(var(--hr-a1)/0.5)]',
-        active ? 'shadow-[0_22px_44px_-24px_rgb(var(--hr-a1)/0.65)]' : 'shadow-[0_1px_2px_rgba(11,37,69,0.05)] hover:shadow-[0_16px_32px_-22px_rgb(var(--hr-a1)/0.55)]',
-        over || card.overdue > 0 ? 'border-red-300' : full ? 'border-amber-300' : 'border-white/90'
+        'group relative flex h-full w-full flex-col overflow-hidden rounded-3xl border bg-white p-4 text-start outline-none backdrop-blur transition-[box-shadow,border-color] duration-200 focus-visible:ring-2 focus-visible:ring-brand-200',
+        active ? '' : 'shadow-[0_1px_2px_rgba(39,39,39,0.05)] hover:',
+        over || card.overdue > 0 ? 'border-danger-300' : full ? 'border-warning-300' : 'border-surface-line'
       )}
       aria-label={t(`فتح وظائف ${name}`, `Open ${name}'s jobs`)}
     >
       <span
         aria-hidden="true"
-        className={cx('absolute inset-x-0 top-0 h-1.5', over || card.overdue > 0 ? 'bg-gradient-to-r from-red-500 to-rose-400' : full ? 'bg-gradient-to-r from-amber-400 to-orange-400' : 'bg-[linear-gradient(90deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))]')}
+        className={cx('absolute inset-x-0 top-0 h-1.5', over || card.overdue > 0 ? 'bg-danger-500' : full ? 'bg-warning-400' : 'bg-brand-500')}
       />
 
       <div className="mt-1.5 flex items-center gap-3">
         <PersonAvatar name={name} photoUrl={member.photoUrl} size={52} />
         <div className="min-w-0 flex-1">
-          <p className="hr-bidi truncate text-[14.5px] font-bold text-navy" title={name}>{shortName(member.shortName, lang) || name}</p>
-          <p className="hr-bidi truncate text-[12px] text-[#5A6C82]" title={member.title}>{member.title || t('فريق التوظيف', 'Recruitment team')}</p>
+          <p className="hr-bidi truncate text-[14.5px] font-bold text-ink" title={name}>{shortName(member.shortName, lang) || name}</p>
+          <p className="hr-bidi truncate text-[12px] text-[#727272]" title={member.title}>{member.title || t('فريق التوظيف', 'Recruitment team')}</p>
         </div>
       </div>
 
@@ -77,55 +77,55 @@ export function RecruiterCard({ card, active = false, onOpen }: { card: Recruite
         )}
       </div>
 
-      <dl className="mt-3 space-y-2.5 border-t border-[#EEF2F7] pt-3.5">
+      <dl className="mt-3 space-y-2.5 border-t border-[#F2F5FA] pt-3.5">
         {(['critical', 'required'] as const).map((key) => (
           <div key={key} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2.5">
-            <dt className="text-[12px] font-semibold text-[#5A6C82]">{pick(PRIORITY_LABEL[key])}</dt>
+            <dt className="text-[12px] font-semibold text-[#727272]">{pick(PRIORITY_LABEL[key])}</dt>
             <dd className="min-w-0"><CapacityBar count={workload[key]} limit={limits[key]} tone={levelTone(key)} /></dd>
-            <dd className={cx('text-[12.5px] font-bold tabular-nums', level[key] === 'over' ? TONE.critical.text : level[key] === 'full' ? TONE.warning.text : 'text-navy')}>
+            <dd className={cx('text-[12.5px] font-bold tabular-nums', level[key] === 'over' ? TONE.critical.text : level[key] === 'full' ? TONE.warning.text : 'text-ink')}>
               <AnimatedNumber value={workload[key]} /> / {limits[key] ?? '∞'}
             </dd>
           </div>
         ))}
         <div className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2.5">
-          <dt className="text-[12px] font-semibold text-[#5A6C82]">{pick(PRIORITY_LABEL.planned)}</dt>
+          <dt className="text-[12px] font-semibold text-[#727272]">{pick(PRIORITY_LABEL.planned)}</dt>
           <dd />
-          <dd className="text-[12.5px] font-bold tabular-nums text-navy"><AnimatedNumber value={workload.planned} /></dd>
+          <dd className="text-[12.5px] font-bold tabular-nums text-ink"><AnimatedNumber value={workload.planned} /></dd>
         </div>
       </dl>
 
-      <dl className="mt-3.5 grid grid-cols-3 gap-2 border-t border-[#EEF2F7] pt-3.5 text-center">
+      <dl className="mt-3.5 grid grid-cols-3 gap-2 border-t border-[#F2F5FA] pt-3.5 text-center">
         <div>
-          <dt className="text-[10.5px] font-semibold leading-4 text-[#5A6C82]">{t('أُغلق هذا الشهر', 'Closed this month')}</dt>
-          <dd className="mt-1 text-[16px] font-bold text-navy"><AnimatedNumber value={card.completedThisMonth} /></dd>
+          <dt className="text-[10.5px] font-semibold leading-4 text-[#727272]">{t('أُغلق هذا الشهر', 'Closed this month')}</dt>
+          <dd className="mt-1 text-[16px] font-bold text-ink"><AnimatedNumber value={card.completedThisMonth} /></dd>
         </div>
         <div>
-          <dt className="text-[10.5px] font-semibold leading-4 text-[#5A6C82]">{t('نجاح الـSLA', 'SLA success')}</dt>
-          <dd className="mt-1 text-[16px] font-bold text-navy">{card.slaSuccess.percent === null ? '—' : <AnimatedNumber value={card.slaSuccess.percent} suffix="%" />}</dd>
+          <dt className="text-[10.5px] font-semibold leading-4 text-[#727272]">{t('نجاح الـSLA', 'SLA success')}</dt>
+          <dd className="mt-1 text-[16px] font-bold text-ink">{card.slaSuccess.percent === null ? '—' : <AnimatedNumber value={card.slaSuccess.percent} suffix="%" />}</dd>
         </div>
         <div>
-          <dt className="text-[10.5px] font-semibold leading-4 text-[#5A6C82]">KPI</dt>
-          <dd className="mt-1 text-[16px] font-bold text-navy">{card.kpi.percent === null ? '—' : <AnimatedNumber value={card.kpi.percent} suffix="%" />}</dd>
+          <dt className="text-[10.5px] font-semibold leading-4 text-[#727272]">KPI</dt>
+          <dd className="mt-1 text-[16px] font-bold text-ink">{card.kpi.percent === null ? '—' : <AnimatedNumber value={card.kpi.percent} suffix="%" />}</dd>
         </div>
       </dl>
 
       {card.odoo && (
-        <div className="mt-3.5 flex items-center gap-2.5 rounded-2xl bg-violet-50 px-3 py-2.5 ring-1 ring-violet-100">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-violet-600 text-white"><Globe2 size={14} aria-hidden="true" /></span>
+        <div className="mt-3.5 flex items-center gap-2.5 rounded-2xl bg-secondary-50 px-3 py-2.5 ring-1 ring-secondary-100">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-secondary-600 text-white"><Globe2 size={14} aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold text-violet-700">{t('منشور في Odoo', 'Published in Odoo')}</p>
-            <p className="mt-0.5 truncate text-[12px] font-bold text-navy">{t(`${num(card.odoo.jobs, lang)} وظيفة · ${num(card.odoo.toRecruit, lang)} مقعد`, `${num(card.odoo.jobs, lang)} jobs · ${num(card.odoo.toRecruit, lang)} seats`)}</p>
+            <p className="text-[11px] font-semibold text-secondary-700">{t('منشور في Odoo', 'Published in Odoo')}</p>
+            <p className="mt-0.5 truncate text-[12px] font-bold text-ink">{t(`${num(card.odoo.jobs, lang)} وظيفة · ${num(card.odoo.toRecruit, lang)} مقعد`, `${num(card.odoo.jobs, lang)} jobs · ${num(card.odoo.toRecruit, lang)} seats`)}</p>
           </div>
-          {card.odoo.newApplications > 0 && <span className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-bold text-white">{t(`${num(card.odoo.newApplications, lang)} جديد`, `${num(card.odoo.newApplications, lang)} new`)}</span>}
+          {card.odoo.newApplications > 0 && <span className="shrink-0 rounded-full bg-secondary-600 px-2 py-0.5 text-[11px] font-bold text-white">{t(`${num(card.odoo.newApplications, lang)} جديد`, `${num(card.odoo.newApplications, lang)} new`)}</span>}
         </div>
       )}
 
-      <div className={cx('mt-2.5 flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 ring-1', rewardReady ? 'bg-emerald-50 ring-emerald-200' : 'bg-[#F6F8FB] ring-transparent')}>
+      <div className={cx('mt-2.5 flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 ring-1', rewardReady ? 'bg-success-50 ring-success-200' : 'bg-[#F5F5F5] ring-transparent')}>
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white', rewardReady ? 'bg-emerald-600' : 'bg-slate-400')}><Gift size={14} aria-hidden="true" /></span>
+          <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white', rewardReady ? 'bg-success-600' : 'bg-neutral-400')}><Gift size={14} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className={cx('text-[11px] font-semibold', rewardReady ? 'text-emerald-700' : 'text-[#5A6C82]')}>{t('المكافأة', 'Reward')}</p>
-            <p className="mt-0.5 truncate text-[12px] font-bold text-navy">
+            <p className={cx('text-[11px] font-semibold', rewardReady ? 'text-success-700' : 'text-[#727272]')}>{t('المكافأة', 'Reward')}</p>
+            <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
               {rewardReady
                 ? t('دفعة مكافأة جاهزة', 'Reward batch ready')
                 : t(`${card.reward.done} / ${card.reward.of} وظائف`, `${card.reward.done} / ${card.reward.of} jobs`)}
@@ -136,7 +136,7 @@ export function RecruiterCard({ card, active = false, onOpen }: { card: Recruite
         <ProgressDots done={rewardReady ? card.reward.of : card.reward.done} of={card.reward.of} label={t(`${card.reward.done} من ${card.reward.of}`, `${card.reward.done} of ${card.reward.of}`)} />
       </div>
 
-      <span className="mt-auto flex items-center justify-center gap-1 pt-3.5 text-[12px] font-bold text-[rgb(var(--hr-a1))]">
+      <span className="mt-auto flex items-center justify-center gap-1 pt-3.5 text-[12px] font-bold text-brand-500">
         {t('افتح الوظائف', 'Open jobs')}
         <Open size={14} className="transition-transform duration-200 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" aria-hidden="true" />
       </span>

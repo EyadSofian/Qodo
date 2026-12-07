@@ -275,7 +275,7 @@ function MatrixCell({
         {asset.assigneeUserId && (
           <span
             className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[9px] font-bold text-white"
-            style={{ background: people[asset.assigneeUserId]?.avatarColor ?? '#94A3B8' }}
+            style={{ background: people[asset.assigneeUserId]?.avatarColor ?? '#A3A3A3' }}
             aria-hidden="true"
           >
             {(people[asset.assigneeUserId]?.name ?? '?').trim().slice(0, 1)}

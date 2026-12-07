@@ -59,21 +59,21 @@ export function ReworkGuard() {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] grid place-items-center bg-navy/65 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[100] grid place-items-center bg-ink/65 p-4 backdrop-blur-sm">
       <section
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="rework-guard-title"
-        className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-panel ring-1 ring-white/20 animate-fade-up"
+        className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-panel animate-fade-up"
       >
-        <header className="bg-navy px-5 py-5 text-white">
-          <span className="mb-3 grid h-11 w-11 place-items-center rounded-2xl bg-status-bad text-white">
+        <header className="border-b border-surface-line bg-white px-5 py-5 text-ink">
+          <span className="mb-3 grid h-11 w-11 place-items-center rounded-2xl bg-danger-50 text-danger-600">
             <ShieldAlert size={23} />
           </span>
-          <h2 id="rework-guard-title" className="text-[18px] font-black">
+          <h2 id="rework-guard-title" className="text-[18px] font-extrabold text-ink">
             {t('reworkGuard.title')}
           </h2>
-          <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/70">
+          <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-muted">
             {t('reworkGuard.hint')}
           </p>
         </header>

@@ -72,7 +72,7 @@ export function OdooPublishedJobs() {
   const totalSeats = data.jobs.reduce((sum, job) => sum + job.toRecruit, 0);
   const totalNew = data.jobs.reduce((sum, job) => sum + job.newApplications, 0);
   const unlinked = data.jobs.filter((job) => !job.request?.approved).length;
-  const chip = (pressed: boolean) => cx('inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors', pressed ? 'bg-[linear-gradient(135deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))] text-white shadow-[0_8px_16px_-10px_rgb(var(--hr-a1)/0.9)]' : 'bg-white/80 text-slate-700 ring-1 ring-slate-200 hover:text-navy');
+  const chip = (pressed: boolean) => cx('inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors', pressed ? 'bg-brand-500 text-white' : 'bg-white text-neutral-700 ring-1 ring-neutral-200 hover:text-ink');
   const filtered = Boolean(owner || onlyNew || link || q);
 
   return (
@@ -91,7 +91,7 @@ export function OdooPublishedJobs() {
         ) : undefined}
         actions={<button type="button" className="btn-ghost btn-sm" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />{t('تحديث من Odoo', 'Refresh from Odoo')}</button>}
       />
-      {refreshError !== null && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[12px] font-semibold text-rose-700">{t('تعذّر تحديث وظائف Odoo: ', 'Could not refresh Odoo jobs: ')}{errorMessage(refreshError, lang)}</p>}
+      {refreshError !== null && <p role="alert" className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-[12px] font-semibold text-danger-700">{t('تعذّر تحديث وظائف Odoo: ', 'Could not refresh Odoo jobs: ')}{errorMessage(refreshError, lang)}</p>}
 
       {!connected ? (
         <EmptyBlock title={t('تعذّر الاتصال بوظائف Odoo', 'Odoo jobs are unavailable')} body={t('تحقق من إعدادات الربط ثم أعد المحاولة.', 'Check the connection and try again.')} action={<button type="button" className="btn-secondary btn-sm" onClick={() => void refresh()}>{t('إعادة المحاولة', 'Try again')}</button>} />
@@ -114,7 +114,7 @@ export function OdooPublishedJobs() {
               <button type="button" aria-pressed={onlyNew} onClick={() => set('new', onlyNew ? '' : '1')} className={chip(onlyNew)}>{t('بها طلبات جديدة', 'With new applications')}</button>
               <button type="button" aria-pressed={link === 'unlinked'} onClick={() => set('link', link === 'unlinked' ? '' : 'unlinked')} className={chip(link === 'unlinked')}>{t('بدون طلب معتمد', 'No approved request')}</button>
               <button type="button" aria-pressed={owner === 'none'} onClick={() => set('owner', owner === 'none' ? '' : 'none')} className={chip(owner === 'none')}>{t('بلا مسؤول من الفريق', 'No team owner')}</button>
-              {filtered && <button type="button" onClick={() => setParams(new URLSearchParams(), { replace: true })} className="inline-flex min-h-8 items-center gap-1 px-1 text-[12px] font-semibold text-[rgb(var(--hr-a1))] hover:underline"><X size={13} aria-hidden="true" />{t('مسح الفلاتر', 'Clear filters')}</button>}
+              {filtered && <button type="button" onClick={() => setParams(new URLSearchParams(), { replace: true })} className="inline-flex min-h-8 items-center gap-1 px-1 text-[12px] font-semibold text-brand-500 hover:underline"><X size={13} aria-hidden="true" />{t('مسح الفلاتر', 'Clear filters')}</button>}
               <span className="ms-auto text-[11.5px] text-ink-faint">{t(`${num(jobs.length, lang)} وظيفة`, `${num(jobs.length, lang)} jobs`)}{data.fetchedAt ? ` · ${t('آخر قراءة', 'Last read')} ${date(data.fetchedAt, lang)}` : ''}</span>
             </div>
           </Card>
@@ -129,19 +129,19 @@ export function OdooPublishedJobs() {
                     <div className="flex-1 p-5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <h2 className="hr-bidi text-[15.5px] font-extrabold leading-6 text-navy">{job.name}</h2>
-                          <p className="mt-0.5 truncate text-[12px] text-slate-500">{job.department || job.company}</p>
+                          <h2 className="hr-bidi text-[15.5px] font-extrabold leading-6 text-ink">{job.name}</h2>
+                          <p className="mt-0.5 truncate text-[12px] text-neutral-500">{job.department || job.company}</p>
                         </div>
-                        {job.newApplications > 0 && <span className="shrink-0 rounded-full bg-violet-600 px-2.5 py-1 text-[11.5px] font-bold text-white">{t(`${num(job.newApplications, lang)} جديد`, `${num(job.newApplications, lang)} new`)}</span>}
+                        {job.newApplications > 0 && <span className="shrink-0 rounded-full bg-secondary-600 px-2.5 py-1 text-[11.5px] font-bold text-white">{t(`${num(job.newApplications, lang)} جديد`, `${num(job.newApplications, lang)} new`)}</span>}
                       </div>
 
                       <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                        <div className="rounded-2xl bg-white/70 py-2 ring-1 ring-slate-100"><dt className="text-[10.5px] font-semibold text-slate-500">{t('مطلوب', 'To recruit')}</dt><dd className="text-[17px] font-extrabold tabular-nums text-navy">{num(job.toRecruit, lang)}</dd></div>
-                        <div className="rounded-2xl bg-white/70 py-2 ring-1 ring-slate-100"><dt className="text-[10.5px] font-semibold text-slate-500">{t('متقدمون', 'Applications')}</dt><dd className="text-[17px] font-extrabold tabular-nums text-navy">{num(job.applications, lang)}</dd></div>
-                        <div className="rounded-2xl bg-white/70 py-2 ring-1 ring-slate-100"><dt className="text-[10.5px] font-semibold text-slate-500">{t('تم تعيينهم', 'Hired')}</dt><dd className="text-[17px] font-extrabold tabular-nums text-navy">{num(job.hired, lang)}</dd></div>
+                        <div className="rounded-2xl bg-white py-2 ring-1 ring-neutral-100"><dt className="text-[10.5px] font-semibold text-neutral-500">{t('مطلوب', 'To recruit')}</dt><dd className="text-[17px] font-extrabold tabular-nums text-ink">{num(job.toRecruit, lang)}</dd></div>
+                        <div className="rounded-2xl bg-white py-2 ring-1 ring-neutral-100"><dt className="text-[10.5px] font-semibold text-neutral-500">{t('متقدمون', 'Applications')}</dt><dd className="text-[17px] font-extrabold tabular-nums text-ink">{num(job.applications, lang)}</dd></div>
+                        <div className="rounded-2xl bg-white py-2 ring-1 ring-neutral-100"><dt className="text-[10.5px] font-semibold text-neutral-500">{t('تم تعيينهم', 'Hired')}</dt><dd className="text-[17px] font-extrabold tabular-nums text-ink">{num(job.hired, lang)}</dd></div>
                       </dl>
 
-                      <p className={cx('mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl px-3 py-2 text-[12px] font-semibold', job.hiringPeriodDays ? 'bg-violet-50 text-violet-900 ring-1 ring-violet-100' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-100')}>
+                      <p className={cx('mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl px-3 py-2 text-[12px] font-semibold', job.hiringPeriodDays ? 'bg-secondary-50 text-secondary-900 ring-1 ring-secondary-100' : 'bg-warning-50 text-warning-800 ring-1 ring-warning-100')}>
                         <CalendarClock size={14} className="shrink-0" aria-hidden="true" />
                         {job.hiringPeriodDays ? (
                           <>
@@ -158,26 +158,26 @@ export function OdooPublishedJobs() {
                           <>
                             <PersonAvatar name={ownerName} photoUrl={person?.photoUrl ?? null} size={30} />
                             <div className="min-w-0">
-                              <p className="hr-bidi truncate text-[12.5px] font-bold text-navy">{ownerName}</p>
-                              <p className="text-[11px] text-slate-500">{job.ownerCode ? t('مسؤول الوظيفة في Odoo', 'Job owner in Odoo') : t('مسؤول في Odoo — ليس ضمن فريق التوظيف هنا', 'Owner in Odoo — not on the recruitment team here')}</p>
+                              <p className="hr-bidi truncate text-[12.5px] font-bold text-ink">{ownerName}</p>
+                              <p className="text-[11px] text-neutral-500">{job.ownerCode ? t('مسؤول الوظيفة في Odoo', 'Job owner in Odoo') : t('مسؤول في Odoo — ليس ضمن فريق التوظيف هنا', 'Owner in Odoo — not on the recruitment team here')}</p>
                             </div>
                           </>
-                        ) : <p className="text-[12.5px] font-bold text-amber-700">{t('بلا مسؤول في Odoo', 'No owner in Odoo')}</p>}
+                        ) : <p className="text-[12.5px] font-bold text-warning-700">{t('بلا مسؤول في Odoo', 'No owner in Odoo')}</p>}
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-white/80 bg-white/50 px-5 py-3 text-[12px] font-semibold">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-surface-line bg-white px-5 py-3 text-[12px] font-semibold">
                       {job.request ? (
-                        <Link to={`/hr/recruitment/requests/${encodeURIComponent(job.request.id)}`} className="inline-flex items-center gap-1.5 text-[rgb(var(--hr-a1))] hover:underline">
+                        <Link to={`/hr/recruitment/requests/${encodeURIComponent(job.request.id)}`} className="inline-flex items-center gap-1.5 text-brand-500 hover:underline">
                           <Pencil size={13} aria-hidden="true" />
                           {job.request.approved ? t(`طلب معتمد ${job.request.reference}`, `Approved request ${job.request.reference}`) : t(`${job.request.reference} · بدون طلب معتمد`, `${job.request.reference} · no approved request`)}
                         </Link>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 text-slate-500"><FilePlus2 size={13} aria-hidden="true" />{t('غير مرتبطة بطلب في Qodo', 'No Qodo request linked')}</span>
+                        <span className="inline-flex items-center gap-1.5 text-neutral-500"><FilePlus2 size={13} aria-hidden="true" />{t('غير مرتبطة بطلب في Qodo', 'No Qodo request linked')}</span>
                       )}
                       {job.request && <span className="flex gap-1.5">{job.request.priority && <PriorityBadge priority={job.request.priority} />}{job.request.status !== 'hiring' && <StatusBadge status={job.request.status} />}</span>}
-                      <a href={job.odooUrl} target="_blank" rel="noreferrer" className="ms-auto inline-flex items-center gap-1 text-violet-700 hover:underline"><Globe2 size={13} aria-hidden="true" />{t('فتح في Odoo', 'Open in Odoo')}<ExternalLink size={12} aria-hidden="true" /></a>
-                      {job.jobUrl && <a href={job.jobUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-violet-700 hover:underline">{t('صفحة الوظيفة', 'Job page')}<ExternalLink size={12} aria-hidden="true" /></a>}
+                      <a href={job.odooUrl} target="_blank" rel="noreferrer" className="ms-auto inline-flex items-center gap-1 text-secondary-700 hover:underline"><Globe2 size={13} aria-hidden="true" />{t('فتح في Odoo', 'Open in Odoo')}<ExternalLink size={12} aria-hidden="true" /></a>
+                      {job.jobUrl && <a href={job.jobUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-secondary-700 hover:underline">{t('صفحة الوظيفة', 'Job page')}<ExternalLink size={12} aria-hidden="true" /></a>}
                     </div>
                   </Card>
                 );

@@ -510,7 +510,7 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
         <div className={cx('w-8 shrink-0', message.reactions.length > 0 && 'mb-[22px]')}>
           {tail &&
             (fromAssistant ? (
-              <Avatar name="Qodo" color="#1D4878" size={32} icon={<Bot size={16} />} />
+              <Avatar name="Qodo" color="#00168F" size={32} icon={<Bot size={16} />} />
             ) : (
               <Avatar person={sender} name={senderName} size={32} />
             ))}

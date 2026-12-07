@@ -172,7 +172,7 @@ export function CourseWorkspace({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SearchField value={filters.search} onChange={(search) => setFilters({ ...filters, search })} />
           {editing ? (
-            <p className="text-[12.5px] font-semibold text-violet-800">أثناء التعديل كل الكورسات ظاهرة (حتى المخفية والمنتهية) — القسم والبحث بس اللي بيضيّقوا.</p>
+            <p className="text-[12.5px] font-semibold text-secondary-800">أثناء التعديل كل الكورسات ظاهرة (حتى المخفية والمنتهية) — القسم والبحث بس اللي بيضيّقوا.</p>
           ) : (
             <>
               <StatusSelect filters={filters} onChange={setFilters} />
@@ -188,7 +188,7 @@ export function CourseWorkspace({
                 type="button"
                 onClick={layoutEditor.begin}
                 disabled={!layoutEditor.saved}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-l from-violet-600 to-indigo-600 px-3.5 text-[13px] font-bold text-white shadow-lg shadow-violet-600/25 hover:from-violet-700 hover:to-indigo-700 disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-secondary-600 px-3.5 text-[13px] font-bold text-white shadow-lg shadow-secondary-600/25 hover:bg-secondary-700 disabled:opacity-50"
               >
                 <LayoutDashboard size={16} /> تخصيص الترتيب
               </button>
@@ -197,8 +197,8 @@ export function CourseWorkspace({
           </div>
         </div>
         {layoutEditor?.justSaved && layoutEditor.saved?.updatedBy && !editing && (
-          <p className="text-[12px] font-medium text-slate-600">
-            آخر تعديل للترتيب: <b className="text-slate-900">{layoutEditor.saved.updatedBy.name}</b> · {agoLabel(layoutEditor.saved.updatedAt)}
+          <p className="text-[12px] font-medium text-neutral-600">
+            آخر تعديل للترتيب: <b className="text-neutral-900">{layoutEditor.saved.updatedBy.name}</b> · {agoLabel(layoutEditor.saved.updatedAt)}
           </p>
         )}
         <div className={editing ? 'hidden' : 'flex min-w-0 items-center gap-3'}>
@@ -207,10 +207,10 @@ export function CourseWorkspace({
               <SmartFilters value={filters.quick} onChange={(quick) => setFilters({ ...filters, quick })} discoveredFields={meta?.discoveredFields} />
             )}
           </div>
-          <p className="shrink-0 text-[13px] font-medium text-slate-600">
+          <p className="shrink-0 text-[13px] font-medium text-neutral-600">
             {rows ? (
               <>
-                <b className="tabular-nums text-slate-900">{filtered.length.toLocaleString('en-US')}</b> كورس
+                <b className="tabular-nums text-neutral-900">{filtered.length.toLocaleString('en-US')}</b> كورس
                 {filtered.length !== rows.length && <> من {rows.length.toLocaleString('en-US')}</>}
               </>
             ) : (
@@ -218,7 +218,7 @@ export function CourseWorkspace({
             )}
           </p>
           {narrowing > 0 && (
-            <button type="button" onClick={clear} className="shrink-0 rounded-full bg-rose-50 px-3 py-1 text-[12.5px] font-bold text-rose-700 hover:bg-rose-100">
+            <button type="button" onClick={clear} className="shrink-0 rounded-full bg-danger-50 px-3 py-1 text-[12.5px] font-bold text-danger-700 hover:bg-danger-100">
               امسح الفلاتر
             </button>
           )}
@@ -226,23 +226,23 @@ export function CourseWorkspace({
       </section>
 
       {stale && rows && (
-        <p role="status" className="flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-gradient-to-l from-amber-50 to-orange-50 px-4 py-3 text-[13px] font-bold text-amber-900 shadow-sm">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-500 text-white">
+        <p role="status" className="flex items-center gap-2.5 rounded-2xl border border-warning-300 bg-warning-50 px-4 py-3 text-[13px] font-bold text-warning-900 shadow-sm">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-warning-500 text-white">
             <AlertCircle size={16} />
           </span>
           أودو مش متاح دلوقتي — بنعرض آخر مزامنة ناجحة من أودو ({agoLabel(fetchedAt)}).
         </p>
       )}
       {warnings.map((warning) => (
-        <p key={warning} className="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-[12.5px] font-semibold text-amber-800">
+        <p key={warning} className="flex items-center gap-2 rounded-xl bg-warning-50 px-3.5 py-2 text-[12.5px] font-semibold text-warning-800">
           <AlertCircle size={14} className="shrink-0" />
           {WARNING_TEXT[warning]}
         </p>
       ))}
       {schemaNotes.length > 0 && (
-        <details className="rounded-xl border border-slate-200 bg-white/70 px-3.5 py-2 text-[12px] text-slate-600">
+        <details className="rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-[12px] text-neutral-600">
           <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden">
-            <Info size={14} className="text-blue-600" />
+            <Info size={14} className="text-brand-600" />
             إعداد حقول أودو مش كامل — بعض البيانات هتظهر ناقصة
           </summary>
           <ul className="mt-1.5 grid gap-0.5 ps-6 font-mono text-[11px]" dir="ltr">
@@ -280,23 +280,23 @@ export function CourseWorkspace({
             />
           ) : filtered.length === 0 ? (
             <div className={`grid place-items-center rounded-3xl px-6 py-16 text-center ${GLASS}`}>
-              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500 text-white shadow-lg shadow-blue-500/30">
+              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-500 text-white shadow-lg shadow-brand-500/30">
                 <SearchX size={26} />
               </span>
-              <h3 className="mt-4 text-[17px] font-extrabold text-slate-900">
+              <h3 className="mt-4 text-[17px] font-extrabold text-neutral-900">
                 {rows.length === 0 ? (archive ? 'مفيش كورسات منتهية في الفترة دي' : 'مفيش كورسات في الفترة دي') : 'مفيش كورسات مطابقة'}
               </h3>
-              <p className="mt-1 max-w-sm text-[13px] text-slate-600">
+              <p className="mt-1 max-w-sm text-[13px] text-neutral-600">
                 {rows.length === 0 ? 'جرّب فترة أوسع.' : 'مفيش كورسات مطابقة للفلاتر اللي اخترتها.'}
               </p>
               {rows.length > 0 && (
-                <button type="button" onClick={clear} className="mt-5 inline-flex h-10 items-center rounded-xl bg-blue-600 px-5 text-[13.5px] font-bold text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700">
+                <button type="button" onClick={clear} className="mt-5 inline-flex h-10 items-center rounded-xl bg-brand-600 px-5 text-[13.5px] font-bold text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700">
                   امسح الفلاتر
                 </button>
               )}
             </div>
           ) : view === 'list' ? (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05),0_12px_32px_-16px_rgba(15,23,42,0.18)]">
+            <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(26,26,26,0.05),0_12px_32px_-16px_rgba(26,26,26,0.18)]">
               {filtered.map((row) => (
                 <CourseListRow key={row.id} row={row} now={now} selected={row.id === selectedId} onOpen={onOpen} />
               ))}

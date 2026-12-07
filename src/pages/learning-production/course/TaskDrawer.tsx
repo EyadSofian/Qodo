@@ -567,7 +567,7 @@ function Assignment({ detail, onChange }: { detail: TaskDetail; onChange: (body:
               {t(late ? 'lp.assetBar.late' : 'lp.assetBar.due', { day: day(task.dueDate) })}
             </span>
           )}
-          {(task.priority === 'HIGH' || task.priority === 'URGENT') && <span className="before:mx-1.5 before:content-['·'] font-semibold text-amber-700">{t(`lp.priority.${task.priority}` as StringKey)}</span>}
+          {(task.priority === 'HIGH' || task.priority === 'URGENT') && <span className="before:mx-1.5 before:content-['·'] font-semibold text-warning-700">{t(`lp.priority.${task.priority}` as StringKey)}</span>}
         </p>
         {canAssign && (
           <button type="button" className="lps-btn-quiet !min-h-8 !px-2" aria-expanded={editing} onClick={() => setEditing((value) => !value)}>

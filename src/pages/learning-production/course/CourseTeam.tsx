@@ -60,7 +60,7 @@ export function CourseTeam() {
             const person = data.people[member.userId];
             return (
               <li key={member.userId} className="flex items-center gap-3 border-b border-surface-line px-4 py-3 last:border-0">
-                <Avatar name={person?.name ?? '—'} color={person?.avatarColor ?? '#94A3B8'} size={34} />
+                <Avatar name={person?.name ?? '—'} color={person?.avatarColor ?? '#A3A3A3'} size={34} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13.5px] font-bold text-ink">{person?.name ?? t('common.removedUser')}</p>
                   <button

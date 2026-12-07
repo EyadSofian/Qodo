@@ -18,7 +18,7 @@ import { useWorkspace } from "../lib/workspace";
 import { ModuleIcon } from "../components/ModuleIcon";
 import { useShellSlot } from "../components/Shell";
 import { Spinner } from "../components/ui";
-import { cx, hexWithAlpha, shadeHex } from "../lib/utils";
+import { cx } from "../lib/utils";
 import {
   INSIGHTS_NEXUS_ACK,
   INSIGHTS_NEXUS_READY,
@@ -234,7 +234,7 @@ export function AppFrame() {
                 <span
                   className={cx(
                     "h-1.5 w-1.5 shrink-0 rounded-full",
-                    blocked ? "bg-amber-400" : frameLoaded ? "bg-emerald-400" : "animate-pulse bg-white/40",
+                    blocked ? "bg-warning-400" : frameLoaded ? "bg-success-400" : "animate-pulse bg-white",
                   )}
                 />
                 <span className="truncate">
@@ -281,10 +281,6 @@ export function AppFrame() {
               target="_blank"
               rel="noopener noreferrer"
               className="af-open"
-              style={{
-                backgroundImage: `linear-gradient(135deg, ${app.color}, ${shadeHex(app.color, 0.62)})`,
-                boxShadow: `inset 0 1px 0 rgba(255,255,255,0.28), 0 10px 22px -12px ${hexWithAlpha(app.color, 0.9)}`,
-              }}
               aria-label={t("common.openNewTab")}
               title={t("common.openNewTab")}
             >

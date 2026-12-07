@@ -255,20 +255,20 @@ export function PayrollClosing({
             className={
               "rounded-2xl border p-4 text-start transition-colors " +
               (run?.id === r.id
-                ? "border-[#103D5D] bg-sky-50 ring-1 ring-[#103D5D]"
-                : "border-surface-line hover:bg-slate-50")
+                ? "border-[#00168F] bg-info-50 ring-1 ring-[#00168F]"
+                : "border-surface-line hover:bg-neutral-50")
             }
           >
             <span className="flex items-center justify-between gap-2">
-              <b className="text-lg text-navy">
+              <b className="text-lg text-ink">
                 {payrollMonth(r.period, lang)}
               </b>
               <span
                 className={
                   "rounded-full px-2 py-1 text-xs " +
                   (r.status === "approved"
-                    ? "bg-emerald-50 text-emerald-800"
-                    : "bg-amber-50 text-amber-800")
+                    ? "bg-success-50 text-success-800"
+                    : "bg-warning-50 text-warning-800")
                 }
               >
                 {r.status === "approved"
@@ -281,7 +281,7 @@ export function PayrollClosing({
                 ? t("صافي المستحق المعتمد", "Approved net entitlement")
                 : t("صافي المستحق المبدئي", "Provisional net entitlement")}
             </span>
-            <strong className="mt-1 block text-xl tabular-nums text-navy">
+            <strong className="mt-1 block text-xl tabular-nums text-ink">
               {payrollMoney(r.totals.net, lang)}
             </strong>
             <span className="mt-2 block text-xs text-ink-muted">
@@ -299,7 +299,7 @@ export function PayrollClosing({
       {Boolean(listError) && (
         <div
           role="alert"
-          className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800"
+          className="mb-4 rounded-xl bg-danger-50 p-3 text-sm text-danger-800"
         >
           {t("تعذر تحميل كشوف الشهور.", "Could not load monthly statements.")}{" "}
           <button className="underline" onClick={() => void reload()}>
@@ -317,7 +317,7 @@ export function PayrollClosing({
       )}
       {canManage && (
         <details className="mb-5 rounded-xl border border-surface-line p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-navy">
+          <summary className="cursor-pointer text-sm font-semibold text-ink">
             {t(
               "بدء شهر جديد أو إعداد إعادة السحب",
               "Start a new month or configure refresh",
@@ -386,7 +386,7 @@ export function PayrollClosing({
         </details>
       )}
       {error && (
-        <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-red-700">
+        <p role="alert" className="mb-3 rounded-lg bg-danger-50 p-3 text-danger-700">
           {error}
         </p>
       )}
@@ -472,8 +472,8 @@ export function PayrollClosing({
                 className={
                   "rounded-xl p-4 " +
                   (i === 3
-                    ? "bg-[#103D5D] text-white"
-                    : "bg-slate-50 text-navy")
+                    ? "bg-[#00168F] text-white"
+                    : "bg-neutral-50 text-ink")
                 }
               >
                 <span
@@ -496,7 +496,7 @@ export function PayrollClosing({
             {t("صفوف تحتاج مراجعة", "rows to review")}
           </p>
           {approving && (
-            <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4">
+            <div className="space-y-2 rounded-xl border border-warning-300 bg-warning-50 p-4">
               <p>
                 {t(
                   "تأكيد اعتماد نسخة الحساب الحالية وقفل تعديلها. هذا اعتماد كشف فقط، ولا ينفذ صرفًا بنكيًا.",
@@ -546,7 +546,7 @@ export function PayrollClosing({
                 {t("كشف رواتب", "Payroll statement")}{" "}
                 {payrollMonth(run.period, lang)}
               </caption>
-              <thead className="bg-slate-50">
+              <thead className="bg-neutral-50">
                 <tr>
                   {[
                     t("الموظف", "Employee"),
@@ -574,13 +574,13 @@ export function PayrollClosing({
                       key={r.employeeCode}
                       className={
                         "border-t border-surface-line " +
-                        (r.excluded ? "opacity-60" : "hover:bg-sky-50/50")
+                        (r.excluded ? "opacity-60" : "hover:bg-info-50/50")
                       }
                     >
                       <td className="p-3">
                         <button
                           type="button"
-                          className="text-start font-bold text-[#1763A0] underline-offset-4 hover:underline"
+                          className="text-start font-bold text-[#0039D9] underline-offset-4 hover:underline"
                           aria-label={
                             t("تفاصيل راتب ", "Salary details for ") + r.name
                           }
@@ -610,7 +610,7 @@ export function PayrollClosing({
                               lang,
                             )}
                       </td>
-                      <td className="p-3 font-bold tabular-nums text-navy">
+                      <td className="p-3 font-bold tabular-nums text-ink">
                         {r.excluded ? "—" : payrollMoney(r.amounts.net, lang)}
                       </td>
                       <td className="p-3">
@@ -618,10 +618,10 @@ export function PayrollClosing({
                           className={
                             "rounded-full px-2 py-1 text-xs font-semibold " +
                             (r.excluded
-                              ? "bg-slate-100 text-slate-600"
+                              ? "bg-neutral-100 text-neutral-600"
                               : r.problems.length
-                                ? "bg-amber-50 text-amber-800"
-                                : "bg-emerald-50 text-emerald-800")
+                                ? "bg-warning-50 text-warning-800"
+                                : "bg-success-50 text-success-800")
                           }
                         >
                           {r.excluded
@@ -652,17 +652,17 @@ export function PayrollClosing({
                   lang={lang}
                 />
                 {edit.problems.length > 0 && (
-                  <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  <div className="rounded-xl bg-warning-50 p-3 text-sm text-warning-900">
                     <b>{t("مطلوب قبل اعتماد المبلغ:", "Before approval:")}</b>{" "}
                     {edit.problems.map((p) => label(p)).join(" · ")}
                   </div>
                 )}
-                <p className="text-sm text-amber-700">
+                <p className="text-sm text-warning-700">
                   {edit.issues.map((i) => label(i)).join(" · ")}
                 </p>
                 {canManage && run.status === "draft" && (
                   <details className="rounded-xl border border-surface-line p-4">
-                    <summary className="cursor-pointer font-semibold text-navy">
+                    <summary className="cursor-pointer font-semibold text-ink">
                       {t(
                         "مراجعة أو تعديل الحساب",
                         "Review or adjust calculation",

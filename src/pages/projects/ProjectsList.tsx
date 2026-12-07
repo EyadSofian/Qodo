@@ -286,7 +286,7 @@ export function ProjectsList() {
             aria-pressed={layout === 'grid'}
             title={t('projects.view.grid')}
             className={`btn-quiet !min-h-9 rounded-lg px-2.5 ${
-              layout === 'grid' ? 'bg-navy text-white hover:bg-navy hover:text-white' : ''
+              layout === 'grid' ? 'bg-brand-500 text-white hover:bg-brand-600 hover:text-white' : ''
             }`}
           >
             <LayoutGrid size={16} />
@@ -297,7 +297,7 @@ export function ProjectsList() {
             aria-pressed={layout === 'table'}
             title={t('projects.view.table')}
             className={`btn-quiet !min-h-9 rounded-lg px-2.5 ${
-              layout === 'table' ? 'bg-navy text-white hover:bg-navy hover:text-white' : ''
+              layout === 'table' ? 'bg-brand-500 text-white hover:bg-brand-600 hover:text-white' : ''
             }`}
           >
             <Table2 size={16} />

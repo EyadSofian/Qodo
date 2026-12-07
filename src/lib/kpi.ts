@@ -183,7 +183,7 @@ export interface KPIOverview {
 export const KPI_CHECK_LABELS: Record<KPICheckState, { ar: string; en: string; tone: string }> = {
   done: { ar: 'تم', en: 'Done', tone: 'bg-status-okBg text-status-ok' },
   partial: { ar: 'جزئي', en: 'Partial', tone: 'bg-status-warnBg text-accent-600' },
-  missed: { ar: 'لم يتم', en: 'Not done', tone: 'bg-rose-50 text-rose-700' },
+  missed: { ar: 'لم يتم', en: 'Not done', tone: 'bg-danger-50 text-danger-700' },
   na: { ar: 'غير منطبق', en: 'N/A', tone: 'bg-surface-sunken text-ink-muted' },
 };
 

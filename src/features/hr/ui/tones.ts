@@ -15,11 +15,11 @@ import type { Priority, RequestStatus, Severity, SlaState } from '../types';
 export type Tone = 'critical' | 'warning' | 'info' | 'success' | 'neutral';
 
 export const TONE = {
-  critical: { text: 'text-red-700', bg: 'bg-red-50/90', border: 'border-red-200', dot: 'bg-red-500', bar: 'bg-gradient-to-r from-rose-500 to-red-500', ring: 'ring-red-200' },
-  warning: { text: 'text-amber-700', bg: 'bg-amber-50/90', border: 'border-amber-200', dot: 'bg-amber-500', bar: 'bg-gradient-to-r from-amber-400 to-orange-500', ring: 'ring-amber-200' },
-  info: { text: 'text-blue-700', bg: 'bg-blue-50/90', border: 'border-blue-200', dot: 'bg-blue-500', bar: 'bg-gradient-to-r from-sky-500 to-blue-600', ring: 'ring-blue-200' },
-  success: { text: 'text-emerald-700', bg: 'bg-emerald-50/90', border: 'border-emerald-200', dot: 'bg-emerald-500', bar: 'bg-gradient-to-r from-emerald-400 to-green-600', ring: 'ring-emerald-200' },
-  neutral: { text: 'text-slate-600', bg: 'bg-white/80', border: 'border-slate-200', dot: 'bg-slate-400', bar: 'bg-slate-400', ring: 'ring-slate-200' },
+  critical: { text: 'text-danger-700', bg: 'bg-danger-50/90', border: 'border-danger-200', dot: 'bg-danger-500', bar: 'bg-danger-500', ring: 'ring-danger-200' },
+  warning: { text: 'text-warning-700', bg: 'bg-warning-50/90', border: 'border-warning-200', dot: 'bg-warning-500', bar: 'bg-warning-500', ring: 'ring-warning-200' },
+  info: { text: 'text-brand-700', bg: 'bg-brand-50/90', border: 'border-brand-200', dot: 'bg-brand-500', bar: 'bg-brand-500', ring: 'ring-brand-200' },
+  success: { text: 'text-success-700', bg: 'bg-success-50/90', border: 'border-success-200', dot: 'bg-success-500', bar: 'bg-success-500', ring: 'ring-success-200' },
+  neutral: { text: 'text-neutral-600', bg: 'bg-neutral-50', border: 'border-neutral-200', dot: 'bg-neutral-400', bar: 'bg-neutral-400', ring: 'ring-neutral-200' },
 } as const;
 
 export const PRIORITY_TONE: Record<Priority, Tone> = { critical: 'critical', required: 'warning', planned: 'info' };

@@ -257,7 +257,7 @@ export function Calendar() {
         <button
           type="button"
           onClick={() => openEvent(pending[0].id)}
-          className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-start text-[12.5px] font-semibold text-amber-800"
+          className="flex items-center gap-2 rounded-2xl border border-warning-200 bg-warning-50 px-3.5 py-2.5 text-start text-[12.5px] font-semibold text-warning-800"
         >
           <Users size={15} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">

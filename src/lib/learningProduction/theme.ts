@@ -1,12 +1,13 @@
 /**
- * E-Learning Production colours. Each place in the module, and each way of
- * producing a program, has its own two-stop gradient: the aurora behind the
- * page, the hero, the primary buttons and the active tab all take it, so the
- * reader can tell where they are at a glance. Status colours (green done,
- * amber needs a person, rose late, indigo in progress) stay semantic on top.
+ * E-Learning Production colours, on the workspace design system
+ * (docs/DESIGN_SYSTEM.md): every place and every way of producing a program
+ * wears Brand Blue — a place is told apart by its name and icon, not by a
+ * colour of its own. Status colours (green done, amber needs a person, red
+ * late) stay semantic on top. The map is kept so a place can be given a
+ * different brand tone later without touching the screens.
  *
  * Colours are "r g b" triplets so CSS can mix alpha: `rgb(var(--lp-a1) / 0.2)`.
- * No teal, per the workspace palette rule.
+ * a1 is brand-500 (#0046FF), a2 brand-600 (#0039D9).
  */
 
 import type { Scenario } from './runTypes';
@@ -19,21 +20,21 @@ export interface LpTheme {
 export type LpArea = 'dashboard' | 'courses' | 'myWork' | 'reviews' | 'reports' | 'templates' | 'newRun' | 'course';
 
 export const AREA_THEME: Record<LpArea, LpTheme> = {
-  dashboard: { a1: '79 70 229', a2: '147 51 234' },
-  courses: { a1: '2 132 199', a2: '37 99 235' },
-  myWork: { a1: '234 88 12', a2: '219 39 119' },
-  reviews: { a1: '192 38 211', a2: '124 58 237' },
-  reports: { a1: '5 150 105', a2: '22 163 74' },
-  templates: { a1: '51 65 85', a2: '67 56 202' },
-  newRun: { a1: '99 102 241', a2: '219 39 119' },
-  course: { a1: '37 99 235', a2: '79 70 229' },
+  dashboard: { a1: '0 70 255', a2: '0 57 217' },
+  courses: { a1: '0 70 255', a2: '0 57 217' },
+  myWork: { a1: '0 70 255', a2: '0 57 217' },
+  reviews: { a1: '0 70 255', a2: '0 57 217' },
+  reports: { a1: '0 70 255', a2: '0 57 217' },
+  templates: { a1: '0 70 255', a2: '0 57 217' },
+  newRun: { a1: '0 70 255', a2: '0 57 217' },
+  course: { a1: '0 70 255', a2: '0 57 217' },
 };
 
 export const SCENARIO_THEME: Record<Scenario, LpTheme> = {
-  AI_NEW: { a1: '124 58 237', a2: '219 39 119' },
-  EXPERT_NEW: { a1: '37 99 235', a2: '79 70 229' },
-  REVAMP: { a1: '234 88 12', a2: '225 29 72' },
-  LEGACY: { a1: '51 65 85', a2: '30 58 138' },
+  AI_NEW: { a1: '0 70 255', a2: '0 57 217' },
+  EXPERT_NEW: { a1: '0 70 255', a2: '0 57 217' },
+  REVAMP: { a1: '0 70 255', a2: '0 57 217' },
+  LEGACY: { a1: '0 70 255', a2: '0 57 217' },
 };
 
 /** `/learning-production/my-work` → myWork; a course page → course. */

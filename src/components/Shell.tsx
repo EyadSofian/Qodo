@@ -39,7 +39,7 @@ import {
   type PushState,
 } from '../lib/push';
 import { PERMISSIONS, hrWorkspaceOnly } from '@shared/permissions';
-import { Logo, LogoMark } from './Brand';
+import { LogoMark } from './Brand';
 import { AppSwitcher } from './AppSwitcher';
 import { NotificationsMenu } from './NotificationsMenu';
 import { SearchPalette } from './SearchPalette';
@@ -238,14 +238,12 @@ export function Shell({ children }: { children: ReactNode }) {
             className={cx('flex shrink-0 items-center rounded-lg px-1 py-1', isFramed && 'max-md:hidden')}
             aria-label={t('common.home')}
           >
-            {isFramed ? (
-              <LogoMark size={30} className="rounded-lg ring-1 ring-white/15" />
-            ) : (
-              <Logo tone="white" height={26} className="sm:!h-[30px]" />
-            )}
+            {/* The brand's UI examples carry the mark alone in the bar; the
+                full lockup belongs to the sign-in and splash screens. */}
+            <LogoMark size={isFramed ? 28 : 32} />
           </Link>
 
-          <span className="hidden h-7 w-px shrink-0 bg-white/10 md:block" aria-hidden="true" />
+          <span className="hidden h-7 w-px shrink-0 bg-surface-line md:block" aria-hidden="true" />
 
           {/* The wrapper stays on phones: the tab bar opens the same switcher,
               which renders as a bottom sheet there. */}
@@ -270,28 +268,27 @@ export function Shell({ children }: { children: ReactNode }) {
           {isFramed && <div ref={setSlot} className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2" />}
 
           <nav className={cx('sh-dock hidden', !isFramed && 'md:flex')} aria-label={t('shell.apps')}>
-            <DockLink to="/" end icon={Home} label={t('common.home')} accent="#2AA7F0" />
+            <DockLink to="/" end icon={Home} label={t('common.home')} />
             {can(PERMISSIONS.TASKS_VIEW) && (
               <DockLink
                 to="/tasks"
                 icon={ListChecks}
                 label={t('tasks.title')}
-                accent="#16A34A"
                 badge={taskCounts.mine + taskCounts.awaitingMyReview}
                 urgent={taskCounts.overdue > 0}
               />
             )}
             {!hrOnly && (
-              <DockLink to="/chat" icon={MessagesSquare} label={t('chat.title')} accent="#6FA0D6" badge={chatUnread.total} />
+              <DockLink to="/chat" icon={MessagesSquare} label={t('chat.title')} badge={chatUnread.total} />
             )}
-            {!hrOnly && <DockLink to="/mail" icon={Mail} label={t('mail.title')} accent="#1D6FB8" />}
+            {!hrOnly && <DockLink to="/mail" icon={Mail} label={t('mail.title')} />}
             {/* No permission gate: everybody has a calendar. What an entry
                 reaches is decided on the entry, not on the person opening it. */}
-            {!hrOnly && <DockLink to="/calendar" icon={CalendarDays} label={t('calendar.title')} accent="#7C3AED" />}
+            {!hrOnly && <DockLink to="/calendar" icon={CalendarDays} label={t('calendar.title')} />}
             {/* Only the people actually on the management desk ever see this —
                 no role carries the key, it is granted one person at a time. */}
             {can(PERMISSIONS.MANAGEMENT_VIEW) && (
-              <DockLink to="/management" icon={Briefcase} label={t('management.title')} accent="#F5821F" />
+              <DockLink to="/management" icon={Briefcase} label={t('management.title')} />
             )}
           </nav>
 
@@ -307,7 +304,7 @@ export function Shell({ children }: { children: ReactNode }) {
           >
             <Search size={16} className="shrink-0" />
             <span className="min-w-0 flex-1 truncate">{t('shell.searchPlaceholder')}</span>
-            <kbd className="ltr hidden rounded-md bg-white/10 px-1.5 py-0.5 font-display text-[10px] font-medium text-white/60 lg:inline">
+            <kbd className="ltr hidden rounded-md border border-surface-line bg-white px-1.5 py-0.5 font-display text-[10px] font-medium text-ink-faint lg:inline">
               Ctrl K
             </kbd>
           </button>
@@ -331,7 +328,7 @@ export function Shell({ children }: { children: ReactNode }) {
             aria-label={t('shell.assistant')}
             title={t('shell.assistant')}
           >
-            <Sparkles size={16} className="text-sky-300" />
+            <Sparkles size={16} />
             <span className={cx('hidden', !isFramed && 'sm:inline')}>{t('shell.assistant')}</span>
           </button>
           </>}
@@ -361,7 +358,7 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               <Bell size={19} className={cx(unread > 0 && 'origin-top animate-[sh-ring_2.4s_ease-in-out_infinite]')} />
               {unread > 0 && (
-                <span className="absolute end-1 top-1 grid min-w-[17px] place-items-center rounded-full bg-accent-500 px-1 text-[10px] font-bold leading-[17px] text-white ring-2 ring-navy">
+                <span className="absolute end-1 top-1 grid min-w-[17px] place-items-center rounded-full bg-accent-500 px-1 text-[10px] font-bold leading-[17px] text-white ring-2 ring-white">
                   {unread > 9 ? '9+' : unread}
                 </span>
               )}
@@ -379,19 +376,15 @@ export function Shell({ children }: { children: ReactNode }) {
               type="button"
               data-account-trigger
               onClick={() => setMenuOpen((v) => !v)}
-              className="flex items-center gap-2.5 rounded-xl p-1 transition-colors hover:bg-white/10"
+              className="flex items-center gap-2.5 rounded-full p-1 transition-colors hover:bg-surface-sunken xl:pe-3"
               aria-label={t('shell.account')}
             >
-              <span className="rounded-full bg-gradient-to-br from-sky-400 via-brand-500 to-accent-500 p-[2px]">
-                <span className="block rounded-full ring-2 ring-navy">
-                  <Avatar name={user?.name ?? '?'} color={user?.avatarColor} size={30} />
-                </span>
-              </span>
+              <Avatar name={user?.name ?? '?'} color={user?.avatarColor} size={32} />
               <span className={cx('hidden text-start', !isFramed && 'xl:block')}>
-                <span className="block max-w-[9rem] truncate font-display text-[13px] font-medium leading-tight text-white">
+                <span className="block max-w-[9rem] truncate font-display text-[13px] font-semibold leading-tight text-ink">
                   {user?.name}
                 </span>
-                <span className="block text-[11px] leading-tight text-white/50">
+                <span className="block text-[11px] leading-tight text-ink-faint">
                   {t(`role.${user?.role ?? 'member'}` as 'role.member')}
                 </span>
               </span>
@@ -548,7 +541,6 @@ function DockLink({
   end = false,
   icon: Icon,
   label,
-  accent,
   badge = 0,
   urgent = false,
 }: {
@@ -556,7 +548,6 @@ function DockLink({
   end?: boolean;
   icon: LucideIcon;
   label: string;
-  accent: string;
   badge?: number;
   urgent?: boolean;
 }) {
@@ -573,8 +564,8 @@ function DockLink({
           )}
           <span className="relative z-10 flex items-center gap-2">
             <span className="relative">
-              <Icon size={17} style={isActive ? { color: accent } : undefined} />
-              {badge > 0 && <CountBadge value={badge} urgent={urgent} onDark={!isActive} />}
+              <Icon size={17} />
+              {badge > 0 && <CountBadge value={badge} urgent={urgent} />}
             </span>
             <span className="hidden lg:inline">{label}</span>
           </span>
@@ -591,19 +582,15 @@ function DockLink({
 export function CountBadge({
   value,
   urgent = false,
-  onDark = false,
 }: {
   value: number;
   urgent?: boolean;
-  /** Rings the badge in navy instead of white, for the command bar. */
-  onDark?: boolean;
 }) {
   return (
     <span
       className={cx(
         'absolute -end-1.5 -top-1.5 grid h-[17px] min-w-[17px] place-items-center rounded-full',
-        'px-1 text-[10px] font-extrabold leading-none tabular-nums text-white ring-2',
-        onDark ? 'ring-navy' : 'ring-white',
+        'px-1 text-[10px] font-extrabold leading-none tabular-nums text-white ring-2 ring-white',
         urgent ? 'bg-status-bad' : 'bg-brand-500'
       )}
     >
@@ -671,7 +658,7 @@ function BottomNav({ onOpenSwitcher, chatBadge }: { onOpenSwitcher: () => void; 
           className={({ isActive }) =>
             cx(
               'relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl py-2 font-display text-[10.5px] font-medium transition-colors',
-              isActive ? 'text-navy' : 'text-white/55'
+              isActive ? 'text-brand-600' : 'text-ink-faint'
             )
           }
         >
@@ -680,13 +667,13 @@ function BottomNav({ onOpenSwitcher, chatBadge }: { onOpenSwitcher: () => void; 
               {isActive && (
                 <motion.span
                   layoutId="sh-tab-pill"
-                  className="absolute inset-0 rounded-2xl bg-white shadow-[0_8px_20px_-10px_rgb(42_167_240/0.9)]"
+                  className="absolute inset-0 rounded-2xl bg-brand-50"
                   transition={{ type: 'spring', stiffness: 460, damping: 36 }}
                 />
               )}
               <span className="relative">
-                <Icon size={19} className={isActive ? 'text-brand-500' : undefined} />
-                {badge > 0 && <CountBadge value={badge} urgent={urgent} onDark={!isActive} />}
+                <Icon size={19} />
+                {badge > 0 && <CountBadge value={badge} urgent={urgent} />}
               </span>
               <span className="relative max-w-full truncate px-0.5">{label}</span>
             </>
@@ -696,7 +683,7 @@ function BottomNav({ onOpenSwitcher, chatBadge }: { onOpenSwitcher: () => void; 
       <button
         type="button"
         onClick={onOpenSwitcher}
-        className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl py-2 font-display text-[10.5px] font-medium text-white/55"
+        className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl py-2 font-display text-[10.5px] font-medium text-ink-faint"
       >
         <LayoutGrid size={19} />
         <span className="max-w-full truncate px-0.5">{t('shell.apps')}</span>

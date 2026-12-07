@@ -96,7 +96,7 @@ export function EventsAnalytics({ version, onOpen }: { version: number; onOpen: 
       />
 
       {error && (
-        <p className="flex items-center gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-[13px] font-semibold text-rose-700">
+        <p className="flex items-center gap-2 rounded-xl bg-danger-50 px-3 py-2.5 text-[13px] font-semibold text-danger-700">
           <AlertCircle size={16} />
           {error}
         </p>
@@ -111,21 +111,21 @@ export function EventsAnalytics({ version, onOpen }: { version: number; onOpen: 
       )}
 
       {data?.stale && (
-        <p className="mb-3 flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-600">
+        <p className="mb-3 flex items-center gap-2 rounded-xl bg-warning-50 px-3.5 py-2.5 text-[12.5px] font-semibold text-warning-600">
           <AlertCircle size={15} />
           أودو مارِدّش دلوقتي — دي آخر أرقام وصلت {staleLabel(data.fetchedAt)}.
         </p>
       )}
 
       {data && !data.revenueAvailable && (
-        <p className="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-amber-600">
+        <p className="flex items-center gap-2 rounded-xl bg-warning-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-warning-600">
           <AlertCircle size={15} />
           Insights Hub مارِدّش، فمش هنعرض رقم تحصيل غير مؤكد. حجوزات وتشغيل أودو ما زالوا ظاهرين تحت.
         </p>
       )}
 
       {data?.revenueStale && (
-        <p className="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-amber-600">
+        <p className="flex items-center gap-2 rounded-xl bg-warning-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-warning-600">
           <AlertCircle size={15} />
           رقم التحصيل الظاهر هو آخر رقم صحيح محفوظ من Insights Hub.
         </p>
@@ -134,16 +134,16 @@ export function EventsAnalytics({ version, onOpen }: { version: number; onOpen: 
       {data && current && previous && (
         <div className={cx('grid gap-4 transition-opacity', loading && 'opacity-55')}>
           {data.revenueAvailable && collected && collectedPrevious && data.revenueSource && (
-            <section className="grid gap-3 rounded-3xl border border-white/70 bg-gradient-to-br from-emerald-50/80 via-white/70 to-blue-50/80 p-5 shadow-[0_8px_32px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-xl">
+            <section className="grid gap-3 rounded-3xl border border-surface-line bg-success-50/80 p-5 shadow-[0_8px_32px_rgba(26,26,26,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-black text-blue-700">البيع المدفوع · Insights Hub · حسب يوم الدفع</p>
-                  <h2 className="mt-1 text-[18px] font-black leading-relaxed text-slate-900">
+                  <p className="text-[11px] font-black text-brand-700">البيع المدفوع · Insights Hub · حسب يوم الدفع</p>
+                  <h2 className="mt-1 text-[18px] font-black leading-relaxed text-neutral-900">
                     {topPaid
                       ? <><bdi dir="auto">«{friendlyEventProduct(topPaid.name)}»</bdi> جاب أعلى تحصيل حضوري في الأيام دي.</>
                       : 'مفيش تحصيل حضوري واضح في الفواتير خلال الأيام دي.'}
                   </h2>
-                  <p className="mt-1 max-w-3xl text-[11.5px] leading-relaxed text-slate-600">
+                  <p className="mt-1 max-w-3xl text-[11.5px] leading-relaxed text-neutral-600">
                     هنا بنحسب سطور الفواتير المدفوعة اللي اسم المنتج فيها مكتوب بوضوح Offline Attendance أو Riyadh.
                     الأونلاين وأي Event نوعه مش واضح مش داخلين في الرقم.
                   </p>
@@ -201,26 +201,26 @@ export function EventsAnalytics({ version, onOpen }: { version: number; onOpen: 
               />
 
               {(collected.excludedOnlineInvoices > 0 || collected.excludedUnknownInvoices > 0) && (
-                <p className="rounded-xl bg-white px-3.5 py-3 text-[11.5px] leading-relaxed text-slate-600">
+                <p className="rounded-xl bg-white px-3.5 py-3 text-[11.5px] leading-relaxed text-neutral-600">
                   علشان شاشة الإيفينتات حضوري بس: استبعدنا {collected.excludedOnlineInvoices.toLocaleString('en-US')} فاتورة
                   أونلاين بقيمة {formatUsd(collected.excludedOnlineAmount)}، و{collected.excludedUnknownInvoices.toLocaleString('en-US')} فاتورة
                   Event نوع الحضور فيها مش واضح بقيمة {formatUsd(collected.excludedUnknownAmount)}. ما خمّناش النوع.
                 </p>
               )}
               {collected.authority === 'postgres-last-good' && (
-                <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-[11.5px] font-semibold leading-relaxed text-amber-600">
+                <p className="rounded-xl bg-warning-50 px-3.5 py-3 text-[11.5px] font-semibold leading-relaxed text-warning-600">
                   المزامنة المباشرة ما اتقبلتش، فـ Insights Hub حافظ على آخر نسخة مالية سليمة بدل ما يعرض
                   رقم ناقص أو متغيّر. اضغط «مزامنة مباشرة» للمحاولة تاني.
                 </p>
               )}
               {collected.authority === 'odoo-direct' && (
-                <p className="rounded-xl bg-emerald-50 px-3.5 py-3 text-[11.5px] font-semibold leading-relaxed text-emerald-700">
+                <p className="rounded-xl bg-success-50 px-3.5 py-3 text-[11.5px] font-semibold leading-relaxed text-success-700">
                   التحصيل اتراجع مباشرة من أودو وعدّى فحص اكتمال الفواتير قبل ما يظهر هنا
                   {collected.syncedAt ? ` · آخر مزامنة ${staleLabel(collected.syncedAt)}` : ''}.
                 </p>
               )}
               {collected.authority === 'postgres-live' && (
-                <p className="rounded-xl bg-emerald-50 px-3.5 py-3 text-[11.5px] font-semibold leading-relaxed text-emerald-700">
+                <p className="rounded-xl bg-success-50 px-3.5 py-3 text-[11.5px] font-semibold leading-relaxed text-success-700">
                   بيانات التحصيل متزامنة من Odoo عن طريق n8n إلى PostgreSQL
                   {collected.syncedAt ? ` · آخر مزامنة ${staleLabel(collected.syncedAt)}` : ''}.
                 </p>
@@ -236,30 +236,29 @@ export function EventsAnalytics({ version, onOpen }: { version: number; onOpen: 
             />
           )}
 
-          <section className="rounded-2xl border border-white/70 bg-white/70 px-5 py-4 shadow-[0_8px_32px_rgba(15,23,42,0.06)] backdrop-blur-xl">
-            <h2 className="flex items-center gap-2 text-[16px] font-black text-slate-900">
-              <span aria-hidden className="h-5 w-1.5 rounded-full bg-gradient-to-b from-blue-500 to-violet-500" />التشغيل والحجوزات · أودو · حسب ميعاد بداية الإيفينت</h2>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-slate-600">
+          <section className="rounded-2xl border border-surface-line bg-white px-5 py-4 shadow-[0_8px_32px_rgba(26,26,26,0.06)]">
+            <h2 className="flex items-center gap-2 text-[16px] font-black text-neutral-900">
+              <span aria-hidden className="h-5 w-1.5 rounded-full bg-brand-500" />التشغيل والحجوزات · أودو · حسب ميعاد بداية الإيفينت</h2>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-neutral-600">
               الجزء اللي تحت مش فلوس ومش فواتير: ده بيجيب الإيفينتات الحضورية اللي بدأت في الأيام المختارة،
               وبعدها يعدّ الأشخاص المسجلين عليها. علشان كده ما ينفعش نقارن الرقم ده مباشرة برقم Insights Hub.
             </p>
           </section>
 
-          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-navy via-blue-900 to-violet-800 px-6 py-6 text-white shadow-[0_20px_50px_-20px_rgba(15,23,42,0.55)]">
-            <span className="absolute -end-12 -top-14 h-40 w-40 rounded-full border-[28px] border-white/[0.04]" />
+          <section className="relative rounded-3xl border border-surface-line border-s-[3px] border-s-brand-500 bg-white px-6 py-6 text-ink shadow-card">
             <div className="relative grid gap-4 lg:grid-cols-[1.3fr_1fr] lg:items-end">
               <div>
-                <p className="text-[11.5px] font-bold text-blue-200">
+                <p className="text-[11.5px] font-bold text-brand-600">
                   قراءة سريعة · {dateRangeLabel(data.period.from, data.period.to)}
                 </p>
-                <h2 className="mt-2 max-w-2xl text-[19px] font-black leading-relaxed sm:text-[22px]">
+                <h2 className="mt-2 max-w-2xl text-[19px] font-extrabold leading-relaxed text-ink sm:text-[22px]">
                   {top
                     ? top.bookings > 0
                       ? <><bdi dir="auto">«{top.name}»</bdi> عليه أكتر حجز في الأيام دي: {top.bookings.toLocaleString('en-US')} حجز مؤكد.</>
                       : <><bdi dir="auto">«{top.name}»</bdi> عليه {top.interested.toLocaleString('en-US')} مهتم ولسه مفيش حجز مؤكد.</>
                     : 'مفيش حجز أو اهتمام متسجل على إيفينتات الأيام دي.'}
                 </h2>
-                <p className="mt-2 text-[12.5px] text-white/60">
+                <p className="mt-2 text-[12.5px] text-ink-muted">
                   {current.noDemand > 0
                     ? `${current.noDemand.toLocaleString('en-US')} إيفينت بلا حجز أو اهتمام ويحتاج مراجعة التسويق أو الموعد.`
                     : 'كل الإيفينتات في الأيام دي عليها حجز أو اهتمام.'}
@@ -272,12 +271,12 @@ export function EventsAnalytics({ version, onOpen }: { version: number; onOpen: 
             </div>
           </section>
 
-          <details className="group rounded-2xl border border-slate-200 bg-white px-4 py-3.5">
-            <summary className="cursor-pointer list-none text-[12.5px] font-extrabold text-slate-900 [&::-webkit-details-marker]:hidden">
-              الأرقام دي جاية منين وأتابع الإيفينت فين؟ <span className="text-blue-700 group-open:hidden">＋</span>
-              <span className="hidden text-blue-700 group-open:inline">−</span>
+          <details className="group rounded-2xl border border-neutral-200 bg-white px-4 py-3.5">
+            <summary className="cursor-pointer list-none text-[12.5px] font-extrabold text-neutral-900 [&::-webkit-details-marker]:hidden">
+              الأرقام دي جاية منين وأتابع الإيفينت فين؟ <span className="text-brand-700 group-open:hidden">＋</span>
+              <span className="hidden text-brand-700 group-open:inline">−</span>
             </summary>
-            <div className="mt-2 grid gap-2 text-[11.5px] leading-relaxed text-slate-600">
+            <div className="mt-2 grid gap-2 text-[11.5px] leading-relaxed text-neutral-600">
               <p>
                 الإيفينت نفسه جاي من أودو، وبنحسب الحضوري بس لو ميعاد بدايته جوه الأيام المختارة. الحجز
                 المؤكد هو الشخص اللي حالته «مفتوح» أو «تم»، و«لسه مش مؤكد» هو اللي حالته مسودة، والملغي
@@ -429,7 +428,7 @@ function EventRevenueBreakdown({
 }) {
   if (products.length === 0) {
     return (
-      <p className="rounded-xl bg-white px-3 py-6 text-center text-[12px] text-slate-600">
+      <p className="rounded-xl bg-white px-3 py-6 text-center text-[12px] text-neutral-600">
         مفيش منتج حضور واضح دخل له فلوس في الأيام دي.
       </p>
     );
@@ -439,18 +438,18 @@ function EventRevenueBreakdown({
     <div>
       <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h3 className="text-[14px] font-black text-slate-900">التحصيل حسب منتج الحضور</h3>
-          <p className="text-[10.5px] text-slate-500">اسم الكورس بالإنجليزي زي ما هو مكتوب في الفاتورة</p>
+          <h3 className="text-[14px] font-black text-neutral-900">التحصيل حسب منتج الحضور</h3>
+          <p className="text-[10.5px] text-neutral-500">اسم الكورس بالإنجليزي زي ما هو مكتوب في الفاتورة</p>
         </div>
-        <span className="chip bg-white text-slate-600">المصدر: Paid Invoices</span>
+        <span className="chip bg-white text-neutral-600">المصدر: Paid Invoices</span>
       </div>
       <ol className="grid gap-2 md:grid-cols-2">
         {products.map((product, index) => (
           <li
             key={product.key}
-            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5"
+            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl border border-neutral-200 bg-white px-3 py-2.5"
           >
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-[11px] font-black text-slate-600">
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-neutral-100 text-[11px] font-black text-neutral-600">
               {index + 1}
             </span>
             <div className="min-w-0">
@@ -458,19 +457,19 @@ function EventRevenueBreakdown({
                 href={sourceUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="text-[12.5px] font-bold leading-relaxed text-blue-700 hover:underline"
+                className="text-[12.5px] font-bold leading-relaxed text-brand-700 hover:underline"
                 title="راجع المنتج في Insights Hub"
               >
                 <bdi dir="auto">{friendlyEventProduct(product.name)}</bdi>
               </a>
-              <p className="text-[10.5px] text-slate-500">
+              <p className="text-[10.5px] text-neutral-500">
                 {product.invoices.toLocaleString('en-US')} فاتورة فيها المنتج
                 {product.events.length > 0
                   ? ` · مربوط بـ ${product.events.length.toLocaleString('en-US')} إيفينت`
                   : ' · سطر الفاتورة مش مربوط بإيفينت'}
               </p>
             </div>
-            <strong className="whitespace-nowrap text-[12.5px] font-black tabular-nums text-slate-900">
+            <strong className="whitespace-nowrap text-[12.5px] font-black tabular-nums text-neutral-900">
               {formatUsd(product.amount)}
             </strong>
           </li>
@@ -482,9 +481,9 @@ function EventRevenueBreakdown({
 
 function QuickFact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.07] px-3 py-2.5 backdrop-blur">
-      <p className="text-[10.5px] font-semibold text-white/55">{label}</p>
-      <p className="mt-0.5 text-[21px] font-black tabular-nums text-white">{value}</p>
+    <div className="rounded-xl border border-surface-line bg-surface-bg px-3 py-2.5">
+      <p className="text-[10.5px] font-semibold text-ink-muted">{label}</p>
+      <p className="mt-0.5 text-[21px] font-extrabold tabular-nums text-ink">{value}</p>
     </div>
   );
 }

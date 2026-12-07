@@ -31,22 +31,22 @@ function PersonNode({ person, branches, depth, open, toggle, highlight }: { pers
     <>
       <PersonAvatar name={name} photoUrl={person.photoUrl} size={42} ring={depth === 0} />
       <span className="min-w-0 flex-1">
-        <span className="hr-bidi block truncate text-[13.5px] font-bold text-navy">{name}</span>
-        <span className="hr-bidi block truncate text-[11.5px] text-slate-500">{person.jobTitle || person.title || '—'}</span>
+        <span className="hr-bidi block truncate text-[13.5px] font-bold text-ink">{name}</span>
+        <span className="hr-bidi block truncate text-[11.5px] text-neutral-500">{person.jobTitle || person.title || '—'}</span>
         {person.department && <span className="hr-bidi mt-1 inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[10.5px] font-semibold" style={{ color: `rgb(${color})`, backgroundColor: `rgb(${color} / 0.1)` }}>{person.department}</span>}
       </span>
     </>
   );
   return (
-    <li className={cx(depth > 0 && 'ms-3 border-s-2 border-dashed border-[rgb(var(--hr-a1)/0.2)] ps-2.5 sm:ms-8 sm:ps-4')}>
-      <div className={cx('hr-glass mb-2 flex items-center gap-2 rounded-2xl p-2.5 transition-shadow', highlight?.has(person.odooId) && 'ring-2 ring-[rgb(var(--hr-a1)/0.5)]')}>
+    <li className={cx(depth > 0 && 'ms-3 border-s-2 border-dashed border-brand-200 ps-2.5 sm:ms-8 sm:ps-4')}>
+      <div className={cx('hr-glass mb-2 flex items-center gap-2 rounded-2xl p-2.5 transition-shadow', highlight?.has(person.odooId) && 'ring-2 ring-brand-200')}>
         {children.length > 0 ? (
-          <button type="button" onClick={() => toggle(person.odooId)} aria-expanded={expanded} aria-label={t(`فريق ${name} (${children.length})`, `${name}'s team (${children.length})`)} className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))] text-white shadow-[0_6px_14px_-8px_rgb(var(--hr-a1)/0.9)] transition-transform hover:scale-105">
+          <button type="button" onClick={() => toggle(person.odooId)} aria-expanded={expanded} aria-label={t(`فريق ${name} (${children.length})`, `${name}'s team (${children.length})`)} className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-500 text-white transition-transform hover:scale-105">
             <ChevronDown size={15} className={cx('transition-transform duration-200', !expanded && '-rotate-90 rtl:rotate-90')} aria-hidden="true" />
           </button>
         ) : <span className="w-8 shrink-0" aria-hidden="true" />}
         {person.code ? <Link to={`/hr/people/${encodeURIComponent(person.code)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl hover:opacity-90">{card}</Link> : <span className="flex min-w-0 flex-1 items-center gap-3">{card}</span>}
-        {children.length > 0 && <span className="shrink-0 rounded-full bg-[rgb(var(--hr-a1)/0.1)] px-2.5 py-0.5 text-[11.5px] font-bold tabular-nums text-[rgb(var(--hr-a1))]">{num(children.length, lang)}</span>}
+        {children.length > 0 && <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-0.5 text-[11.5px] font-bold tabular-nums text-brand-500">{num(children.length, lang)}</span>}
       </div>
       <AnimatePresence initial={false}>
         {expanded && children.length > 0 && (
@@ -114,13 +114,13 @@ export function OdooPeopleChart({ odoo }: { odoo: Connected }) {
         hint={t(`${num(odoo.people.length, 'ar')} موظفاً نشطاً تحت مديريهم كما في Odoo الآن.`, `${num(odoo.people.length, 'en')} active employees under their managers, as Odoo has them now.`)}
         action={
           <span className="relative block w-56">
-            <Search size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <Search size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
             <input className="field !py-1.5 ps-8 !text-[12.5px]" value={q} onChange={(event) => setQ(event.target.value)} placeholder={t('اسم، مسمى، قسم…', 'Name, title, department…')} aria-label={t('بحث في الهيكل', 'Search the structure')} />
           </span>
         }
       />
       {roots.length ? <ul className="max-h-[75dvh] overflow-auto pe-1">{roots.map((root) => <PersonNode key={root.odooId} person={root} branches={branches} depth={0} open={openNow} toggle={toggle} highlight={highlight} />)}</ul> : <EmptyBlock title={t('لا يوجد موظفون نشطون في Odoo', 'No active employees in Odoo')} />}
-      {highlight && <p className="mt-2 text-[12px] font-semibold text-slate-500">{t(`النتائج المظللة: ${num(highlight.size, 'ar')}`, `${num(highlight.size, 'en')} matches highlighted`)}</p>}
+      {highlight && <p className="mt-2 text-[12px] font-semibold text-neutral-500">{t(`النتائج المظللة: ${num(highlight.size, 'ar')}`, `${num(highlight.size, 'en')} matches highlighted`)}</p>}
     </Card>
   );
 }
@@ -137,26 +137,26 @@ export function OdooDepartments({ odoo }: { odoo: Connected }) {
         return (
           <li key={department.id}>
             <div className="hr-glass hr-lift relative h-full overflow-hidden rounded-3xl p-4">
-              <span className="absolute inset-x-0 top-0 h-1.5" style={{ backgroundImage: `linear-gradient(90deg, rgb(${color}), rgb(${color} / 0.4))` }} aria-hidden="true" />
+              <span className="absolute inset-x-0 top-0 h-1.5" style={{ backgroundColor: `rgb(${color})` }} aria-hidden="true" />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="hr-bidi truncate text-[14px] font-bold text-navy" title={department.name}>{department.name}</h3>
-                  {department.parentId !== null && parents.has(department.parentId) && <p className="hr-bidi truncate text-[11.5px] text-slate-500">{parents.get(department.parentId)}</p>}
+                  <h3 className="hr-bidi truncate text-[14px] font-bold text-ink" title={department.name}>{department.name}</h3>
+                  {department.parentId !== null && parents.has(department.parentId) && <p className="hr-bidi truncate text-[11.5px] text-neutral-500">{parents.get(department.parentId)}</p>}
                 </div>
                 <span className="shrink-0 text-end">
-                  <span className="flex items-center justify-end gap-1 text-[22px] font-extrabold tabular-nums text-navy"><UsersRound size={15} className="text-slate-400" aria-hidden="true" />{num(department.employees, lang)}</span>
+                  <span className="flex items-center justify-end gap-1 text-[22px] font-extrabold tabular-nums text-ink"><UsersRound size={15} className="text-neutral-400" aria-hidden="true" />{num(department.employees, lang)}</span>
                 </span>
               </div>
-              <span className="mt-3 block h-2 overflow-hidden rounded-full bg-slate-200/70"><span className="block h-full rounded-full" style={{ width: `${(department.employees / max) * 100}%`, backgroundImage: `linear-gradient(90deg, rgb(${color}), rgb(${color} / 0.55))` }} /></span>
+              <span className="mt-3 block h-2 overflow-hidden rounded-full bg-neutral-200/70"><span className="block h-full rounded-full" style={{ width: `${(department.employees / max) * 100}%`, backgroundColor: `rgb(${color})` }} /></span>
               {manager ? (
                 <div className="mt-3 flex items-center gap-2.5">
                   <PersonAvatar name={personName(manager, lang)} photoUrl={manager.photoUrl} size={34} />
                   <span className="min-w-0">
-                    <span className="block text-[11px] font-semibold text-slate-500">{t('المدير', 'Manager')}</span>
-                    {manager.code ? <Link to={`/hr/people/${encodeURIComponent(manager.code)}`} className="hr-bidi block truncate text-[12.5px] font-bold text-navy hover:text-[rgb(var(--hr-a1))]">{personName(manager, lang)}</Link> : <span className="hr-bidi block truncate text-[12.5px] font-bold text-navy">{personName(manager, lang)}</span>}
+                    <span className="block text-[11px] font-semibold text-neutral-500">{t('المدير', 'Manager')}</span>
+                    {manager.code ? <Link to={`/hr/people/${encodeURIComponent(manager.code)}`} className="hr-bidi block truncate text-[12.5px] font-bold text-ink hover:text-brand-500">{personName(manager, lang)}</Link> : <span className="hr-bidi block truncate text-[12.5px] font-bold text-ink">{personName(manager, lang)}</span>}
                   </span>
                 </div>
-              ) : <p className="mt-3 text-[12px] text-slate-400">{t('بلا مدير محدد في Odoo', 'No manager set in Odoo')}</p>}
+              ) : <p className="mt-3 text-[12px] text-neutral-400">{t('بلا مدير محدد في Odoo', 'No manager set in Odoo')}</p>}
             </div>
           </li>
         );

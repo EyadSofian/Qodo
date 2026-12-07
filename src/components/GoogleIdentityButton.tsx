@@ -123,7 +123,7 @@ function GoogleRenderedButton({
     >
       <div ref={buttonRef} className={disabled || busy ? 'pointer-events-none' : ''} />
       {busy && (
-        <div className="absolute inset-0 grid place-items-center rounded-lg bg-white/85 text-[12px] font-semibold text-ink-muted">
+        <div className="absolute inset-0 grid place-items-center rounded-lg bg-white text-[12px] font-semibold text-ink-muted">
           <span className="flex items-center gap-2">
             <Spinner size={15} />
             {label(lang, mode, true)}

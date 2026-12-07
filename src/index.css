@@ -25,13 +25,9 @@
   }
 
   body {
+    /* Design system: the guideline's Soft Blue Gray page, flat — white
+       cards on it carry the structure, not washes or blooms. */
     @apply bg-surface-bg text-ink font-sans antialiased;
-    /* The launcher's atmosphere: a cool wash with a navy bloom top-start,
-       echoing the gradient in the "e" of the logo. */
-    background-image:
-      radial-gradient(1100px 620px at 88% -8%, rgba(29, 111, 184, 0.16), transparent 62%),
-      radial-gradient(820px 520px at 6% 4%, rgba(11, 37, 69, 0.1), transparent 58%);
-    background-attachment: fixed;
     min-height: 100dvh;
   }
 
@@ -50,10 +46,12 @@
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-slate-300;
+    @apply rounded-full bg-neutral-300;
+    border: 2px solid transparent;
+    background-clip: padding-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-slate-400;
+    @apply bg-neutral-400;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -61,33 +59,39 @@
 }
 
 @layer components {
+  /* ── Design-system primitives (docs/DESIGN_SYSTEM.md) ───────────
+     Cards: white on the Soft Blue Gray page, a hairline, a low shadow.
+     Buttons: pills, as in the brand's UI examples. Primary is Brand Blue
+     (white on it 6.3:1); orange is kept for a single highlight. */
   .card {
     @apply rounded-2xl border border-surface-line bg-surface-card shadow-card;
   }
 
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 text-sm
-           font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-full px-5 text-sm
+           font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50;
     /* 44px — the smallest comfortable touch target on a phone. */
     min-height: 44px;
   }
   .btn-primary {
-    @apply btn bg-brand-500 text-white shadow-sm hover:bg-brand-600 active:scale-[0.98];
+    @apply btn bg-brand-500 text-white hover:bg-brand-600 active:bg-brand-700;
   }
+  /* The strong neutral button (Neutral Dark) — the name predates the brand. */
   .btn-navy {
-    @apply btn bg-navy text-white shadow-sm hover:bg-brand-800 active:scale-[0.98];
+    @apply btn bg-ink text-white hover:bg-neutral-700 active:bg-neutral-800;
   }
+  /* Orange carries bold type only: white on it is 2.9:1. */
   .btn-accent {
-    @apply btn bg-accent-500 text-white shadow-sm hover:bg-accent-600 active:scale-[0.98];
+    @apply btn bg-accent-500 font-bold text-white hover:bg-accent-600;
   }
   .btn-ghost {
-    @apply btn border border-surface-line bg-white text-ink hover:bg-surface-sunken active:scale-[0.98];
+    @apply btn border border-surface-line bg-white text-ink hover:border-neutral-300 hover:bg-surface-sunken;
   }
   .btn-quiet {
     @apply btn text-ink-muted hover:bg-surface-sunken hover:text-ink;
   }
   .btn-danger {
-    @apply btn bg-status-badBg text-status-bad hover:bg-status-bad hover:text-white;
+    @apply btn bg-status-badBg text-status-bad hover:bg-danger-600 hover:text-white;
   }
   .btn-sm {
     @apply px-3 text-[13px];
@@ -109,51 +113,39 @@
   }
 
   .surface-blur {
-    @apply border-b border-white/60 bg-white/80 backdrop-blur-xl backdrop-saturate-150;
+    @apply border-b border-surface-line bg-white/95 backdrop-blur-md;
   }
 
-  /* AI answers need to feel like an intelligence surface, not another grey
-     chat bubble. Kept in the shared layer so Mail and the global assistant use
-     exactly the same material. */
+  /* AI answers: a white card with a Brand Blue edge at the start, so an
+     answer reads as the assistant's without glass or glow. Shared by Mail and
+     the global assistant. */
   .ai-glass-card {
-    @apply rounded-[20px] border border-white/80 bg-white/60 text-ink backdrop-blur-2xl backdrop-saturate-150;
-    box-shadow:
-      0 22px 55px -34px rgba(11, 37, 69, 0.52),
-      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    @apply rounded-2xl border border-surface-line border-s-[3px] border-s-brand-500 bg-white text-ink shadow-card;
   }
 
   /* ── HR surfaces ─────────────────────────────────────────────────
-     HR is calm sheets on a quiet backdrop: near-solid white cards with a
-     fine slate edge, deep low-saturation area colours for heroes and
-     actions, and text greys dark enough to read (owner, 2026-11-26: the
-     vivid glass was "hard on the eye" and needed more contrast).
-     Everything below is scoped to `body.hr-theme`, which the HR layout
-     sets while it is on screen, so no other module changes — and dialogs
-     and drawers, which portal to <body>, are covered too. `--hr-a1` /
-     `--hr-a2` are the current area's colours (see ui/theme.ts). */
+     HR is on the workspace design system: white sheets on the Soft Blue
+     Gray page, Brand Blue actions, colour only where it carries a status.
+     Scoped to `body.hr-theme`, which the HR layout sets while it is on
+     screen, so dialogs and drawers (portalled to <body>) are covered too.
+     `--hr-a1` / `--hr-a2` are kept for the components that mix them; both
+     are Brand Blue now (see ui/theme.ts). */
   body.hr-theme {
-    --hr-a1: 30 47 84;
-    --hr-a2: 44 68 115;
-    --hr-glass: rgb(255 255 255 / 0.97);
+    --hr-a1: 0 70 255;
+    --hr-a2: 0 57 217;
+    --hr-glass: #fff;
     --hr-glass-strong: #fff;
-    --hr-glass-line: rgb(15 23 42 / 0.09);
-    --hr-well: rgb(246 248 251);
-    --hr-well-line: rgb(15 23 42 / 0.07);
-    background-color: #f3f5f9;
+    --hr-glass-line: #E6E6E6;
+    --hr-well: #F5F5F5;
+    --hr-well-line: #E6E6E6;
+    background-color: #F2F5FA;
   }
 
   .hr-glass {
-    @apply border;
-    background-color: var(--hr-glass, rgb(255 255 255 / 0.97));
-    border-color: var(--hr-glass-line, rgb(15 23 42 / 0.09));
-    box-shadow:
-      0 1px 2px rgb(15 23 42 / 0.05),
-      0 14px 32px -26px rgb(15 23 42 / 0.35);
+    @apply border border-surface-line bg-white shadow-card;
   }
 
-  /* Inside a sheet, the translucent-white wells and rings the pages use
-     were made for glass over colour; on a solid sheet they become soft
-     slate wells with a visible edge, and the faintest grey reads. */
+  /* Translucent wells and rings inside a sheet read as soft grey wells. */
   body.hr-theme .hr-glass :is(.bg-white\/50, .bg-white\/60, .bg-white\/70, .bg-white\/80) {
     background-color: var(--hr-well);
   }
@@ -163,9 +155,9 @@
   body.hr-theme .hr-glass :is(.border-white\/70, .border-white\/80) {
     border-color: var(--hr-well-line);
   }
-  body.hr-theme main :is(.text-slate-400),
-  body.hr-theme .hr-glass :is(.text-slate-400) {
-    color: rgb(100 116 139);
+  body.hr-theme main :is(.text-neutral-400),
+  body.hr-theme .hr-glass :is(.text-neutral-400) {
+    color: #727272;
   }
 
   /* A name or title straight from the data, in whichever script it came: it
@@ -183,12 +175,7 @@
   /* The shared KPI scorecard desk wears the same sheets inside HR. */
   .hr-panel,
   body.hr-theme .card {
-    @apply rounded-3xl border;
-    background-color: rgb(255 255 255 / 0.97);
-    border-color: rgb(15 23 42 / 0.09);
-    box-shadow:
-      0 1px 2px rgb(15 23 42 / 0.05),
-      0 14px 32px -26px rgb(15 23 42 / 0.35);
+    @apply rounded-3xl border border-surface-line bg-white shadow-card;
   }
 
   /* Section kicker. Latin gets the small-caps treatment; Arabic does not. */
@@ -201,7 +188,7 @@
   }
 
   .hr-title {
-    @apply text-[17px] font-bold leading-snug text-navy;
+    @apply text-[17px] font-bold leading-snug text-ink;
   }
 
   /* Figures: aligned, and isolated from the surrounding bidi run so an
@@ -212,200 +199,71 @@
   }
 
   .hr-meter {
-    @apply h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70;
+    @apply h-1.5 w-full overflow-hidden rounded-full bg-neutral-200;
   }
   .hr-meter > span {
-    @apply block h-full rounded-full;
-    background-image: linear-gradient(90deg, rgb(var(--hr-a1, 29 111 184)), rgb(var(--hr-a2, 29 111 184)));
+    @apply block h-full rounded-full bg-brand-500;
   }
   .hr-meter > span[data-tone='navy'] {
-    @apply bg-navy;
-  }
-
-  /* Actions. Primary takes the area gradient, glows, and a light sheen
-     crosses it on hover; everything presses in slightly on click. */
-  body.hr-theme .btn {
-    transition:
-      transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.25s ease,
-      background-color 0.2s ease,
-      border-color 0.2s ease,
-      color 0.2s ease,
-      filter 0.2s ease;
-  }
-  body.hr-theme .btn:active:not(:disabled) {
-    transform: scale(0.97);
-  }
-  body.hr-theme .btn-primary,
-  body.hr-theme .btn-navy {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    border: 0;
-    color: #fff;
-    background-color: rgb(var(--hr-a1));
-    background-image: linear-gradient(135deg, rgb(var(--hr-a1)), rgb(var(--hr-a2)));
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.18),
-      0 8px 18px -12px rgb(var(--hr-a1) / 0.7);
-  }
-  body.hr-theme .btn-navy {
-    background-image: linear-gradient(135deg, #0b2545, rgb(var(--hr-a1)));
-  }
-  body.hr-theme .btn-primary::after,
-  body.hr-theme .btn-navy::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.2) 50%, transparent 70%);
-    transform: translateX(-130%);
-    transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  body.hr-theme .btn-primary:hover:not(:disabled),
-  body.hr-theme .btn-navy:hover:not(:disabled) {
-    transform: translateY(-1px);
-    filter: brightness(1.08);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.2),
-      0 12px 24px -14px rgb(var(--hr-a1) / 0.8);
-  }
-  body.hr-theme .btn-primary:hover:not(:disabled)::after,
-  body.hr-theme .btn-navy:hover:not(:disabled)::after {
-    transform: translateX(130%);
-  }
-  body.hr-theme .btn-ghost {
-    color: #0b2545;
-    background-color: #fff;
-    border-color: rgb(15 23 42 / 0.14);
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
-  }
-  body.hr-theme .btn-ghost:hover:not(:disabled) {
-    transform: translateY(-1px);
-    background-color: #fff;
-    border-color: rgb(var(--hr-a1) / 0.45);
-    color: rgb(var(--hr-a1));
-    box-shadow: 0 8px 18px -14px rgb(var(--hr-a1) / 0.55);
-  }
-  body.hr-theme .btn-quiet:hover:not(:disabled) {
-    color: rgb(var(--hr-a1));
-    background-color: rgb(var(--hr-a1) / 0.08);
-  }
-
-  /* On a coloured hero, actions turn white and glassy. */
-  body.hr-theme .hr-on-color .btn-primary,
-  body.hr-theme .hr-on-color .btn-navy {
-    background-image: none;
-    background-color: #fff;
-    color: rgb(var(--hr-a1));
-    box-shadow: 0 12px 26px -14px rgb(15 23 42 / 0.6);
-  }
-  body.hr-theme .hr-on-color .btn-primary::after,
-  body.hr-theme .hr-on-color .btn-navy::after {
-    background: linear-gradient(115deg, transparent 30%, rgb(var(--hr-a1) / 0.14) 50%, transparent 70%);
-  }
-  body.hr-theme .hr-on-color .btn-ghost {
-    color: #fff;
-    background-color: rgb(255 255 255 / 0.16);
-    border-color: rgb(255 255 255 / 0.4);
-  }
-  body.hr-theme .hr-on-color .btn-ghost:hover:not(:disabled) {
-    color: #fff;
-    background-color: rgb(255 255 255 / 0.26);
-    border-color: rgb(255 255 255 / 0.7);
+    @apply bg-ink;
   }
 
   body.hr-theme .field {
-    background-color: #fff;
-    border-color: rgb(100 116 139 / 0.35);
+    @apply border-neutral-300 bg-white;
   }
   body.hr-theme .field:focus {
-    border-color: rgb(var(--hr-a1) / 0.65);
-    box-shadow: 0 0 0 4px rgb(var(--hr-a1) / 0.14);
+    @apply border-brand-400 ring-brand-100;
   }
 
-  /* Dialogs and side sheets: frosted, with a lit edge. */
   body.hr-theme [role='dialog'][aria-modal='true'] {
-    background-color: #fff;
-    border: 1px solid rgb(15 23 42 / 0.1);
-    box-shadow: 0 30px 80px -30px rgb(15 23 42 / 0.45);
+    @apply border border-surface-line bg-white shadow-panel;
   }
 
-  /* Things arrive: lists and grids rise in, one after another. */
+  /* Lists and grids arrive with a short rise, one after another. */
   .hr-stagger > * {
-    animation: hr-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: hr-rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-  .hr-stagger > *:nth-child(2) { animation-delay: 40ms; }
-  .hr-stagger > *:nth-child(3) { animation-delay: 80ms; }
-  .hr-stagger > *:nth-child(4) { animation-delay: 120ms; }
-  .hr-stagger > *:nth-child(5) { animation-delay: 160ms; }
-  .hr-stagger > *:nth-child(6) { animation-delay: 200ms; }
-  .hr-stagger > *:nth-child(7) { animation-delay: 240ms; }
-  .hr-stagger > *:nth-child(8) { animation-delay: 280ms; }
-  .hr-stagger > *:nth-child(n + 9) { animation-delay: 320ms; }
+  .hr-stagger > *:nth-child(2) { animation-delay: 30ms; }
+  .hr-stagger > *:nth-child(3) { animation-delay: 60ms; }
+  .hr-stagger > *:nth-child(4) { animation-delay: 90ms; }
+  .hr-stagger > *:nth-child(5) { animation-delay: 120ms; }
+  .hr-stagger > *:nth-child(6) { animation-delay: 150ms; }
+  .hr-stagger > *:nth-child(n + 7) { animation-delay: 180ms; }
 
-  /* Interactive sheets lift towards the pointer. */
+  /* Interactive sheets answer the pointer with a blue edge, not a jump. */
   .hr-lift {
-    transition:
-      transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.25s ease,
-      border-color 0.2s ease;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
   }
   .hr-lift:hover {
-    transform: translateY(-2px);
-    box-shadow:
-      0 1px 2px rgb(15 23 42 / 0.05),
-      0 18px 34px -22px rgb(var(--hr-a1, 30 47 84) / 0.5);
-    border-color: rgb(var(--hr-a1, 30 47 84) / 0.35);
+    @apply border-brand-200;
   }
 
-  .hr-float {
-    animation: hr-float 7s ease-in-out infinite;
-  }
-  .hr-float-slow {
-    animation: hr-float 11s ease-in-out infinite;
-  }
-
+  /* Decoration the design system retired: kept as no-ops so old markup
+     renders nothing rather than a stray blob. */
   .hr-aurora-blob {
-    animation: hr-drift 24s ease-in-out infinite alternate;
+    display: none;
+  }
+  .hr-float,
+  .hr-float-slow {
+    animation: none;
   }
 
   @keyframes hr-rise {
     from {
       opacity: 0;
-      transform: translateY(12px) scale(0.985);
+      transform: translateY(8px);
     }
     to {
       opacity: 1;
       transform: none;
     }
   }
-  @keyframes hr-float {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-8px);
-    }
-  }
-  @keyframes hr-drift {
-    0% {
-      transform: translate3d(0, 0, 0) scale(1);
-    }
-    50% {
-      transform: translate3d(4%, -3%, 0) scale(1.08);
-    }
-    100% {
-      transform: translate3d(-3%, 4%, 0) scale(0.96);
-    }
-  }
   @keyframes hr-pulse-ring {
     0% {
-      box-shadow: 0 0 0 0 rgb(var(--hr-a1, 79 70 229) / 0.45);
+      box-shadow: 0 0 0 0 rgb(0 70 255 / 0.4);
     }
     100% {
-      box-shadow: 0 0 0 10px rgb(var(--hr-a1, 79 70 229) / 0);
+      box-shadow: 0 0 0 10px rgb(0 70 255 / 0);
     }
   }
   .hr-pulse {
@@ -414,20 +272,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .hr-stagger > *,
-    .hr-float,
-    .hr-float-slow,
-    .hr-aurora-blob,
     .hr-pulse {
       animation: none !important;
-    }
-    .hr-lift:hover,
-    body.hr-theme .btn:hover,
-    body.hr-theme .btn:active {
-      transform: none !important;
-    }
-    body.hr-theme .btn-primary::after,
-    body.hr-theme .btn-navy::after {
-      display: none;
     }
   }
 
@@ -454,7 +300,7 @@
     /* Navy at 45% reads as a deliberate rule on both the sunken track and
        every fill colour. A lighter mark vanished on the green fill, which
        is exactly the case where "am I ahead?" is being asked. */
-    background: rgb(11 37 69 / 0.45);
+    background: rgb(39 39 39 / 0.45);
   }
 
   /* An inline definition for a term the reader may not know. The panel is
@@ -478,7 +324,7 @@
   }
 
   /* ── E-Learning Production sidebar ──────────────────────────────
-     Everything else in the module's rail is plain utilities (bg-navy,
+     Everything else in the module's rail is plain utilities (bg-ink,
      text-white/70, border-white/10); this is the one thing Tailwind can't
      express inline — a scroll-edge fade so a clipped "recent courses" row
      reads as scrollable, not as a bug. */
@@ -487,92 +333,53 @@
     mask-image: linear-gradient(to bottom, transparent, black 12px, black calc(100% - 12px), transparent);
   }
 
-  /* ── Workspace chrome (the command bar) ─────────────────────────
-     A night-navy bar that every module sits under, so the workspace reads
-     as one product whatever colours the page below it wears. Controls on it
-     are "on dark": translucent white, never grey boxes. */
+  /* ── Workspace chrome (the top bar) ─────────────────────────────
+     Design system: a white bar on a hairline, the brand mark at the start,
+     neutral controls, and Brand Blue only on the place you are. Every module
+     sits under the same bar, so the workspace reads as one product. */
   .sh-bar {
-    background:
-      radial-gradient(600px 120px at 85% -40%, rgb(42 167 240 / 0.28), transparent 70%),
-      radial-gradient(520px 140px at 12% 140%, rgb(124 58 237 / 0.18), transparent 70%),
-      linear-gradient(180deg, #081B34 0%, #0B2545 100%);
-    color: #fff;
-  }
-  .sh-bar::after {
-    content: '';
-    position: absolute;
-    inset-inline: 0;
-    bottom: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgb(42 167 240 / 0.55) 30%, rgb(245 130 31 / 0.45) 70%, transparent);
-    pointer-events: none;
-  }
-  .sh-bar :focus-visible {
-    --tw-ring-offset-color: #0b2545;
-    --tw-ring-color: #7cc4f5;
+    @apply border-b border-surface-line bg-white text-ink;
   }
 
   .sh-icon-btn {
-    @apply relative inline-grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white/70 transition-all duration-200;
+    @apply relative inline-grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors duration-150;
   }
   .sh-icon-btn:hover,
   .sh-icon-btn[aria-expanded='true'] {
-    @apply bg-white/10 text-white;
+    @apply bg-surface-sunken text-ink;
   }
 
-  /* The dock: one capsule, one lit pill that slides to where you are. */
+  /* The dock: plain links, one soft blue pill that slides to where you are. */
   .sh-dock {
-    @apply flex items-center gap-0.5 rounded-2xl p-1;
-    background: rgb(255 255 255 / 0.05);
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.08),
-      inset 0 1px 0 rgb(255 255 255 / 0.06);
+    @apply flex items-center gap-0.5;
   }
   .sh-dock-item {
-    @apply relative flex h-9 shrink-0 items-center gap-2 rounded-xl px-3 font-display text-[13px] font-medium text-white/65 transition-colors duration-200;
+    @apply relative flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 font-display text-[13px] font-medium text-ink-muted transition-colors duration-150;
   }
   .sh-dock-item:hover {
-    @apply text-white;
+    @apply text-ink;
   }
   .sh-dock-item[aria-current='page'] {
-    @apply text-navy;
+    @apply font-semibold text-brand-600;
   }
   .sh-dock-pill {
-    @apply absolute inset-0 -z-0 rounded-xl bg-white;
-    box-shadow:
-      0 8px 22px -10px rgb(42 167 240 / 0.8),
-      inset 0 -1px 0 rgb(11 37 69 / 0.08);
+    @apply absolute inset-0 -z-0 rounded-full bg-brand-50;
   }
 
   .sh-search {
-    @apply flex h-10 min-w-0 items-center gap-2.5 rounded-xl px-3 text-start text-[13px] text-white/55 transition-all duration-200;
-    background: rgb(255 255 255 / 0.06);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    @apply flex h-10 min-w-0 items-center gap-2.5 rounded-full border border-surface-line bg-surface-bg px-3.5 text-start text-[13px] text-ink-faint transition-colors duration-150;
   }
   .sh-search:hover {
-    @apply text-white/80;
-    background: rgb(255 255 255 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(124 196 245 / 0.45), 0 0 0 4px rgb(42 167 240 / 0.12);
+    @apply border-brand-200 bg-white text-ink-muted;
   }
 
-  /* Qodo AI: a live gradient edge that keeps turning — the one moving thing
-     in the bar, so the eye knows where the intelligence lives. */
+  /* Qodo AI: a soft brand button — found by its place and label, not by
+     motion. */
   .sh-ai {
-    @apply relative inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 font-display text-[13px] font-semibold text-white transition-transform duration-200;
-    border: 1.5px solid transparent;
-    background:
-      linear-gradient(135deg, #0e2d55, #13305c) padding-box,
-      conic-gradient(from var(--sh-angle), #2aa7f0, #7c3aed, #f5821f, #2aa7f0) border-box;
-    animation: sh-spin 5s linear infinite;
-    box-shadow: 0 10px 26px -14px rgb(124 58 237 / 0.9);
+    @apply relative inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-brand-50 px-3.5 font-display text-[13px] font-semibold text-brand-600 transition-colors duration-150;
   }
   .sh-ai:hover {
-    transform: translateY(-1px);
-  }
-  @keyframes sh-spin {
-    to {
-      --sh-angle: 360deg;
-    }
+    @apply bg-brand-100;
   }
 
   /* The bell swings once every few seconds while something is unread. */
@@ -586,15 +393,12 @@
   /* Full-screen framed app: all that is left of the bar is a small tab
      hanging from the top edge, which opens up when the pointer finds it. */
   .sh-peek {
-    @apply fixed left-1/2 z-40 flex h-5 -translate-x-1/2 items-center gap-1 rounded-b-xl px-3 font-display text-[11px] font-medium text-white/80 transition-all duration-200;
+    @apply fixed left-1/2 z-40 flex h-5 -translate-x-1/2 items-center gap-1 rounded-b-xl border border-t-0 border-surface-line bg-white px-3 font-display text-[11px] font-medium text-ink-muted shadow-card transition-all duration-200;
     top: var(--sat);
-    background: rgb(11 37 69 / 0.78);
-    box-shadow: 0 8px 18px -10px rgb(11 37 69 / 0.8);
   }
   .sh-peek:hover,
   .sh-peek:focus-visible {
-    @apply h-7 text-white;
-    background: #0b2545;
+    @apply h-7 text-ink;
   }
   .sh-peek-label {
     @apply max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200;
@@ -604,261 +408,68 @@
     @apply max-w-[10rem] opacity-100;
   }
 
-  /* Phone tab bar: a floating dark dock above the home indicator. */
+  /* Phone tab bar: a white floating dock above the home indicator. */
   .sh-tabbar {
-    @apply fixed inset-x-3 z-30 flex items-stretch rounded-[22px] p-1.5 md:hidden;
+    @apply fixed inset-x-3 z-30 flex items-stretch rounded-[22px] border border-surface-line bg-white p-1.5 shadow-lift md:hidden;
     bottom: calc(var(--sab) + 0.6rem);
-    background: rgb(8 27 52 / 0.92);
-    backdrop-filter: blur(18px) saturate(1.5);
-    -webkit-backdrop-filter: blur(18px) saturate(1.5);
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.08),
-      0 20px 40px -18px rgb(11 37 69 / 0.75);
   }
 
-  /* ── Home: the command deck ──────────────────────────────────── */
+  /* ── Home ─────────────────────────────────────────────────────── */
   .lx-band {
     position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    color: #fff;
-    background: linear-gradient(180deg, #0B2545 0%, #0A2140 60%, #0C2A52 100%);
-  }
-  .lx-band-grid {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background-image:
-      linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
-    background-size: 44px 44px;
-    -webkit-mask-image: radial-gradient(ellipse 70% 90% at 50% 0%, black 30%, transparent 75%);
-    mask-image: radial-gradient(ellipse 70% 90% at 50% 0%, black 30%, transparent 75%);
-  }
-  .lx-orb {
-    position: absolute;
-    z-index: -1;
-    border-radius: 9999px;
-    filter: blur(70px);
-    opacity: 0.55;
-    animation: hr-drift 22s ease-in-out infinite alternate;
-  }
-  .lx-noise {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    opacity: 0.08;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
   .lx-metric {
-    @apply relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-2xl p-3.5 transition-all duration-300 sm:p-4;
-    background: linear-gradient(160deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03));
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.1),
-      inset 0 1px 0 rgb(255 255 255 / 0.12);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    @apply relative flex min-w-0 flex-col gap-3 rounded-2xl border border-surface-line bg-white p-3.5 shadow-card transition-colors duration-150 sm:p-4;
   }
   a.lx-metric:hover {
-    transform: translateY(-2px);
-    background: linear-gradient(160deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05));
-    box-shadow:
-      inset 0 0 0 1px rgb(var(--lx-tone) / 0.6),
-      0 18px 36px -20px rgb(var(--lx-tone) / 0.9);
-  }
-  .lx-metric::before {
-    content: '';
-    position: absolute;
-    inset-inline-start: 0;
-    top: 14px;
-    bottom: 14px;
-    width: 3px;
-    border-radius: 9999px;
-    background: rgb(var(--lx-tone));
-    box-shadow: 0 0 14px rgb(var(--lx-tone) / 0.9);
+    @apply border-brand-200;
   }
 
   .lx-sheet {
-    @apply relative rounded-[28px] border border-white/80 p-3 sm:p-5;
-    background: rgb(246 248 251 / 0.9);
-    backdrop-filter: blur(20px) saturate(1.3);
-    -webkit-backdrop-filter: blur(20px) saturate(1.3);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.95),
-      0 1px 2px rgb(11 37 69 / 0.05),
-      0 40px 80px -40px rgb(11 37 69 / 0.45);
+    @apply relative rounded-3xl border border-surface-line bg-white p-3 shadow-card sm:p-5;
   }
 
-  /* An app card: a lit squircle, the name in the display face, and a soft
-     spotlight in the app's own colour that follows the pointer. */
+  /* An app card: white, a hairline, the module's icon in Brand Blue. The
+     hover is a blue edge and a filled arrow, nothing that moves the page. */
   .lx-card {
-    @apply relative flex min-w-0 flex-col overflow-hidden rounded-[20px] border text-start;
-    /* Each card wears its app's colour — a wash that is strong at the icon
-       corner and fades out under the text — so a shelf of them reads as
-       distinct apps at a glance, not a row of identical white boxes. */
-    background:
-      radial-gradient(120% 90% at 100% 0%, var(--lx-tint), transparent 60%),
-      linear-gradient(160deg, var(--lx-tint-soft), #fff 75%);
-    border-color: var(--lx-edge);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.9),
-      0 1px 2px rgb(11 37 69 / 0.05),
-      0 14px 28px -20px var(--lx-shadow);
-    transition:
-      transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.35s ease,
-      border-color 0.25s ease;
+    @apply relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-surface-line bg-white text-start transition-colors duration-150;
   }
-  html[dir='ltr'] .lx-card {
-    background:
-      radial-gradient(120% 90% at 0% 0%, var(--lx-tint), transparent 60%),
-      linear-gradient(200deg, var(--lx-tint-soft), #fff 75%);
-  }
-  .lx-card-mark {
-    position: absolute;
-    inset-inline-end: -14px;
-    bottom: -18px;
-    opacity: 0.1;
-    pointer-events: none;
-    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
-  }
-  .lx-card:hover .lx-card-mark {
-    opacity: 0.16;
-    transform: rotate(-10deg) scale(1.08);
-  }
-  .lx-card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), var(--lx-glow), transparent 65%);
-  }
-  .lx-card::after {
-    content: '';
-    position: absolute;
-    inset-inline: 18px;
-    top: 0;
-    height: 2px;
-    border-radius: 0 0 4px 4px;
-    background: linear-gradient(90deg, transparent, var(--lx-c), transparent);
-    opacity: 0;
-    transform: scaleX(0.4);
-    transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .lx-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--lx-line);
-    box-shadow: 0 2px 4px rgb(11 37 69 / 0.04), 0 26px 44px -26px var(--lx-shadow);
-  }
-  .lx-card:hover::before,
-  .lx-card:focus-visible::before {
-    opacity: 1;
-  }
-  .lx-card:hover::after {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-  .lx-card .lx-card-icon {
-    transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-  .lx-card:hover .lx-card-icon {
-    transform: translateY(-2px) rotate(-6deg) scale(1.06);
+  .lx-card:hover,
+  .lx-card:focus-visible {
+    @apply border-brand-200 bg-brand-50/40;
   }
   .lx-card .lx-card-go {
-    @apply grid h-8 w-8 place-items-center rounded-full transition-all duration-300;
-    color: var(--lx-c);
-    background: var(--lx-tint);
+    @apply grid h-8 w-8 place-items-center rounded-full bg-neutral-100 text-ink-muted transition-colors duration-150;
   }
   .lx-card:hover .lx-card-go {
-    color: #fff;
-    background: var(--lx-c);
-    box-shadow: 0 8px 18px -8px var(--lx-shadow);
-  }
-  .lx-card:hover .lx-card-go > svg {
-    animation: lx-nudge 0.9s ease-in-out infinite;
-  }
-  @keyframes lx-nudge {
-    50% {
-      transform: translateX(3px);
-    }
-  }
-  html[dir='rtl'] .lx-card:hover .lx-card-go > svg {
-    animation-name: lx-nudge-rtl;
-  }
-  @keyframes lx-nudge-rtl {
-    50% {
-      transform: translateX(-3px);
-    }
+    @apply bg-brand-500 text-white;
   }
 
   .lx-seg {
-    @apply relative flex h-9 shrink-0 items-center rounded-xl px-3.5 font-display text-[12.5px] font-medium text-ink-muted transition-colors;
+    @apply relative flex h-9 shrink-0 items-center rounded-full px-4 font-display text-[12.5px] font-medium text-ink-muted transition-colors;
   }
   .lx-seg[aria-pressed='true'] {
-    @apply text-white;
+    @apply font-semibold text-brand-600;
   }
 
   .lx-live-dot {
-    @apply relative inline-block h-2 w-2 rounded-full bg-emerald-400;
-  }
-  .lx-live-dot::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: inherit;
-    animation: lx-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
-  }
-  @keyframes lx-ping {
-    75%,
-    100% {
-      transform: scale(2.6);
-      opacity: 0;
-    }
+    @apply relative inline-block h-2 w-2 rounded-full bg-success-500;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .sh-ai,
-    .sh-bar .lucide-bell,
-    .lx-orb,
-    .lx-live-dot::after,
-    .lx-card:hover .lx-card-go > svg {
+    .sh-bar .lucide-bell {
       animation: none !important;
-    }
-    .lx-card:hover,
-    .lx-card:hover .lx-card-icon,
-    a.lx-metric:hover {
-      transform: none;
     }
   }
 
-  /* A framed app's "open in a new tab": the app's own colour, a sheen that
-     crosses it on hover, and an arrow that leans out towards the new tab. */
+  /* A framed app's "open in a new tab": a Brand Blue pill whose arrow leans
+     out towards the new tab. */
   .af-open {
-    @apply relative isolate inline-flex h-9 shrink-0 items-center gap-2 overflow-hidden rounded-xl px-2.5 font-display text-[13px] font-medium text-white transition-all duration-200 sm:px-3.5;
-  }
-  .af-open::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
-    transform: translateX(-130%);
-    transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .af-open:hover {
-    transform: translateY(-1px);
-    filter: saturate(1.15);
-  }
-  .af-open:hover::after {
-    transform: translateX(130%);
+    @apply relative inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-brand-500 px-2.5 font-display text-[13px] font-semibold text-white transition-colors duration-150 hover:bg-brand-600 sm:px-3.5;
   }
   .af-open-arrow {
-    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.2s ease;
   }
   .af-open:hover .af-open-arrow {
     transform: translate(2px, -2px);
@@ -876,37 +487,37 @@
      there, wear them too. No backdrop-filter on sheets: the production
      matrix positions a fixed popover inside them. */
   body.lp-theme {
-    --lp-a1: 79 70 229;
-    --lp-a2: 147 51 234;
+    --lp-a1: 20 68 255;
+    --lp-a2: 20 68 255;
   }
   .lps {
     --lps-canvas: transparent;
     --lps-panel: rgb(255 255 255 / 0.78);
     --lps-panel-solid: #ffffff;
-    --lps-sunken: #eef1f7;
-    --lps-line: rgb(15 23 42 / 0.1);
-    --lps-line-strong: rgb(15 23 42 / 0.2);
-    --lps-ink: #0f172a;
-    --lps-muted: #3b475a;
-    --lps-faint: #5d6a7f;
-    --lps-accent: #4f46e5;
-    --lps-accent-strong: #4338ca;
-    --lps-accent-soft: #eef2ff;
-    --lps-attention: #b45309;
-    --lps-attention-soft: #fff7e6;
-    --lps-attention-line: #fcd89a;
-    --lps-ok: #047857;
-    --lps-ok-soft: #e7f8ef;
-    --lps-danger: #e11d48;
-    --lps-danger-soft: #fff0f3;
+    --lps-sunken: #EEEEEE;
+    --lps-line: rgb(26 26 26 / 0.1);
+    --lps-line-strong: rgb(26 26 26 / 0.2);
+    --lps-ink: #1A1A1A;
+    --lps-muted: #404040;
+    --lps-faint: #727272;
+    --lps-accent: #1444FF;
+    --lps-accent-strong: #1444FF;
+    --lps-accent-soft: #F2F5FA;
+    --lps-attention: #B34400;
+    --lps-attention-soft: #FFFAEB;
+    --lps-attention-line: #FFDAA5;
+    --lps-ok: #1E7A4A;
+    --lps-ok-soft: #F5F5F5;
+    --lps-danger: #CF3036;
+    --lps-danger-soft: #F5F5F5;
     --lps-slide-from: 100%;
     --lps-grad: linear-gradient(135deg, rgb(var(--lp-a1, 79 70 229)), rgb(var(--lp-a2, 147 51 234)));
-    --lps-action: #4f46e5;
-    --lps-action-strong: #4338ca;
-    --lps-tab-active: #1e293b;
+    --lps-action: #1444FF;
+    --lps-action-strong: #1444FF;
+    --lps-tab-active: #272727;
     position: relative;
     isolation: isolate;
-    background: #f5f6f8;
+    background: #F5F5F5;
     color: var(--lps-ink);
     font-variant-numeric: tabular-nums;
   }
@@ -958,8 +569,8 @@
   .lps-panel {
     @apply rounded-[14px] border;
     background: #fff;
-    border-color: #e6e8ec;
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+    border-color: #E6E6E6;
+    box-shadow: 0 1px 2px rgb(26 26 26 / 0.03);
   }
   .lps-panel-head {
     @apply flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3;
@@ -982,15 +593,15 @@
       box-shadow 0.2s ease;
   }
   .lps-lift:hover {
-    border-color: #d5d9e0;
-    box-shadow: 0 4px 14px -8px rgb(15 23 42 / 0.18);
+    border-color: #D3D3D3;
+    box-shadow: 0 4px 14px -8px rgb(26 26 26 / 0.18);
   }
 
   /* The module bar: plain white with a hairline. Holds no fixed children. */
   .lps-bar {
     @apply border-b;
     background: #fff;
-    border-color: #e6e8ec;
+    border-color: #E6E6E6;
   }
   /* A thin line in the area's colours along the top of the module bar. */
   .lps-bar::before {
@@ -1038,17 +649,17 @@
     background: var(--lps-grad);
   }
   .lps-tab .lps-count {
-    background: rgb(15 23 42 / 0.06);
+    background: rgb(26 26 26 / 0.06);
     color: var(--lps-muted);
   }
   .lps-tabs-sheet {
     @apply border-b;
-    border-color: #e6e8ec;
+    border-color: #E6E6E6;
   }
   /* Segmented filters: a light track, the chosen option a white chip. */
   .lps-segmented {
     @apply inline-flex max-w-full gap-0.5 overflow-x-auto rounded-xl p-1;
-    background: #eef0f3;
+    background: #EEEEEE;
   }
   .lps-segmented .lps-tab {
     @apply min-h-[32px] rounded-lg px-3 text-[13px];
@@ -1058,7 +669,7 @@
     height: auto;
     border-radius: 8px;
     background: #fff;
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
+    box-shadow: 0 1px 2px rgb(26 26 26 / 0.12);
   }
   .lps-count {
     @apply inline-flex min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-[18px];
@@ -1067,8 +678,8 @@
   }
   .lps-count-attention,
   .lps-tab .lps-count-attention {
-    background: #fdecc8;
-    color: #92400e;
+    background: #FFF1C7;
+    color: #8A3500;
   }
 
   /* Buttons */
@@ -1084,7 +695,7 @@
   }
   .lps-btn:hover:not(:disabled) {
     background: #fff;
-    box-shadow: 0 8px 18px -12px rgb(15 23 42 / 0.4);
+    box-shadow: 0 8px 18px -12px rgb(26 26 26 / 0.4);
     transform: translateY(-1px);
   }
   .lps-btn:active:not(:disabled) {
@@ -1098,11 +709,11 @@
     border-color: transparent;
     background: var(--lps-action);
     color: #fff;
-    box-shadow: 0 6px 14px -8px rgb(79 70 229 / 0.7);
+    box-shadow: 0 6px 14px -8px rgb(20 68 255 / 0.7);
   }
   .lps-btn-primary:hover:not(:disabled) {
     background: var(--lps-action-strong);
-    box-shadow: 0 8px 18px -10px rgb(79 70 229 / 0.8);
+    box-shadow: 0 8px 18px -10px rgb(20 68 255 / 0.8);
   }
   .lps-btn-quiet {
     @apply lps-btn;
@@ -1129,7 +740,7 @@
   }
   .lps-input:focus {
     border-color: var(--lps-action);
-    box-shadow: 0 0 0 4px rgb(79 70 229 / 0.12);
+    box-shadow: 0 0 0 4px rgb(20 68 255 / 0.12);
   }
   .lps-label {
     @apply mb-1 block text-[12.5px] font-semibold;
@@ -1140,20 +751,20 @@
   .lps-pill {
     @apply inline-flex h-[23px] max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2 text-[11.5px] font-semibold leading-none;
   }
-  .lps-pill-neutral { background: rgb(241 245 249 / 0.9); border-color: rgb(15 23 42 / 0.08); color: #475569; }
-  .lps-pill-accent { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
-  .lps-pill-ok { background: #e7f8ef; border-color: #a7e3c4; color: #047857; }
-  .lps-pill-attention { background: #fff4e0; border-color: #fcd089; color: #b45309; }
-  .lps-pill-danger { background: #ffe8ee; border-color: #fdb4c6; color: #e11d48; }
-  .lps-pill-outline { background: rgb(255 255 255 / 0.6); border-color: rgb(15 23 42 / 0.16); color: #475569; }
-  .lps-pill-ai { background: linear-gradient(135deg, #f3e8ff, #fce7f3); border-color: #e9c2f5; color: #86198f; }
-  .lps-pill-expert { background: linear-gradient(135deg, #e0ecff, #e0e7ff); border-color: #bcd0fb; color: #1d4ed8; }
-  .lps-pill-revamp { background: linear-gradient(135deg, #ffedd5, #ffe4e6); border-color: #fbc7a4; color: #c2410c; }
+  .lps-pill-neutral { background: rgb(242 245 250 / 0.9); border-color: rgb(26 26 26 / 0.08); color: #5A5A5A; }
+  .lps-pill-accent { background: #F2F5FA; border-color: #B3DDFF; color: #1444FF; }
+  .lps-pill-ok { background: #F5F5F5; border-color: #A9E3C3; color: #1E7A4A; }
+  .lps-pill-attention { background: #FFFAEB; border-color: #FFDAA5; color: #B34400; }
+  .lps-pill-danger { background: #FDF0F0; border-color: #F8B9BB; color: #CF3036; }
+  .lps-pill-outline { background: rgb(255 255 255 / 0.6); border-color: rgb(26 26 26 / 0.16); color: #5A5A5A; }
+  .lps-pill-ai { background: linear-gradient(135deg, #E5F0FF, #FDF0F0); border-color: #A9CAFF; color: #001BB7; }
+  .lps-pill-expert { background: linear-gradient(135deg, #D5EDFF, #D5EDFF); border-color: #B3DDFF; color: #0039D9; }
+  .lps-pill-revamp { background: linear-gradient(135deg, #FFEFD3, #FCDCDD); border-color: #FFDAA5; color: #B34400; }
 
   /* Meters — gradient fill that grows in. */
   .lps-meter {
     @apply relative h-2 w-full overflow-hidden rounded-full;
-    background: rgb(15 23 42 / 0.07);
+    background: rgb(26 26 26 / 0.07);
   }
   .lps-meter > span {
     @apply absolute inset-y-0 start-0 rounded-full;
@@ -1167,7 +778,7 @@
   }
   .lps-table th {
     @apply sticky top-0 z-[1] whitespace-nowrap border-b px-3 py-2.5 text-start text-[11.5px] font-semibold;
-    background: #f8f9fb;
+    background: #F5F5F5;
     border-color: var(--lps-line);
     color: var(--lps-muted);
   }
@@ -1217,7 +828,7 @@
   .lps-hero-stat {
     @apply rounded-xl border px-3.5 py-2.5;
     background: #fff;
-    border-color: #e6e8ec;
+    border-color: #E6E6E6;
     color: var(--lps-ink);
   }
 
@@ -1251,14 +862,14 @@
   /* Drawers */
   .lps-scrim {
     @apply fixed inset-0 z-50 backdrop-blur-[3px];
-    background: rgb(30 27 75 / 0.32);
+    background: rgb(39 39 39 / 0.32);
     animation: lps-fade-in 0.2s ease-out both;
   }
   .lps-drawer {
     @apply fixed inset-y-0 z-50 flex w-full flex-col sm:w-[min(760px,92vw)];
     inset-inline-end: 0;
     background: rgb(255 255 255 / 0.97);
-    box-shadow: 0 30px 80px -20px rgb(30 27 75 / 0.55);
+    box-shadow: 0 30px 80px -20px rgb(39 39 39 / 0.55);
     animation: lps-slide 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .lps-drawer::before {
@@ -1281,26 +892,26 @@
     top: 0;
     height: 6px;
     border-radius: 999px;
-    background: rgb(15 23 42 / 0.08);
+    background: rgb(26 26 26 / 0.08);
   }
-  .lps-step[data-state='DONE']::before { background: #10b981; }
-  .lps-step[data-state='SKIPPED']::before { background: repeating-linear-gradient(90deg, #cbd5e1 0 6px, transparent 6px 10px); }
+  .lps-step[data-state='DONE']::before { background: #32B771; }
+  .lps-step[data-state='SKIPPED']::before { background: repeating-linear-gradient(90deg, #D3D3D3 0 6px, transparent 6px 10px); }
   .lps-step[data-state='IN_PROGRESS']::before,
-  .lps-step[data-state='READY']::before { background: #a5b4fc; }
+  .lps-step[data-state='READY']::before { background: #A9CAFF; }
   .lps-step[data-current='true']::before { background: var(--lps-action); }
-  .lps-step[data-attention='true']::before { background: #f59e0b; }
+  .lps-step[data-attention='true']::before { background: #FF9A32; }
 
   .lps-callout {
     @apply rounded-xl border px-3.5 py-2.5 text-[13px];
-    background: #fff8eb;
+    background: #F5F5F5;
     border-color: var(--lps-attention-line);
-    color: #7c2d12;
+    color: #8A3500;
   }
   .lps-callout-info {
     @apply rounded-xl border px-3.5 py-2.5 text-[13px];
-    background: #eef2ff;
-    border-color: #c7d2fe;
-    color: #1e1b4b;
+    background: #F2F5FA;
+    border-color: #B3DDFF;
+    color: #272727;
   }
   .lps-kbd {
     @apply rounded border px-1 text-[11px];
@@ -1335,15 +946,15 @@
   }
   .lps-menu {
     @apply rounded-xl border bg-white;
-    border-color: #e6e8ec;
-    box-shadow: 0 18px 40px -18px rgb(15 23 42 / 0.35);
+    border-color: #E6E6E6;
+    box-shadow: 0 18px 40px -18px rgb(26 26 26 / 0.35);
   }
   .lps-menu-item {
     @apply flex w-full items-start gap-2.5 px-3.5 py-2.5 text-start text-[13.5px] font-medium disabled:opacity-50;
     color: var(--lps-ink);
   }
   .lps-menu-item:hover:not(:disabled) {
-    background: #f5f6f8;
+    background: #F5F5F5;
   }
   .lps-menu-item-danger {
     color: var(--lps-danger);
@@ -1354,16 +965,16 @@
   }
   .lps-dot > span {
     @apply inline-block h-2 w-2 shrink-0 rounded-full;
-    background: #b6bdc8;
+    background: #D3D3D3;
   }
-  .lps-dot-ok > span { background: #10b981; }
-  .lps-dot-progress > span { background: #3b82f6; }
-  .lps-dot-review > span { background: #8b5cf6; }
-  .lps-dot-attention > span { background: #f59e0b; }
-  .lps-dot-danger > span { background: #e11d48; }
+  .lps-dot-ok > span { background: #32B771; }
+  .lps-dot-progress > span { background: #56A1FF; }
+  .lps-dot-review > span { background: #3F74FF; }
+  .lps-dot-attention > span { background: #FF9A32; }
+  .lps-dot-danger > span { background: #CF3036; }
   .lps-dot-idle { color: var(--lps-muted); }
   .lps-list > li + li {
-    border-top: 1px solid #eef0f3;
+    border-top: 1px solid #EEEEEE;
   }
   .lps-line {
     @apply flex items-center gap-3 px-4 py-3.5 sm:px-5;
@@ -1371,7 +982,7 @@
   }
   a.lps-line:hover,
   .lps-line:has(.lps-stretch:hover) {
-    background: #f8f9fb;
+    background: #F5F5F5;
   }
   .lps-list > li:first-child > .lps-line,
   .lps-list > li.lps-line:first-child {
@@ -1391,7 +1002,7 @@
   }
   .lps-disclosure {
     @apply rounded-[14px] border bg-white;
-    border-color: #e6e8ec;
+    border-color: #E6E6E6;
   }
   .lps-disclosure > summary {
     @apply flex cursor-pointer select-none list-none items-center gap-2 px-4 py-3.5 text-[14px] sm:px-5;
@@ -1426,10 +1037,10 @@
   }
   .lps-track > span {
     @apply h-2 min-w-0 flex-1 rounded-full;
-    background: #e6e8ec;
+    background: #E6E6E6;
   }
-  .lps-track > span[data-state='DONE'] { background: #10b981; }
-  .lps-track > span[data-state='SKIPPED'] { background: repeating-linear-gradient(90deg, #cbd5e1 0 4px, transparent 4px 7px); }
+  .lps-track > span[data-state='DONE'] { background: #32B771; }
+  .lps-track > span[data-state='SKIPPED'] { background: repeating-linear-gradient(90deg, #D3D3D3 0 4px, transparent 4px 7px); }
   .lps-track > span[data-current='true'] { background: var(--lps-grad); }
   /* Five small squares for a lesson's files, in production order. */
   .lps-pips {
@@ -1437,13 +1048,13 @@
   }
   .lps-pips > span {
     @apply h-2.5 w-5 rounded-full;
-    background: #e6e8ec;
+    background: #E6E6E6;
   }
-  .lps-pips > span[data-tone='ok'] { background: #10b981; }
-  .lps-pips > span[data-tone='progress'] { background: #3b82f6; }
-  .lps-pips > span[data-tone='review'] { background: #8b5cf6; }
-  .lps-pips > span[data-tone='attention'] { background: #f59e0b; }
-  .lps-pips > span[data-tone='na'] { background: transparent; border: 1px dashed #cbd5e1; }
+  .lps-pips > span[data-tone='ok'] { background: #32B771; }
+  .lps-pips > span[data-tone='progress'] { background: #56A1FF; }
+  .lps-pips > span[data-tone='review'] { background: #3F74FF; }
+  .lps-pips > span[data-tone='attention'] { background: #FF9A32; }
+  .lps-pips > span[data-tone='na'] { background: transparent; border: 1px dashed #D3D3D3; }
 
   /* The five files of a lesson, as steps. */
   .lps-step-link {
@@ -1451,22 +1062,22 @@
     color: var(--lps-ink);
   }
   .lps-step-link:hover {
-    background: #f5f6f8;
+    background: #F5F5F5;
   }
   .lps-step-link-active {
-    background: #eef2ff;
-    box-shadow: inset 0 0 0 1.5px #c7d2fe;
+    background: #F2F5FA;
+    box-shadow: inset 0 0 0 1.5px #B3DDFF;
   }
   .lps-step-mark {
     @apply grid h-8 w-8 shrink-0 place-items-center rounded-full text-[13px] font-bold;
-    border: 1.5px solid #d5d9e0;
+    border: 1.5px solid #D3D3D3;
     background: #fff;
     color: var(--lps-muted);
   }
-  .lps-step-mark-done { background: #10b981; border-color: #10b981; color: #fff; }
-  .lps-step-mark-review { border-color: #8b5cf6; color: #6d28d9; }
-  .lps-step-mark-changes { border-color: #f59e0b; color: #b45309; }
-  .lps-step-mark-progress { border-color: #3b82f6; color: #1d4ed8; }
+  .lps-step-mark-done { background: #32B771; border-color: #32B771; color: #fff; }
+  .lps-step-mark-review { border-color: #3F74FF; color: #1444FF; }
+  .lps-step-mark-changes { border-color: #FF9A32; color: #B34400; }
+  .lps-step-mark-progress { border-color: #56A1FF; color: #0039D9; }
   .lps-step-mark-waiting { border-style: dashed; color: var(--lps-faint); }
   .lps-step-mark-na { border-style: dashed; color: var(--lps-faint); opacity: 0.6; }
   .lps-step-link-active .lps-step-mark:not(.lps-step-mark-done) {
@@ -1476,10 +1087,10 @@
   }
   .lps-step-join {
     @apply mx-1 hidden h-[2px] w-6 shrink-0 rounded-full sm:block lg:w-10;
-    background: #e6e8ec;
+    background: #E6E6E6;
   }
   .lps-step-join-done {
-    background: #a7e3c4;
+    background: #A9E3C3;
   }
 
   /* ── Vivid layer (2026-09-30, by request: "not plain — contrast, colour,
@@ -1489,22 +1100,22 @@
     background:
       radial-gradient(1100px 480px at 100% -8%, rgb(var(--lp-a1, 79 70 229) / 0.11), transparent 62%),
       radial-gradient(900px 520px at -8% 18%, rgb(var(--lp-a2, 147 51 234) / 0.08), transparent 60%),
-      #f3f4fa;
+      #F2F5FA;
     background-attachment: fixed;
   }
   .lps-panel {
-    border-color: #e4e6f0;
+    border-color: #E6E6E6;
     box-shadow:
-      0 1px 2px rgb(15 23 42 / 0.04),
-      0 14px 34px -26px rgb(30 27 75 / 0.35);
+      0 1px 2px rgb(26 26 26 / 0.04),
+      0 14px 34px -26px rgb(39 39 39 / 0.35);
   }
 
   /* The module bar: deep navy into the area's colour, white text. */
   .lps-bar {
-    background: linear-gradient(100deg, #0b1026 0%, #1e1b4b 48%, rgb(var(--lp-a1, 79 70 229)) 135%);
+    background: linear-gradient(100deg, #111111 0%, #272727 48%, rgb(var(--lp-a1, 79 70 229)) 135%);
     border-color: transparent;
     color: #fff;
-    box-shadow: 0 12px 30px -20px rgb(15 23 42 / 0.75);
+    box-shadow: 0 12px 30px -20px rgb(26 26 26 / 0.75);
   }
   .lps-bar::before {
     top: auto;
@@ -1535,8 +1146,8 @@
     color: #fff;
   }
   .lps-bar .lps-count-attention {
-    background: #fbbf24;
-    color: #451a03;
+    background: #FFC53D;
+    color: #401800;
   }
   .lps-bar .lps-btn-quiet {
     color: rgb(255 255 255 / 0.8);
@@ -1547,11 +1158,11 @@
   }
   .lps-bar .lps-btn-primary {
     background: #fff;
-    color: #312e81;
+    color: #00158F;
     box-shadow: 0 8px 20px -10px rgb(0 0 0 / 0.5);
   }
   .lps-bar .lps-btn-primary:hover:not(:disabled) {
-    background: #eef2ff;
+    background: #F2F5FA;
   }
 
   /* Primary action: the area's gradient, with a light sweep on hover. */
@@ -1620,7 +1231,7 @@
     height: 280px;
     bottom: -170px;
     inset-inline-end: 8%;
-    background: rgb(244 114 182 / 0.38);
+    background: rgb(242 142 145 / 0.38);
     animation-duration: 25s;
   }
   .lps-hero-grid {
@@ -1667,7 +1278,7 @@
   }
   .lps-hero-chip-alert {
     background: #fff;
-    color: #be123c;
+    color: #AB252A;
     box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.5);
   }
   .lps-hero-band .lps-btn,
@@ -1696,18 +1307,18 @@
   /* States: a tinted pill with a dot — readable at a glance. */
   .lps-dot {
     @apply rounded-full py-0.5 pe-2.5 ps-2 font-semibold;
-    background: #eef0f4;
-    color: #475569;
+    background: #EEEEEE;
+    color: #5A5A5A;
   }
-  .lps-dot-ok { background: #dcfce7; color: #047857; }
-  .lps-dot-progress { background: #dbeafe; color: #1d4ed8; }
-  .lps-dot-review { background: #ede9fe; color: #6d28d9; }
-  .lps-dot-attention { background: #fef3c7; color: #b45309; }
-  .lps-dot-danger { background: #ffe4e6; color: #be123c; }
+  .lps-dot-ok { background: #EDF9F2; color: #1E7A4A; }
+  .lps-dot-progress { background: #D5EDFF; color: #0039D9; }
+  .lps-dot-review { background: #E5F0FF; color: #1444FF; }
+  .lps-dot-attention { background: #FFF1C7; color: #B34400; }
+  .lps-dot-danger { background: #FCDCDD; color: #AB252A; }
   .lps-dot-danger > span {
     animation: lps-pulse 1.8s ease-out infinite;
   }
-  .lps-dot-idle { background: #f1f5f9; color: #64748b; }
+  .lps-dot-idle { background: #F2F5FA; color: #727272; }
 
   /* A coloured edge on a line, by what it needs: a short rounded bar on the
      reading-start side, drawn on its own so rounded corners never bend it. */
@@ -1734,17 +1345,17 @@
     border-end-end-radius: 4px;
     pointer-events: none;
   }
-  .lps-edge-review::before { background: #8b5cf6; }
-  .lps-edge-attention::before { background: #f59e0b; }
-  .lps-edge-danger::before { background: #e11d48; }
-  .lps-edge-progress::before { background: #3b82f6; }
-  .lps-edge-ok::before { background: #10b981; }
-  .lps-edge-idle::before { background: #cbd5e1; }
+  .lps-edge-review::before { background: #3F74FF; }
+  .lps-edge-attention::before { background: #FF9A32; }
+  .lps-edge-danger::before { background: #CF3036; }
+  .lps-edge-progress::before { background: #56A1FF; }
+  .lps-edge-ok::before { background: #32B771; }
+  .lps-edge-idle::before { background: #D3D3D3; }
 
   /* A task as a small card: the holder's face, the task, its state. */
   .lps-task-card {
     @apply flex w-full items-center gap-3 overflow-hidden rounded-2xl border bg-white py-3 pe-3 ps-4 text-start;
-    border-color: #e4e6f0;
+    border-color: #E6E6E6;
     transition:
       transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 0.2s ease,
@@ -1752,16 +1363,16 @@
   }
   .lps-task-card:hover {
     transform: translateY(-2px);
-    border-color: #d4d8ea;
-    box-shadow: 0 16px 30px -22px rgb(30 27 75 / 0.55);
+    border-color: #CFE3FF;
+    box-shadow: 0 16px 30px -22px rgb(39 39 39 / 0.55);
   }
   .lps-task-avatar {
     @apply grid h-[34px] w-[34px] place-items-center rounded-full;
   }
   .lps-task-avatar-empty {
-    border: 1.5px dashed #cbd5e1;
+    border: 1.5px dashed #D3D3D3;
     color: var(--lps-faint);
-    background: #f8fafc;
+    background: #F5F5F5;
   }
 
   /* All stages as a timeline: a dot per stage on one line. */
@@ -1779,16 +1390,16 @@
     bottom: -8px;
     width: 2px;
     border-radius: 2px;
-    background: #e4e6f0;
+    background: #E6E6E6;
   }
   .lps-tl-item[data-state='DONE']:not(:last-child)::after {
-    background: linear-gradient(#34d399, #a7f3d0);
+    background: linear-gradient(#78D1A1, #A9E3C3);
   }
   .lps-tl-head {
     @apply relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition-colors;
   }
   .lps-tl-head:hover {
-    background: #f5f6fb;
+    background: #F2F5FA;
   }
   .lps-tl-item[data-current='true'] > .lps-tl-head {
     background: linear-gradient(100deg, rgb(var(--lp-a1, 79 70 229) / 0.12), rgb(var(--lp-a2, 147 51 234) / 0.06));
@@ -1797,11 +1408,11 @@
   .lps-tl-dot {
     @apply relative z-[1] grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12.5px] font-bold;
     background: #fff;
-    border: 1.5px solid #d5d9e0;
+    border: 1.5px solid #D3D3D3;
     color: var(--lps-muted);
   }
   .lps-tl-item[data-state='DONE'] .lps-tl-dot {
-    background: linear-gradient(135deg, #34d399, #059669);
+    background: linear-gradient(135deg, #78D1A1, #27975C);
     border-color: transparent;
     color: #fff;
   }
@@ -1826,17 +1437,17 @@
   }
   .lps-tl-mini {
     @apply relative inline-block h-1.5 w-14 overflow-hidden rounded-full;
-    background: #e4e6f0;
+    background: #E6E6E6;
   }
   .lps-tl-mini > span {
     @apply absolute inset-y-0 start-0 rounded-full;
-    background: linear-gradient(90deg, #6ee7b7, #10b981);
+    background: linear-gradient(90deg, #A9E3C3, #32B771);
   }
 
   /* Action buttons by what they do. */
   .lps-act {
     @apply inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white transition-transform duration-200;
-    box-shadow: 0 10px 20px -12px rgb(15 23 42 / 0.6);
+    box-shadow: 0 10px 20px -12px rgb(26 26 26 / 0.6);
   }
   .group:hover .lps-act {
     transform: translateX(-3px);
@@ -1844,10 +1455,10 @@
   [dir='ltr'] .group:hover .lps-act {
     transform: translateX(3px);
   }
-  .lps-act-review { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
-  .lps-act-fix { background: linear-gradient(135deg, #f59e0b, #ea580c); }
-  .lps-act-assign { background: linear-gradient(135deg, #3b82f6, #4f46e5); }
-  .lps-act-publish { background: linear-gradient(135deg, #10b981, #059669); }
+  .lps-act-review { background: linear-gradient(135deg, #3F74FF, #1444FF); }
+  .lps-act-fix { background: linear-gradient(135deg, #FF9A32, #E05500); }
+  .lps-act-assign { background: linear-gradient(135deg, #56A1FF, #1444FF); }
+  .lps-act-publish { background: linear-gradient(135deg, #32B771, #27975C); }
   .lps-act-go {
     background: #fff;
     color: var(--lps-ink);
@@ -1859,12 +1470,12 @@
     @apply grid h-8 w-8 shrink-0 place-items-center rounded-xl text-white;
     box-shadow: 0 8px 18px -10px currentColor;
   }
-  .lps-icon-violet { background: linear-gradient(135deg, #a78bfa, #7c3aed); color: #fff; }
-  .lps-icon-orange { background: linear-gradient(135deg, #fbbf24, #f97316); color: #fff; }
-  .lps-icon-blue { background: linear-gradient(135deg, #60a5fa, #4f46e5); color: #fff; }
-  .lps-icon-green { background: linear-gradient(135deg, #34d399, #059669); color: #fff; }
-  .lps-icon-rose { background: linear-gradient(135deg, #fb7185, #e11d48); color: #fff; }
-  .lps-icon-slate { background: linear-gradient(135deg, #94a3b8, #475569); color: #fff; }
+  .lps-icon-violet { background: linear-gradient(135deg, #7DA3FF, #1444FF); color: #fff; }
+  .lps-icon-orange { background: linear-gradient(135deg, #FFC53D, #FF6600); color: #fff; }
+  .lps-icon-blue { background: linear-gradient(135deg, #56A1FF, #1444FF); color: #fff; }
+  .lps-icon-green { background: linear-gradient(135deg, #78D1A1, #27975C); color: #fff; }
+  .lps-icon-rose { background: linear-gradient(135deg, #EC6A6E, #CF3036); color: #fff; }
+  .lps-icon-slate { background: linear-gradient(135deg, #A3A3A3, #5A5A5A); color: #fff; }
 
   /* Lists come in one after another. */
   .lps-list > li {
@@ -1885,15 +1496,15 @@
   /* Course cards. */
   .lps-card {
     @apply relative flex h-full flex-col gap-3 overflow-hidden rounded-[18px] border bg-white p-4 pt-5 sm:p-5 sm:pt-6;
-    border-color: #e4e6f0;
-    box-shadow: 0 14px 34px -26px rgb(30 27 75 / 0.35);
+    border-color: #E6E6E6;
+    box-shadow: 0 14px 34px -26px rgb(39 39 39 / 0.35);
     transition:
       transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 0.25s ease;
   }
   .lps-card:hover {
     transform: translateY(-4px);
-    box-shadow: 0 26px 44px -26px var(--card-glow, rgb(79 70 229 / 0.6));
+    box-shadow: 0 26px 44px -26px var(--card-glow, rgb(20 68 255 / 0.6));
   }
   .lps-card-strip {
     position: absolute;
@@ -1911,7 +1522,7 @@
   /* Meters: a gradient that fills in. */
   .lps-meter {
     height: 9px;
-    background: #eceef5;
+    background: #EEEEEE;
   }
   .lps-meter > span::after {
     content: '';
@@ -1949,7 +1560,7 @@
   .lps-step-link-active .lps-step-mark-done {
     background: #fff;
     border-color: #fff;
-    color: #059669;
+    color: #27975C;
   }
   .lps-step-link-active span[class*='text-'],
   .lps-step-link-active .lps-faint,
@@ -1973,64 +1584,64 @@
     background:
       radial-gradient(760px 380px at 92% -4%, rgb(var(--lp-a1, 79 70 229) / 0.26), transparent 62%),
       radial-gradient(680px 460px at -6% 26%, rgb(var(--lp-a2, 147 51 234) / 0.16), transparent 62%),
-      radial-gradient(620px 420px at 104% 78%, rgb(14 165 233 / 0.14), transparent 62%),
-      radial-gradient(520px 360px at 20% 104%, rgb(245 158 11 / 0.1), transparent 62%),
-      linear-gradient(180deg, #e6e9f4 0%, #dfe4f1 100%);
+      radial-gradient(620px 420px at 104% 78%, rgb(46 163 255 / 0.14), transparent 62%),
+      radial-gradient(520px 360px at 20% 104%, rgb(255 154 50 / 0.1), transparent 62%),
+      linear-gradient(180deg, #E6E6E6 0%, #E6E6E6 100%);
     background-attachment: scroll;
   }
   /* A faint dot grid over the backdrop — texture, not noise. */
   .lps-canvas {
-    background-image: radial-gradient(rgb(30 27 75 / 0.075) 1px, transparent 1.2px);
+    background-image: radial-gradient(rgb(39 39 39 / 0.075) 1px, transparent 1.2px);
     background-size: 22px 22px;
   }
   .lps-panel,
   .lps-card,
   .lps-disclosure,
   .lps-task-card {
-    border-color: #d3d9e8;
+    border-color: #B3DDFF;
   }
   .lps-panel {
     box-shadow:
-      0 1px 2px rgb(15 23 42 / 0.06),
-      0 12px 30px -16px rgb(30 27 75 / 0.32);
+      0 1px 2px rgb(26 26 26 / 0.06),
+      0 12px 30px -16px rgb(39 39 39 / 0.32);
   }
   .lps-list > li + li {
-    border-top-color: #e3e7f1;
+    border-top-color: #E6E6E6;
   }
 
   /* Side cards: a tinted band with the title, a white body. */
   .lps-side {
     @apply overflow-hidden rounded-[18px] border bg-white;
-    border-color: #d3d9e8;
+    border-color: #B3DDFF;
     box-shadow:
-      0 1px 2px rgb(15 23 42 / 0.06),
-      0 12px 30px -16px rgb(30 27 75 / 0.32);
+      0 1px 2px rgb(26 26 26 / 0.06),
+      0 12px 30px -16px rgb(39 39 39 / 0.32);
   }
   .lps-side-head {
     @apply flex items-center gap-2.5 px-4 py-3 text-[15px] font-bold;
-    border-bottom: 1px solid rgb(15 23 42 / 0.07);
+    border-bottom: 1px solid rgb(26 26 26 / 0.07);
   }
   .lps-side-body {
     @apply px-4 py-4;
   }
-  .lps-tint-green { background: linear-gradient(100deg, #d1fae5, #ecfdf5); color: #065f46; }
-  .lps-tint-violet { background: linear-gradient(100deg, #ede9fe, #f5f3ff); color: #4c1d95; }
-  .lps-tint-rose { background: linear-gradient(100deg, #ffe4e6, #fff1f2); color: #9f1239; }
-  .lps-tint-blue { background: linear-gradient(100deg, #dbeafe, #eff6ff); color: #1e3a8a; }
-  .lps-tint-orange { background: linear-gradient(100deg, #ffedd5, #fff7ed); color: #9a3412; }
+  .lps-tint-green { background: linear-gradient(100deg, #D4F1E1, #F5F5F5); color: #185E3A; }
+  .lps-tint-violet { background: linear-gradient(100deg, #E5F0FF, #F2F5FA); color: #001BB7; }
+  .lps-tint-rose { background: linear-gradient(100deg, #FCDCDD, #F5F5F5); color: #AB252A; }
+  .lps-tint-blue { background: linear-gradient(100deg, #D5EDFF, #F2F5FA); color: #00168F; }
+  .lps-tint-orange { background: linear-gradient(100deg, #FFEFD3, #F5F5F5); color: #8A3500; }
 
   /* Modules: a card each, with a numbered header in its own colour. */
   .lps-module {
     @apply overflow-hidden rounded-[18px] border bg-white;
-    border-color: #d3d9e8;
+    border-color: #B3DDFF;
     box-shadow:
-      0 1px 2px rgb(15 23 42 / 0.06),
-      0 12px 30px -18px rgb(30 27 75 / 0.3);
+      0 1px 2px rgb(26 26 26 / 0.06),
+      0 12px 30px -18px rgb(39 39 39 / 0.3);
   }
   .lps-module-head {
     @apply flex w-full items-center gap-3 px-4 py-3 text-start sm:px-5;
     background: linear-gradient(100deg, var(--mod-soft), #fff 85%);
-    border-bottom: 1px solid rgb(15 23 42 / 0.07);
+    border-bottom: 1px solid rgb(26 26 26 / 0.07);
   }
   .lps-module-num {
     @apply grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[14px] font-bold text-white;
@@ -2039,22 +1650,22 @@
   }
   .lps-module-bar {
     @apply relative h-1.5 w-24 overflow-hidden rounded-full;
-    background: rgb(15 23 42 / 0.09);
+    background: rgb(26 26 26 / 0.09);
   }
   .lps-module-bar > span {
     @apply absolute inset-y-0 start-0 rounded-full;
     background: var(--mod-grad);
   }
-  .lps-mod-0 { --mod-soft: #ede9fe; --mod-ink: #6d28d9; --mod-grad: linear-gradient(135deg, #a78bfa, #6d28d9); }
-  .lps-mod-1 { --mod-soft: #dbeafe; --mod-ink: #1d4ed8; --mod-grad: linear-gradient(135deg, #60a5fa, #1d4ed8); }
-  .lps-mod-2 { --mod-soft: #ffedd5; --mod-ink: #c2410c; --mod-grad: linear-gradient(135deg, #fdba74, #ea580c); }
-  .lps-mod-3 { --mod-soft: #d1fae5; --mod-ink: #047857; --mod-grad: linear-gradient(135deg, #6ee7b7, #059669); }
-  .lps-mod-4 { --mod-soft: #ffe4e6; --mod-ink: #be123c; --mod-grad: linear-gradient(135deg, #fda4af, #e11d48); }
-  .lps-mod-5 { --mod-soft: #e0f2fe; --mod-ink: #0369a1; --mod-grad: linear-gradient(135deg, #7dd3fc, #0284c7); }
+  .lps-mod-0 { --mod-soft: #E5F0FF; --mod-ink: #1444FF; --mod-grad: linear-gradient(135deg, #7DA3FF, #1444FF); }
+  .lps-mod-1 { --mod-soft: #D5EDFF; --mod-ink: #0039D9; --mod-grad: linear-gradient(135deg, #56A1FF, #0039D9); }
+  .lps-mod-2 { --mod-soft: #FFEFD3; --mod-ink: #B34400; --mod-grad: linear-gradient(135deg, #FFC06D, #E05500); }
+  .lps-mod-3 { --mod-soft: #D4F1E1; --mod-ink: #1E7A4A; --mod-grad: linear-gradient(135deg, #A9E3C3, #27975C); }
+  .lps-mod-4 { --mod-soft: #FCDCDD; --mod-ink: #AB252A; --mod-grad: linear-gradient(135deg, #F8B9BB, #CF3036); }
+  .lps-mod-5 { --mod-soft: #E8F5FF; --mod-ink: #0039D9; --mod-grad: linear-gradient(135deg, #99D3FF, #56A1FF); }
 
   /* A progress ring. */
   .lps-ring-track {
-    stroke: rgb(15 23 42 / 0.09);
+    stroke: rgb(26 26 26 / 0.09);
   }
   .lps-ring-value {
     transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1);
@@ -2066,8 +1677,8 @@
     background:
       radial-gradient(420px 260px at 50% 0%, rgb(var(--lp-a1, 79 70 229) / 0.55), transparent 70%),
       radial-gradient(380px 300px at 50% 100%, rgb(var(--lp-a2, 147 51 234) / 0.35), transparent 70%),
-      linear-gradient(180deg, #121637 0%, #0b1026 100%);
-    box-shadow: 0 0 40px -18px rgb(15 23 42 / 0.8);
+      linear-gradient(180deg, #1A1A1A 0%, #111111 100%);
+    box-shadow: 0 0 40px -18px rgb(26 26 26 / 0.8);
   }
   .lps-rail-inner {
     @apply flex h-full min-h-0 w-full flex-col overflow-y-auto overflow-x-hidden;
@@ -2075,12 +1686,12 @@
   .lps-rail-new {
     @apply flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-3 text-[14px] font-bold transition-transform duration-200;
     background: #fff;
-    color: #312e81;
+    color: #00158F;
     box-shadow: 0 12px 24px -14px rgb(0 0 0 / 0.7);
   }
   .lps-rail-new:hover {
     transform: translateY(-1px);
-    background: #eef2ff;
+    background: #F2F5FA;
   }
   .lps-rail-link {
     @apply relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[14.5px] font-semibold transition-colors;
@@ -2117,8 +1728,8 @@
   }
   .lps-rail .lps-count-attention,
   .lps-bar .lps-count-attention {
-    background: #fbbf24;
-    color: #451a03;
+    background: #FFC53D;
+    color: #401800;
   }
   .lps-rail-quiet {
     @apply min-h-[40px] text-[13.5px] font-medium;
@@ -2194,13 +1805,13 @@
     width: calc(100% - 52px);
     height: 5px;
     border-radius: 5px;
-    background: repeating-linear-gradient(90deg, #cfd5e4 0 8px, transparent 8px 14px);
+    background: repeating-linear-gradient(90deg, #D3D3D3 0 8px, transparent 8px 14px);
   }
   .lps-jn[data-state='done']:not(:last-child)::before {
-    background: linear-gradient(90deg, #34d399, #10b981);
+    background: linear-gradient(90deg, #78D1A1, #32B771);
   }
   .lps-jn[data-state='current']:not(:last-child)::before {
-    background: linear-gradient(90deg, rgb(var(--lp-a1, 79 70 229) / 0.7), #cfd5e4);
+    background: linear-gradient(90deg, rgb(var(--lp-a1, 79 70 229) / 0.7), #D3D3D3);
   }
   .lps-jn-hit {
     @apply relative flex w-full flex-col items-center gap-1 rounded-2xl px-1.5 pb-2 text-center transition-colors;
@@ -2211,12 +1822,12 @@
   .lps-jn-dot {
     @apply relative z-[1] grid h-[46px] w-[46px] place-items-center rounded-full transition-transform duration-200;
     background: #fff;
-    border: 2px solid #cfd5e4;
+    border: 2px solid #D3D3D3;
     color: var(--lps-muted);
-    box-shadow: 0 6px 14px -10px rgb(15 23 42 / 0.5);
+    box-shadow: 0 6px 14px -10px rgb(26 26 26 / 0.5);
   }
   .lps-jn[data-state='done'] .lps-jn-dot {
-    background: linear-gradient(135deg, #34d399, #059669);
+    background: linear-gradient(135deg, #78D1A1, #27975C);
     border-color: transparent;
     color: #fff;
   }
@@ -2230,14 +1841,14 @@
     box-shadow: 0 0 0 4px rgb(var(--lp-a1, 79 70 229) / 0.22), 0 14px 26px -12px rgb(var(--lp-a1, 79 70 229) / 0.9);
     animation: lps-glow 2.4s ease-in-out infinite;
   }
-  .lps-jn[data-state='review'] .lps-jn-dot { border-color: #8b5cf6; color: #6d28d9; background: #f5f3ff; }
-  .lps-jn[data-state='attention'] .lps-jn-dot { border-color: #f59e0b; color: #b45309; background: #fffbeb; }
-  .lps-jn[data-state='next'] .lps-jn-dot { border-color: #93c5fd; color: #1d4ed8; background: #eff6ff; }
-  .lps-jn[data-state='later'] .lps-jn-dot { border-style: dashed; color: #7c8799; }
-  .lps-jn[data-state='skipped'] .lps-jn-dot { border-style: dashed; color: #94a3b8; background: #f8fafc; }
+  .lps-jn[data-state='review'] .lps-jn-dot { border-color: #3F74FF; color: #1444FF; background: #F2F5FA; }
+  .lps-jn[data-state='attention'] .lps-jn-dot { border-color: #FF9A32; color: #B34400; background: #FFFAEB; }
+  .lps-jn[data-state='next'] .lps-jn-dot { border-color: #85C5FF; color: #0039D9; background: #F2F5FA; }
+  .lps-jn[data-state='later'] .lps-jn-dot { border-style: dashed; color: #727272; }
+  .lps-jn[data-state='skipped'] .lps-jn-dot { border-style: dashed; color: #A3A3A3; background: #F5F5F5; }
   .lps-jn[data-selected='true'] .lps-jn-hit {
     background: #fff;
-    box-shadow: 0 0 0 1.5px rgb(var(--lp-a1, 79 70 229) / 0.35), 0 16px 30px -22px rgb(30 27 75 / 0.6);
+    box-shadow: 0 0 0 1.5px rgb(var(--lp-a1, 79 70 229) / 0.35), 0 16px 30px -22px rgb(39 39 39 / 0.6);
   }
   .lps-jn-num {
     @apply mt-1 text-[11px] font-bold;
@@ -2283,15 +1894,15 @@
   }
 
   [dir='rtl'] .lps-jn[data-state='current']:not(:last-child)::before {
-    background: linear-gradient(270deg, rgb(var(--lp-a1, 79 70 229) / 0.7), #cfd5e4);
+    background: linear-gradient(270deg, rgb(var(--lp-a1, 79 70 229) / 0.7), #D3D3D3);
   }
   [dir='rtl'] .lps-jn[data-state='done']:not(:last-child)::before {
-    background: linear-gradient(270deg, #34d399, #10b981);
+    background: linear-gradient(270deg, #78D1A1, #32B771);
   }
   /* The chosen station's detail, right under the road. */
   .lps-stage-detail {
     @apply mx-3 mb-3 mt-1 rounded-2xl px-4 py-4 sm:mx-4 sm:mb-4 sm:px-5;
-    background: linear-gradient(160deg, rgb(var(--lp-a1, 79 70 229) / 0.08), rgb(var(--lp-a2, 147 51 234) / 0.04) 60%, #f6f7fb);
+    background: linear-gradient(160deg, rgb(var(--lp-a1, 79 70 229) / 0.08), rgb(var(--lp-a2, 147 51 234) / 0.04) 60%, #F2F5FA);
     border: 1px solid rgb(var(--lp-a1, 79 70 229) / 0.14);
   }
 
@@ -2299,10 +1910,10 @@
     @apply absolute z-[2] grid h-9 w-9 place-items-center rounded-full bg-white;
     top: 36px;
     color: var(--lps-ink);
-    box-shadow: 0 8px 20px -8px rgb(15 23 42 / 0.45), inset 0 0 0 1px #d3d9e8;
+    box-shadow: 0 8px 20px -8px rgb(26 26 26 / 0.45), inset 0 0 0 1px #B3DDFF;
   }
   .lps-journey-arrow:hover {
-    background: #eef2ff;
+    background: #F2F5FA;
   }
   .lps-journey-arrow-start {
     inset-inline-start: 2px;
@@ -2337,11 +1948,11 @@
      reports) use the workspace kit; inside the module it wears the glass. */
   body.lp-theme .lps .card {
     background: #fff;
-    border-color: #e6e8ec;
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+    border-color: #E6E6E6;
+    box-shadow: 0 1px 2px rgb(26 26 26 / 0.03);
   }
   body.lp-theme .lps [class~='rounded-2xl'][class~='bg-white'][class~='border-surface-line'] {
-    border-color: #e6e8ec;
+    border-color: #E6E6E6;
   }
   body.lp-theme .lps .btn-primary {
     background: var(--lps-action);
@@ -2386,9 +1997,334 @@
     }
   }
 
+  /* ── E-Learning Production on the design system (2026-12-07) ───────
+     The layers above (vivid, clearer canvas, side rail, journey map) were
+     made for a colourful module. The workspace now follows the brand
+     guidelines (docs/DESIGN_SYSTEM.md), and this block — last, so it wins —
+     settles them: the Soft Blue Gray page, white sheets on hairlines, a white
+     rail, Brand Blue for the current place and the primary action, and
+     colour only where it carries a state. */
+  .lps {
+    --lp-a1: 0 70 255;
+    --lp-a2: 0 57 217;
+    --lps-panel: #fff;
+    --lps-line: #E6E6E6;
+    --lps-line-strong: #D3D3D3;
+    --lps-muted: #5A5A5A;
+    --lps-accent: #0046FF;
+    --lps-accent-strong: #0039D9;
+    --lps-accent-soft: #E8F5FF;
+    --lps-ok-soft: #EDF9F2;
+    --lps-danger-soft: #FDF0F0;
+    --lps-grad: #0046FF;
+    --lps-action: #0046FF;
+    --lps-action-strong: #0039D9;
+    --lps-tab-active: #0046FF;
+    background: #F2F5FA;
+  }
+  .lps-canvas {
+    background-image: none;
+  }
+  .lps-panel,
+  .lps-card,
+  .lps-side,
+  .lps-module,
+  .lps-disclosure,
+  .lps-task-card {
+    border-color: #E6E6E6;
+    box-shadow: 0 1px 2px rgb(26 26 26 / 0.04), 0 4px 16px -8px rgb(26 26 26 / 0.1);
+  }
+
+  /* Primary action: solid Brand Blue, no sheen. */
+  .lps-btn-primary,
+  .lps-btn-primary:hover:not(:disabled) {
+    background: #0046FF;
+    box-shadow: none;
+    filter: none;
+  }
+  .lps-btn-primary:hover:not(:disabled) {
+    background: #0039D9;
+  }
+  .lps-btn-primary::after {
+    display: none;
+  }
+
+  /* Page header: a white sheet, the title in Neutral Dark. */
+  .lps-hero-band {
+    color: #1A1A1A;
+    background: #fff;
+    border: 1px solid #E6E6E6;
+    box-shadow: 0 1px 2px rgb(26 26 26 / 0.04), 0 4px 16px -8px rgb(26 26 26 / 0.1);
+    animation: none;
+  }
+  .lps-hero-deco,
+  .lps-hero-orb,
+  .lps-hero-grid {
+    display: none;
+  }
+  .lps-hero-title {
+    color: #1A1A1A;
+    text-shadow: none;
+  }
+  .lps-hero-sub {
+    color: #5A5A5A;
+  }
+  .lps-hero-back {
+    color: #5A5A5A;
+  }
+  .lps-hero-back:hover {
+    color: #0046FF;
+  }
+  .lps-hero-chip {
+    background: #F2F5FA;
+    box-shadow: inset 0 0 0 1px #E6E6E6;
+    color: #404040;
+  }
+  button.lps-hero-chip:hover,
+  a.lps-hero-chip:hover {
+    transform: none;
+    background: #E8F5FF;
+    box-shadow: inset 0 0 0 1px #B3DDFF;
+  }
+  .lps-hero-chip strong {
+    color: #1A1A1A;
+  }
+  .lps-hero-chip-alert {
+    background: #FDF0F0;
+    color: #AB252A;
+    box-shadow: inset 0 0 0 1px #F8B9BB;
+  }
+  .lps-hero-chip-alert strong {
+    color: #AB252A;
+  }
+  .lps-hero-band .lps-btn,
+  .lps-hero-band .lps-btn-quiet {
+    background: #fff;
+    border-color: #E6E6E6;
+    color: #1A1A1A;
+  }
+  .lps-hero-band .lps-btn:hover:not(:disabled),
+  .lps-hero-band .lps-btn-quiet:hover:not(:disabled) {
+    background: #F5F5F5;
+  }
+  .lps-hero-band .lps-btn-primary,
+  .lps-hero-band .lps-btn-primary:hover:not(:disabled) {
+    background: #0046FF;
+    border-color: transparent;
+    color: #fff;
+  }
+  .lps-hero-band .lps-input {
+    border-color: #E6E6E6;
+    box-shadow: none;
+  }
+  .lps-hero-band .lps-dot {
+    background: #EEEEEE;
+  }
+
+  /* The side rail: white on a hairline, like every other module's. */
+  .lps-rail {
+    color: #1A1A1A;
+    background: #fff;
+    box-shadow: inset -1px 0 0 #E6E6E6;
+  }
+  [dir='rtl'] .lps-rail {
+    box-shadow: inset 1px 0 0 #E6E6E6;
+  }
+  .lps-rail-new {
+    background: #0046FF;
+    color: #fff;
+    box-shadow: none;
+  }
+  .lps-rail-new:hover {
+    transform: none;
+    background: #0039D9;
+  }
+  .lps-rail-link {
+    color: #5A5A5A;
+  }
+  .lps-rail-link:hover {
+    color: #1A1A1A;
+    background: #F5F5F5;
+  }
+  .lps-rail-link[aria-current='page'] {
+    color: #0039D9;
+  }
+  .lps-rail-pill {
+    background: #E8F5FF;
+    box-shadow: none;
+  }
+  .lps-rail-pill::before {
+    display: none;
+  }
+  .lps-rail .lps-count {
+    background: #EEEEEE;
+    color: #404040;
+  }
+  .lps-rail-quiet {
+    color: #5A5A5A;
+  }
+  .lps-rail-label {
+    color: #727272;
+  }
+  .lps-rail-course {
+    color: #5A5A5A;
+  }
+  .lps-rail-course:hover,
+  .lps-rail-course[aria-current='page'] {
+    color: #1A1A1A;
+    background: #F5F5F5;
+  }
+
+  /* The module bar (top variant): white too. */
+  .lps-bar {
+    color: #1A1A1A;
+    background: #fff;
+    border-color: #E6E6E6;
+    box-shadow: none;
+  }
+  .lps-bar .lps-place {
+    color: #5A5A5A;
+  }
+  .lps-bar .lps-place:hover,
+  .lps-bar .lps-place[aria-current='page'] {
+    color: #0039D9;
+  }
+  .lps-place-pill {
+    background: #E8F5FF;
+    box-shadow: none;
+  }
+  .lps-bar .lps-count {
+    background: #EEEEEE;
+    color: #404040;
+  }
+  .lps-bar .lps-btn-quiet {
+    color: #5A5A5A;
+  }
+  .lps-bar .lps-btn-quiet:hover:not(:disabled) {
+    background: #F5F5F5;
+    color: #1A1A1A;
+  }
+  .lps-bar .lps-btn-primary {
+    background: #0046FF;
+    color: #fff;
+    box-shadow: none;
+  }
+
+  /* Section icons: a tint and a readable foreground, by tone. */
+  .lps-icon-chip {
+    box-shadow: none;
+  }
+  .lps-icon-violet,
+  .lps-icon-blue { background: #E8F5FF; color: #0046FF; }
+  .lps-icon-orange { background: #FFF8EC; color: #B34400; }
+  .lps-icon-green { background: #EDF9F2; color: #1E7A4A; }
+  .lps-icon-rose { background: #FDF0F0; color: #CF3036; }
+  .lps-icon-slate { background: #EEEEEE; color: #5A5A5A; }
+
+  .lps-tint-green { background: #EDF9F2; color: #185E3A; }
+  .lps-tint-violet,
+  .lps-tint-blue { background: #E8F5FF; color: #00168F; }
+  .lps-tint-rose { background: #FDF0F0; color: #AB252A; }
+  .lps-tint-orange { background: #FFF8EC; color: #8A3500; }
+
+  /* Modules: one Brand Blue numbering, told apart by number and title. */
+  .lps-mod-0,
+  .lps-mod-1,
+  .lps-mod-2,
+  .lps-mod-3,
+  .lps-mod-4,
+  .lps-mod-5 {
+    --mod-soft: #F2F5FA;
+    --mod-ink: #0046FF;
+    --mod-grad: #0046FF;
+  }
+  .lps-module-head {
+    background: #F2F5FA;
+  }
+  .lps-module-num {
+    box-shadow: none;
+  }
+
+  /* Actions by what they do: solid fills that keep white text at AA. */
+  .lps-act {
+    box-shadow: none;
+  }
+  .lps-act-review,
+  .lps-act-assign { background: #0046FF; }
+  .lps-act-fix { background: #B34400; }
+  .lps-act-publish { background: #1E7A4A; }
+
+  /* States and progress: flat fills, no glow, no shimmer. */
+  .lps-tl-item[data-state='DONE']:not(:last-child)::after { background: #A9E3C3; }
+  .lps-tl-item[data-current='true'] > .lps-tl-head {
+    background: #E8F5FF;
+    box-shadow: inset 0 0 0 1px #B3DDFF;
+  }
+  .lps-tl-item[data-state='DONE'] .lps-tl-dot { background: #32B771; }
+  .lps-tl-item[data-current='true'] .lps-tl-dot {
+    background: #0046FF;
+    animation: none;
+  }
+  .lps-tl-mini > span { background: #32B771; }
+  .lps-meter > span::after {
+    display: none;
+  }
+  .lps-track > span[data-current='true'],
+  .lps-step-mark-review {
+    animation: none;
+  }
+  .lps-step-link-active {
+    background: #0046FF;
+    box-shadow: none;
+  }
+  .lps-step-link-active .lps-step-mark:not(.lps-step-mark-done) {
+    color: #0046FF;
+  }
+  .lps-card:hover {
+    transform: none;
+    border-color: #B3DDFF;
+    box-shadow: 0 1px 2px rgb(26 26 26 / 0.04), 0 8px 20px -12px rgb(26 26 26 / 0.18);
+  }
+  .lps-card:hover .lps-card-icon {
+    transform: none;
+  }
+  .lps-task-card:hover {
+    transform: none;
+    border-color: #B3DDFF;
+    box-shadow: none;
+  }
+  .lps-jn[data-state='done']:not(:last-child)::before,
+  [dir='rtl'] .lps-jn[data-state='done']:not(:last-child)::before { background: #32B771; }
+  .lps-jn[data-state='current']:not(:last-child)::before,
+  [dir='rtl'] .lps-jn[data-state='current']:not(:last-child)::before { background: #D3D3D3; }
+  .lps-jn[data-state='done'] .lps-jn-dot { background: #32B771; }
+  .lps-jn[data-state='current'] .lps-jn-dot {
+    background: #0046FF;
+    box-shadow: 0 0 0 4px #D5EDFF;
+    animation: none;
+  }
+  .lps-jn[data-state='current'] .lps-jn-label { color: #0039D9; }
+  .lps-jn[data-selected='true'] .lps-jn-hit {
+    box-shadow: 0 0 0 1.5px #B3DDFF;
+  }
+  .lps-jn-flag {
+    background: #0046FF;
+    box-shadow: none;
+  }
+  .lps-jn-flag::after {
+    background: #0046FF;
+  }
+  .lps-stage-detail {
+    background: #F2F5FA;
+    border-color: #E6E6E6;
+  }
+  .lps-journey-arrow {
+    box-shadow: 0 1px 2px rgb(26 26 26 / 0.06), inset 0 0 0 1px #E6E6E6;
+  }
+
   /* Loading placeholder that doesn't flash — used while the grid resolves. */
   .skeleton {
-    @apply relative overflow-hidden rounded-xl bg-slate-200/70;
+    @apply relative overflow-hidden rounded-xl bg-neutral-200/70;
   }
   .skeleton::after {
     @apply absolute inset-0 animate-shimmer bg-gradient-to-r from-transparent via-white/60 to-transparent;
@@ -2469,8 +2405,8 @@
 }
 
 @keyframes lps-pulse {
-  0% { box-shadow: 0 0 0 0 rgb(244 63 94 / 0.5); }
-  100% { box-shadow: 0 0 0 8px rgb(244 63 94 / 0); }
+  0% { box-shadow: 0 0 0 0 rgb(229 72 77 / 0.5); }
+  100% { box-shadow: 0 0 0 8px rgb(229 72 77 / 0); }
 }
 
 @keyframes lps-row {

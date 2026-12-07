@@ -238,7 +238,7 @@ export function Management() {
         </div>
 
         {error && (
-          <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-[12.5px] font-semibold text-rose-700">
+          <p className="rounded-xl bg-danger-50 px-3.5 py-2.5 text-[12.5px] font-semibold text-danger-700">
             {error}
           </p>
         )}
@@ -322,7 +322,7 @@ function Tile({
         <p
           className={cx(
             'ltr mt-0.5 text-[26px] font-black leading-none tabular-nums',
-            urgent ? 'text-rose-600' : warn ? 'text-amber-600' : 'text-ink'
+            urgent ? 'text-danger-600' : warn ? 'text-warning-600' : 'text-ink'
           )}
         >
           {value}
@@ -331,7 +331,7 @@ function Tile({
       <span
         className={cx(
           'grid h-9 w-9 shrink-0 place-items-center rounded-xl',
-          urgent ? 'bg-rose-50 text-rose-600' : warn ? 'bg-amber-50 text-amber-600' : 'bg-surface-sunken text-ink-muted'
+          urgent ? 'bg-danger-50 text-danger-600' : warn ? 'bg-warning-50 text-warning-600' : 'bg-surface-sunken text-ink-muted'
         )}
       >
         <Icon size={17} />

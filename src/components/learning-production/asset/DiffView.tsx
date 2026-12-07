@@ -21,8 +21,8 @@ export function DiffSegments({ before, after }: { before: string; after: string 
         <span
           key={index}
           className={cx(
-            segment.type === 'insert' && 'rounded bg-green-100 text-green-900',
-            segment.type === 'delete' && 'rounded bg-red-100 text-red-800 line-through'
+            segment.type === 'insert' && 'rounded bg-success-100 text-success-900',
+            segment.type === 'delete' && 'rounded bg-danger-100 text-danger-800 line-through'
           )}
         >
           {segment.text}
@@ -71,8 +71,8 @@ export function DiffView({ versionId, onClose }: { versionId: string; onClose: (
           ))}
         </select>
         <span className="ms-auto flex items-center gap-2 text-[12px]">
-          <span className="rounded bg-green-100 px-1.5 text-green-900">{t('lp.versions.added')}</span>
-          <span className="rounded bg-red-100 px-1.5 text-red-800 line-through">{t('lp.versions.removed')}</span>
+          <span className="rounded bg-success-100 px-1.5 text-success-900">{t('lp.versions.added')}</span>
+          <span className="rounded bg-danger-100 px-1.5 text-danger-800 line-through">{t('lp.versions.removed')}</span>
         </span>
       </div>
       {!before || !after ? (
@@ -100,8 +100,8 @@ export function DiffView({ versionId, onClose }: { versionId: string; onClose: (
               key={entry.id}
               className={cx(
                 'rounded-xl border p-3',
-                entry.status === 'added' && 'border-green-200 bg-green-50/60',
-                entry.status === 'removed' && 'border-red-200 bg-red-50/60',
+                entry.status === 'added' && 'border-success-200 bg-success-50/60',
+                entry.status === 'removed' && 'border-danger-200 bg-danger-50/60',
                 entry.status === 'same' && 'border-surface-line opacity-70'
               )}
             >

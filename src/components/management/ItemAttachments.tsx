@@ -123,7 +123,7 @@ export function ItemAttachments({
                     type="button"
                     onClick={() => drop(file)}
                     aria-label={`حذف ${file.name}`}
-                    className="absolute -top-1.5 -end-1.5 grid h-6 w-6 place-items-center rounded-full bg-white text-ink-faint shadow-card transition-colors hover:bg-rose-50 hover:text-rose-600"
+                    className="absolute -top-1.5 -end-1.5 grid h-6 w-6 place-items-center rounded-full bg-white text-ink-faint shadow-card transition-colors hover:bg-danger-50 hover:text-danger-600"
                   >
                     <Trash2 size={12} />
                   </button>
@@ -146,7 +146,7 @@ export function ItemAttachments({
                     type="button"
                     onClick={() => drop(file)}
                     aria-label={`حذف ${file.name}`}
-                    className="text-ink-faint transition-colors hover:text-rose-600"
+                    className="text-ink-faint transition-colors hover:text-danger-600"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -184,7 +184,7 @@ export function ItemAttachments({
 
       {preview && (
         <div
-          className="fixed inset-0 z-[80] grid place-items-center bg-navy/80 p-4"
+          className="fixed inset-0 z-[80] grid place-items-center bg-ink/80 p-4"
           onClick={() => setPreview(null)}
           role="dialog"
           aria-modal="true"

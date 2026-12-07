@@ -396,7 +396,7 @@ function TeamCard({ detail, onOpen }: { detail: CourseDetail; onOpen: () => void
               const person = detail.people[member.userId];
               return (
                 <span key={member.userId} className="rounded-full ring-2 ring-white" title={person?.name}>
-                  <Avatar name={person?.name ?? '?'} color={person?.avatarColor ?? '#94A3B8'} size={30} />
+                  <Avatar name={person?.name ?? '?'} color={person?.avatarColor ?? '#A3A3A3'} size={30} />
                 </span>
               );
             })}

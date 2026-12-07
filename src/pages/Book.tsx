@@ -316,7 +316,7 @@ function Confirmed({
 }) {
   return (
     <div className="grid gap-4 py-4 text-center">
-      <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+      <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-success-50 text-success-600">
         <CheckCircle2 size={30} />
       </span>
       <div>
@@ -403,7 +403,7 @@ function ManageBooking() {
         <span
           className={cx(
             'mx-auto grid h-14 w-14 place-items-center rounded-full',
-            cancelled ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'
+            cancelled ? 'bg-danger-50 text-danger-600' : 'bg-success-50 text-success-600'
           )}
         >
           {cancelled ? <AlertCircle size={30} /> : <CheckCircle2 size={30} />}
@@ -437,7 +437,7 @@ function ManageBooking() {
             type="button"
             onClick={cancel}
             disabled={working}
-            className="btn btn-ghost w-full justify-center text-rose-600 hover:bg-rose-50"
+            className="btn btn-ghost w-full justify-center text-danger-600 hover:bg-danger-50"
           >
             {working ? <Spinner size={14} /> : null}
             إلغاء الموعد
@@ -552,7 +552,7 @@ const Notice = ({ tone, text }: { tone: 'bad' | 'soft'; text: string }) => (
   <p
     className={cx(
       'flex items-start gap-2 rounded-2xl px-3 py-3 text-[12.5px] font-semibold',
-      tone === 'bad' ? 'bg-rose-50 text-rose-700' : 'bg-surface-sunken text-ink-muted'
+      tone === 'bad' ? 'bg-danger-50 text-danger-700' : 'bg-surface-sunken text-ink-muted'
     )}
   >
     <AlertCircle size={15} className="mt-px shrink-0" />

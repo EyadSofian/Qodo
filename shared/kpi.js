@@ -60,11 +60,11 @@ const CHECK_VALUES = new Map(KPI_CHECK_STATES.map((state) => [state.id, state.va
  * working out which of them is better.
  */
 export const KPI_RATINGS = [
-  { id: 'excellent', min: 90, ar: 'ممتاز', en: 'Excellent', color: '#16A34A' },
-  { id: 'very_good', min: 80, ar: 'جيد جداً', en: 'Very good', color: '#65A30D' },
-  { id: 'good', min: 70, ar: 'جيد', en: 'Good', color: '#F59E0B' },
-  { id: 'fair', min: 60, ar: 'مقبول', en: 'Fair', color: '#EA580C' },
-  { id: 'weak', min: -Infinity, ar: 'ضعيف', en: 'Weak', color: '#DC2626' },
+  { id: 'excellent', min: 90, ar: 'ممتاز', en: 'Excellent', color: '#27975C' },
+  { id: 'very_good', min: 80, ar: 'جيد جداً', en: 'Very good', color: '#32B771' },
+  { id: 'good', min: 70, ar: 'جيد', en: 'Good', color: '#FF9A32' },
+  { id: 'fair', min: 60, ar: 'مقبول', en: 'Fair', color: '#E05500' },
+  { id: 'weak', min: -Infinity, ar: 'ضعيف', en: 'Weak', color: '#CF3036' },
 ];
 
 export const KPI_STATUSES = ['draft', 'final'];

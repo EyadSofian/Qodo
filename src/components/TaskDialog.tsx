@@ -557,7 +557,7 @@ export function TaskDialog({
         <CreditSplitEditor
           people={assigneeIds.map((id) => {
             const person = directory.find((item) => item.id === id);
-            return { id, name: person?.name ?? '—', avatarColor: person?.avatarColor ?? '#94A3B8' };
+            return { id, name: person?.name ?? '—', avatarColor: person?.avatarColor ?? '#A3A3A3' };
           })}
           shares={effectiveShares}
           total={splitTotal}

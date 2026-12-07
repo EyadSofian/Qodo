@@ -276,7 +276,7 @@ function LiveAlert({
           <button
             type="button"
             onClick={onOpen}
-            className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-xl bg-navy px-3.5 py-2 text-[12px] font-bold text-white shadow-sm transition hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+            className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-xl bg-ink px-3.5 py-2 text-[12px] font-bold text-white shadow-sm transition hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
           >
             {openLabel}
             <OpenIcon size={14} aria-hidden />

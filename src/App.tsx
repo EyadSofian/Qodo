@@ -362,7 +362,7 @@ function LegacyEmployeeRedirect() {
 /**
  * A tab's loading frame.
  *
- * Deliberately not `<Splash />` — that is the full-screen navy sign-in splash,
+ * Deliberately not `<Splash />` — that is the full-screen Brand Blue sign-in splash,
  * and showing it while a tab chunk arrives would make switching tabs look like
  * signing out and back in.
  */
@@ -382,11 +382,11 @@ function Suspended({ children }: { children: ReactNode }) {
 
 function Splash() {
   return (
-    <div className="grid min-h-[100dvh] place-items-center bg-navy">
+    <div className="grid min-h-[100dvh] place-items-center bg-brand-500">
       <div className="flex flex-col items-center gap-4">
-        <LogoMark size={54} className="animate-pop-in" />
+        <LogoMark size={64} tone="white" className="animate-pop-in" />
         <span className="h-1 w-24 overflow-hidden rounded-full bg-white/15">
-          <span className="skeleton block h-full w-full !bg-white/30" />
+          <span className="skeleton block h-full w-full !bg-white" />
         </span>
       </div>
     </div>

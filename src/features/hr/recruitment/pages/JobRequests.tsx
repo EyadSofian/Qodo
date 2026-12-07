@@ -80,7 +80,7 @@ export function JobRequests() {
       sort: (row) => row.title,
       cell: (row) => (
         <div className="min-w-0">
-          <p className="hr-bidi truncate font-bold text-navy">{row.title || t('بدون عنوان', 'Untitled')}</p>
+          <p className="hr-bidi truncate font-bold text-ink">{row.title || t('بدون عنوان', 'Untitled')}</p>
           <p className="truncate text-[11.5px] text-ink-faint">{row.reference} · {row.department || '—'}</p>
         </div>
       ),
@@ -95,7 +95,7 @@ export function JobRequests() {
       ) : <span className="text-ink-faint">—</span>,
     },
     { key: 'sla', header: 'SLA', cell: (row) => <SlaMeter sla={row.slaSnapshot} source={row.source} compact /> },
-    { key: 'requested', header: t('بواسطة', 'Requested by'), sort: (row) => row.requestedByName, cell: (row) => <span className="text-[12.5px] text-[#5A6C82]">{row.requestedByName || '—'}</span>, hideOnCard: true },
+    { key: 'requested', header: t('بواسطة', 'Requested by'), sort: (row) => row.requestedByName, cell: (row) => <span className="text-[12.5px] text-[#727272]">{row.requestedByName || '—'}</span>, hideOnCard: true },
     { key: 'updated', header: t('آخر تحديث', 'Updated'), sort: (row) => row.updatedAt, cell: (row) => <span className="text-[12px] text-ink-faint">{date(row.updatedAt, lang)}</span>, hideOnCard: true },
     ...(archived && canManageArchive && !fromOdoo ? [{ key: 'restore', header: t('الإجراء', 'Action'), cell: (row: JobRequest) => <button type="button" className="btn-secondary btn-sm" disabled={Boolean(restoring)} onClick={() => void restore(row.id)}><RotateCcw size={14} />{restoring === row.id ? t('جارٍ الاسترجاع…', 'Restoring…') : t('استرجاع', 'Restore')}</button> }] : []),
   ];
@@ -120,8 +120,8 @@ export function JobRequests() {
           label={t('حالة الطلب', 'Request status')}
           layoutId="job-request-status"
         />}
-        {!archived && <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[12.5px] font-semibold text-[#5A6C82]">
-          <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-brand-600" checked={mine} onChange={(event) => set('scope', event.target.checked ? 'mine' : null)} />
+        {!archived && <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[12.5px] font-semibold text-[#727272]">
+          <input type="checkbox" className="h-4 w-4 rounded border-neutral-300 text-brand-600" checked={mine} onChange={(event) => set('scope', event.target.checked ? 'mine' : null)} />
           {t('طلباتي فقط', 'Only my requests')}
         </label>}
         <div className="relative lg:ms-auto lg:w-72">

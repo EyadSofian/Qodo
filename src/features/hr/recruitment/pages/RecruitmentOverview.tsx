@@ -147,22 +147,22 @@ export function RecruitmentOverview() {
         <Card>
           <SectionTitle title={t('يحتاج انتباهاً الآن', 'Needs attention now')} action={data.alerts.length > attention.length ? <button type="button" className="text-brand-600 hover:underline" onClick={alertCenter.openDrawer}>{t('كل التنبيهات', 'All alerts')}</button> : null} />
           {attention.length === 0 ? (
-            <div className="flex items-center gap-3 rounded-xl bg-emerald-50 px-4 py-3 text-[13px] font-semibold text-emerald-700">
+            <div className="flex items-center gap-3 rounded-xl bg-success-50 px-4 py-3 text-[13px] font-semibold text-success-700">
               <CheckCircle2 size={18} aria-hidden="true" />
               {t('لا توجد وظيفة متأخرة ولا سعة ممتلئة.', 'Nothing overdue and no recruiter at a limit.')}
             </div>
           ) : (
-            <ul className="divide-y divide-[#EEF2F7]">
+            <ul className="divide-y divide-[#F2F5FA]">
               {attention.map((alert) => {
                 const Icon = SEVERITY_ICON[alert.severity];
                 const tone = SEVERITY_TONE[alert.severity];
                 return (
                   <li key={alert.id}>
-                    <Link to={alert.link} className="flex items-start gap-3 py-3 hover:bg-[#F9FBFD]">
+                    <Link to={alert.link} className="flex items-start gap-3 py-3 hover:bg-[#FFFFFF]">
                       <span className={cx('mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg', TONE[tone].bg, TONE[tone].text)}><Icon size={16} aria-hidden="true" /></span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-bold text-navy">{pick(alert.title)}</span>
-                        <span className="block text-[12.5px] leading-5 text-[#5A6C82]">{pick(alert.body)}</span>
+                        <span className="block text-[13px] font-bold text-ink">{pick(alert.title)}</span>
+                        <span className="block text-[12.5px] leading-5 text-[#727272]">{pick(alert.body)}</span>
                       </span>
                       <ArrowUpRight size={15} className="mt-1 shrink-0 text-ink-faint rtl:-scale-x-100" aria-hidden="true" />
                     </Link>
@@ -183,15 +183,15 @@ export function RecruitmentOverview() {
               { label: t('أُغلقت هذا الشهر', 'Closed this month'), value: s.completedThisMonth, to: '/hr/recruitment/requests?status=completed' },
             ].map((row) => (
               <li key={row.label}>
-                <Link to={row.to} className="flex items-center justify-between gap-3 rounded-xl border border-[#EEF2F7] px-3.5 py-2.5 hover:border-brand-200 hover:bg-[#F7FAFD]">
-                  <span className="flex items-center gap-2 text-[13px] font-semibold text-navy"><ClipboardCheck size={15} className="text-ink-faint" aria-hidden="true" />{row.label}</span>
-                  <span className="text-[16px] font-bold tabular-nums text-navy">{row.value}</span>
+                <Link to={row.to} className="flex items-center justify-between gap-3 rounded-xl border border-[#F2F5FA] px-3.5 py-2.5 hover:border-brand-200 hover:bg-[#F5F5F5]">
+                  <span className="flex items-center gap-2 text-[13px] font-semibold text-ink"><ClipboardCheck size={15} className="text-ink-faint" aria-hidden="true" />{row.label}</span>
+                  <span className="text-[16px] font-bold tabular-nums text-ink">{row.value}</span>
                 </Link>
               </li>
             ))}
           </ul>
           {s.unclassified > 0 && (
-            <Link to="/hr/recruitment/hiring" className="mt-3 block rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800 hover:bg-amber-100">{t(`${s.unclassified} وظيفة نشطة بدون أولوية — حدّدها لتبدأ المهلة وتُحسب السعة.`, `${s.unclassified} active jobs have no priority — set one to start the deadline and count capacity.`)}</Link>
+            <Link to="/hr/recruitment/hiring" className="mt-3 block rounded-xl border border-warning-200 bg-warning-50 px-3.5 py-2.5 text-[12.5px] font-semibold text-warning-800 hover:bg-warning-100">{t(`${s.unclassified} وظيفة نشطة بدون أولوية — حدّدها لتبدأ المهلة وتُحسب السعة.`, `${s.unclassified} active jobs have no priority — set one to start the deadline and count capacity.`)}</Link>
           )}
         </Card>
       </div>

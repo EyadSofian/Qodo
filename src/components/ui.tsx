@@ -11,17 +11,17 @@ import {
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
-import { cx, initials, readableOn } from '../lib/utils';
+import { avatarTone, cx, initials } from '../lib/utils';
 
 /* ── Avatar ──────────────────────────────────────────────────────── */
 
 export function Avatar({
   name,
-  color = '#1D6FB8',
   size = 32,
   className,
 }: {
   name: string;
+  /** Ignored: the disc takes a brand tone from the name (see avatarTone). */
   color?: string;
   size?: number;
   className?: string;
@@ -32,8 +32,8 @@ export function Avatar({
       style={{
         width: size,
         height: size,
-        background: color,
-        color: readableOn(color),
+        background: avatarTone(name),
+        color: '#FFFFFF',
         fontSize: Math.max(10, Math.round(size * 0.38)),
       }}
       title={name}
@@ -112,7 +112,7 @@ export function Modal({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <div
-        className="absolute inset-0 bg-navy/40 backdrop-blur-sm animate-pop-in"
+        className="absolute inset-0 bg-ink/40 backdrop-blur-sm animate-pop-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -176,7 +176,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               className={cx(
                 'pointer-events-auto flex max-w-md items-center gap-2.5 rounded-xl px-4 py-3',
                 'text-sm font-semibold shadow-lift animate-fade-up',
-                toast.tone === 'ok' ? 'bg-navy text-white' : 'bg-status-bad text-white'
+                toast.tone === 'ok' ? 'bg-ink text-white' : 'bg-status-bad text-white'
               )}
             >
               {toast.tone === 'ok' ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
@@ -282,7 +282,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             className={cx(
               'flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors',
-              active ? 'bg-navy text-white shadow-sm' : 'text-ink-muted hover:bg-surface-sunken'
+              active ? 'bg-brand-500 text-white shadow-sm' : 'text-ink-muted hover:bg-surface-sunken'
             )}
           >
             {option.icon}

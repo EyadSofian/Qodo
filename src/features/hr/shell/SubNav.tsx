@@ -40,14 +40,14 @@ export function SubNavLayout({ items, label, layoutId }: { items: SubNavItem[]; 
               <NavLink
                 to={item.to}
                 end={item.end}
-                className={({ isActive }) => cx('relative inline-flex h-10 items-center rounded-xl px-4 text-[13px] font-semibold transition-colors duration-200', isActive ? 'text-white' : 'text-slate-600 hover:bg-white/70 hover:text-navy')}
+                className={({ isActive }) => cx('relative inline-flex h-10 items-center rounded-xl px-4 text-[13px] font-semibold transition-colors duration-200', isActive ? 'text-white' : 'text-neutral-600 hover:bg-white hover:text-ink')}
               >
                 {({ isActive }) => (
                   <>
                     {isActive && (
                       <motion.span
                         layoutId={layoutId}
-                        className="absolute inset-0 rounded-xl bg-[linear-gradient(135deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))] shadow-[0_10px_22px_-12px_rgb(var(--hr-a1)/0.9)]"
+                        className="absolute inset-0 rounded-xl bg-brand-500"
                         transition={motionPresets.spring}
                         aria-hidden="true"
                       />

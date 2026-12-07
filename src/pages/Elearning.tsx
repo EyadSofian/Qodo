@@ -394,7 +394,7 @@ function ElearningAnalysis({ version }: { version: number }) {
 
       {data?.revenueAvailable && collected && collectedPrevious && data.revenueSource && (
         <div className={cx('grid gap-4 transition-opacity', loading && 'opacity-55')}>
-          <section className="relative overflow-hidden rounded-2xl bg-navy px-5 py-5 text-white shadow-card">
+          <section className="relative overflow-hidden rounded-2xl bg-ink px-5 py-5 text-white shadow-card">
             <span className="absolute -end-12 -top-14 h-40 w-40 rounded-full border-[28px] border-white/[0.04]" />
             <div className="relative grid gap-4 lg:grid-cols-[1.35fr_1fr] lg:items-end">
               <div>

@@ -227,51 +227,44 @@ export function HRTaskCommandCenter({
   }, [category, frequency, query]);
 
   const stats = [
-    { label: t('hrOps.dueToday'), value: dueToday, icon: CalendarDays, tone: 'text-amber-700 bg-amber-50' },
-    { label: t('hrOps.overdue'), value: overdue, icon: TriangleAlert, tone: 'text-rose-700 bg-rose-50' },
-    { label: t('hrOps.inProgress'), value: inProgress, icon: Clock3, tone: 'text-sky-700 bg-sky-50' },
+    { label: t('hrOps.dueToday'), value: dueToday, icon: CalendarDays, tone: 'text-warning-700 bg-warning-50' },
+    { label: t('hrOps.overdue'), value: overdue, icon: TriangleAlert, tone: 'text-danger-700 bg-danger-50' },
+    { label: t('hrOps.inProgress'), value: inProgress, icon: Clock3, tone: 'text-info-700 bg-info-50' },
     { label: t('hrOps.awaitingReview'), value: awaitingReview, icon: FileCheck2, tone: 'text-brand-700 bg-brand-50' },
   ];
 
   return (
     <>
     <div className="grid gap-5">
-      <section className="relative overflow-hidden rounded-[28px] bg-[#073B3A] px-5 py-6 text-white shadow-lift sm:px-7 sm:py-7">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-70"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 12% 10%, rgba(94,234,212,.22), transparent 30%), radial-gradient(circle at 88% 120%, rgba(245,158,11,.23), transparent 38%)',
-          }}
-        />
+      <section className="relative rounded-3xl border border-surface-line bg-white px-5 py-6 shadow-card sm:px-7 sm:py-7">
         <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div className="max-w-2xl">
-            <span className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold tracking-wide text-brand-50">
+            <span className="mb-3 inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5 text-[11px] font-bold tracking-wide text-brand-600">
               <Sparkles size={13} />
               {t('hrOps.eyebrow')}
             </span>
-            <h2 className="text-[24px] font-extrabold leading-tight sm:text-[32px]">{t('hrOps.title')}</h2>
-            <p className="mt-2 max-w-xl text-[13px] leading-7 text-brand-50/80 sm:text-[14px]">
+            <h2 className="text-[24px] font-extrabold leading-tight text-ink sm:text-[30px]">{t('hrOps.title')}</h2>
+            <p className="mt-2 max-w-xl text-[13px] leading-7 text-ink-muted sm:text-[14px]">
               {t('hrOps.subtitle')}
             </p>
           </div>
-          <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-white/15 bg-black/10 backdrop-blur-sm">
+          <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-surface-line bg-surface-bg">
             <span className="flex items-center gap-3 px-4 py-3">
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-amber-400 text-[#073B3A]">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-500">
                 <ClipboardCheck size={22} />
               </span>
               <span>
-                <span className="block text-[10px] font-semibold text-brand-50/70">{t('hrOps.basePlan')}</span>
-                <strong className="block text-xl tabular-nums">{templates.length}</strong>
+                <span className="block text-[10px] font-semibold text-ink-faint">{t('hrOps.basePlan')}</span>
+                <strong className="block text-xl tabular-nums text-ink">{templates.length}</strong>
               </span>
             </span>
-            <span className="flex items-center gap-3 border-s border-white/10 px-4 py-3">
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-300 text-[#073B3A]">
+            <span className="flex items-center gap-3 border-s border-surface-line px-4 py-3">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-accent-50 text-accent-700">
                 <Zap size={21} />
               </span>
               <span>
-                <span className="block text-[10px] font-semibold text-brand-50/70">{t('hrOps.automatic')}</span>
-                <strong className="block text-xl tabular-nums">{automationCounts.enabled}</strong>
+                <span className="block text-[10px] font-semibold text-ink-faint">{t('hrOps.automatic')}</span>
+                <strong className="block text-xl tabular-nums text-ink">{automationCounts.enabled}</strong>
               </span>
             </span>
           </div>
@@ -338,7 +331,7 @@ export function HRTaskCommandCenter({
                 ? directory.find((person) => person.id === plan.assigneeIds[0])
                 : null;
               return (
-                <article key={item.id} className="group grid gap-3 px-4 py-4 transition-colors hover:bg-[#F7FBFA] sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start sm:px-5">
+                <article key={item.id} className="group grid gap-3 px-4 py-4 transition-colors hover:bg-[#FFFFFF] sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start sm:px-5">
                   <span className="grid h-8 w-8 place-items-center rounded-lg bg-surface-sunken font-mono text-[11px] font-bold text-ink-muted">
                     {item.sourceNumber}
                   </span>
@@ -351,10 +344,10 @@ export function HRTaskCommandCenter({
                       <span className={cx(
                         'chip !px-2 !py-0.5 text-[10px]',
                         schedule.mode === 'event'
-                          ? 'bg-slate-100 text-slate-600'
+                          ? 'bg-neutral-100 text-neutral-600'
                           : plan?.enabled
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-amber-50 text-amber-700'
+                            ? 'bg-success-50 text-success-700'
+                            : 'bg-warning-50 text-warning-700'
                       )}>
                         {schedule.mode === 'event'
                           ? t('hrOps.eventDriven')
@@ -409,10 +402,10 @@ export function HRTaskCommandCenter({
                       onClick={() => onOpen(item)}
                       className="group flex w-full items-center gap-3 rounded-xl border border-surface-line px-3 py-2.5 text-start transition-colors hover:border-brand-200 hover:bg-brand-50/40"
                     >
-                      <span className={cx('h-9 w-1 rounded-full', late ? 'bg-rose-500' : 'bg-brand-500')} />
+                      <span className={cx('h-9 w-1 rounded-full', late ? 'bg-danger-500' : 'bg-brand-500')} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[12.5px] font-bold text-ink">{item.title}</span>
-                        <span className={cx('mt-0.5 block text-[10.5px] font-semibold', late ? 'text-rose-600' : 'text-ink-faint')}>
+                        <span className={cx('mt-0.5 block text-[10.5px] font-semibold', late ? 'text-danger-600' : 'text-ink-faint')}>
                           {item.dueDate ? formatDate(item.dueDate, lang) : t('hrOps.noDeadline')}
                         </span>
                       </span>
@@ -441,7 +434,7 @@ export function HRTaskCommandCenter({
                       <span className="tabular-nums text-ink-faint">{count}</span>
                     </span>
                     <span className="block h-1.5 overflow-hidden rounded-full bg-surface-sunken">
-                      <span className="block h-full rounded-full bg-brand-600 transition-all group-hover:bg-amber-500" style={{ width: `${(count / templates.length) * 100}%` }} />
+                      <span className="block h-full rounded-full bg-brand-600 transition-all group-hover:bg-warning-500" style={{ width: `${(count / templates.length) * 100}%` }} />
                     </span>
                   </button>
                 );
@@ -449,7 +442,7 @@ export function HRTaskCommandCenter({
             </div>
           </section>
 
-          <section className="relative overflow-hidden rounded-[24px] border border-brand-200 bg-[#EAF8F5] p-4">
+          <section className="relative overflow-hidden rounded-[24px] border border-brand-200 bg-[#F5F5F5] p-4">
             <span className="pointer-events-none absolute -end-8 -top-8 h-24 w-24 rounded-full bg-brand-200/50" />
             <div className="flex gap-3">
               <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-700 text-white">
@@ -458,7 +451,7 @@ export function HRTaskCommandCenter({
               <div className="relative min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[13px] font-extrabold text-brand-900">{t('hrOps.automationTitle')}</h3>
-                  <span className="rounded-full bg-white/80 px-2 py-1 text-[10px] font-extrabold text-brand-800">
+                  <span className="rounded-full bg-white px-2 py-1 text-[10px] font-extrabold text-brand-800">
                     {automationCounts.enabled}/{automationCounts.scheduled}
                   </span>
                 </div>
@@ -469,7 +462,7 @@ export function HRTaskCommandCenter({
                       {generating ? <Spinner size={14} /> : <Play size={14} />}
                       {t('hrOps.runDue')}
                     </button>
-                    <button type="button" onClick={openAutomationSettings} className="btn-ghost btn-sm gap-1.5 border-brand-200 bg-white/70">
+                    <button type="button" onClick={openAutomationSettings} className="btn-ghost btn-sm gap-1.5 border-brand-200 bg-white">
                       <Settings2 size={14} />
                       {t('hrOps.configure')}
                     </button>
@@ -545,7 +538,7 @@ export function HRTaskCommandCenter({
                     }))}
                     className="peer sr-only"
                   />
-                  <span className="absolute inset-0 rounded-full bg-slate-200 transition-colors peer-checked:bg-brand-700" />
+                  <span className="absolute inset-0 rounded-full bg-neutral-200 transition-colors peer-checked:bg-brand-700" />
                   <span className="relative ms-1 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5 rtl:peer-checked:-translate-x-5" />
                 </label>
                 <div className="min-w-0">

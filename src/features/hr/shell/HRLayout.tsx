@@ -66,17 +66,10 @@ export function AnimatedOutlet({ keyOf, order }: { keyOf: (pathname: string) => 
   );
 }
 
-/**
- * The quiet backdrop behind every HR page: a cool grey with one faint wash of
- * the current area's colour along the top, and a fine dot grid. No moving
- * blobs — the colour lives in the heroes and actions, not behind the text.
- */
+/** The page behind every HR screen: the design system's Soft Blue Gray, flat. */
 function Backdrop() {
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#F3F5F9]">
-      <div className="absolute inset-x-0 top-0 h-[420px] transition-[background] duration-700" style={{ background: 'linear-gradient(180deg, rgb(var(--hr-a1) / 0.07), transparent)' }} />
-      <div className="absolute inset-0 opacity-60 [background-image:radial-gradient(rgb(15_23_42/0.06)_1px,transparent_1px)] [background-size:24px_24px]" />
-    </div>
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-surface-bg" />
   );
 }
 

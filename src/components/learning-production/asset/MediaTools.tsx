@@ -136,7 +136,7 @@ export function MarkerTrack({
                 : comment.status === 'RESOLVED'
                   ? 'bg-status-ok/60'
                   : 'bg-accent-500',
-              activeId === comment.id && 'ring-2 ring-navy'
+              activeId === comment.id && 'ring-2 ring-ink'
             )}
             style={{ left: `${left}%`, width: width ? `${width}%` : 4, marginLeft: width ? 0 : -2 }}
           />

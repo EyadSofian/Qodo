@@ -151,7 +151,7 @@ export function ProjectTasks() {
             aria-pressed={view === 'list'}
             title={t('projectTasks.view.list')}
             className={`btn-quiet !min-h-9 rounded-lg px-2.5 ${
-              view === 'list' ? 'bg-navy text-white hover:bg-navy hover:text-white' : ''
+              view === 'list' ? 'bg-brand-500 text-white hover:bg-brand-600 hover:text-white' : ''
             }`}
           >
             <Rows3 size={16} />
@@ -162,7 +162,7 @@ export function ProjectTasks() {
             aria-pressed={view === 'board'}
             title={t('projectTasks.view.board')}
             className={`btn-quiet !min-h-9 rounded-lg px-2.5 ${
-              view === 'board' ? 'bg-navy text-white hover:bg-navy hover:text-white' : ''
+              view === 'board' ? 'bg-brand-500 text-white hover:bg-brand-600 hover:text-white' : ''
             }`}
           >
             <LayoutGrid size={16} />
@@ -345,7 +345,7 @@ function TaskRow({
       <span
         aria-hidden="true"
         className="h-6 w-1 shrink-0 rounded-full"
-        style={{ backgroundColor: task.status?.color ?? task.color ?? '#CBD5E1' }}
+        style={{ backgroundColor: task.status?.color ?? task.color ?? '#D3D3D3' }}
       />
 
       <div className="min-w-0 flex-1">
@@ -454,7 +454,7 @@ function TaskBoard({
       {unfiled.length > 0 && (
         <BoardColumn
           title={t('common.none')}
-          color="#CBD5E1"
+          color="#D3D3D3"
           tasks={unfiled}
           columns={columns}
           onMove={onMove}

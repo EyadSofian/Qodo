@@ -60,7 +60,7 @@ export function ItemCard({
     <article
       className={cx(
         'card flex flex-col gap-2.5 p-3.5 transition-colors',
-        late && 'border-rose-200 bg-rose-50/30',
+        late && 'border-danger-200 bg-danger-50/30',
         !open && 'opacity-60'
       )}
     >
@@ -82,7 +82,7 @@ export function ItemCard({
 
         {item.needsReview && (
           <span
-            className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-700"
+            className="inline-flex items-center gap-1 rounded-lg bg-warning-50 px-2 py-1 text-[11px] font-bold text-warning-700"
             title="المساعد مكانش متأكد — راجعها"
           >
             <AlertTriangle size={12} />
@@ -96,7 +96,7 @@ export function ItemCard({
           <span
             className={cx(
               'inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold',
-              late ? 'bg-rose-100 text-rose-700' : 'bg-surface-sunken text-ink-muted'
+              late ? 'bg-danger-100 text-danger-700' : 'bg-surface-sunken text-ink-muted'
             )}
           >
             <Clock size={12} />
@@ -150,7 +150,7 @@ export function ItemCard({
             behind it is the only way to check what was actually said. */}
         {item.source !== 'dashboard' && (
           <span
-            className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 font-semibold text-sky-700"
+            className="inline-flex items-center gap-1 rounded-lg bg-info-50 px-2 py-1 font-semibold text-info-700"
             title={item.rawText ?? undefined}
           >
             <Radio size={12} />
@@ -190,7 +190,7 @@ export function ItemCard({
             <button
               type="button"
               onClick={() => onConfirm(item)}
-              className="btn-ghost btn-sm text-amber-700"
+              className="btn-ghost btn-sm text-warning-700"
               title="اتأكدت منها — تخرج من لِين المراجعة"
             >
               تمام
@@ -200,7 +200,7 @@ export function ItemCard({
           <button
             type="button"
             onClick={() => onDelete(item)}
-            className="btn-ghost btn-sm ms-auto text-rose-600"
+            className="btn-ghost btn-sm ms-auto text-danger-600"
             aria-label="حذف"
           >
             <Trash2 size={14} />

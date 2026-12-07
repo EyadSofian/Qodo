@@ -20,7 +20,7 @@ function Kpi({ tone, icon, value, label, hint }: { tone: Tone; icon: React.React
   return (
     <div
       className={cx(
-        'relative overflow-hidden rounded-2xl border bg-gradient-to-br p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_28px_-16px_rgba(15,23,42,0.2)]',
+        'relative overflow-hidden rounded-2xl border p-4 shadow-[0_1px_2px_rgba(26,26,26,0.04),0_10px_28px_-16px_rgba(26,26,26,0.2)]',
         t.wash,
         t.border
       )}
@@ -28,8 +28,8 @@ function Kpi({ tone, icon, value, label, hint }: { tone: Tone; icon: React.React
       <span aria-hidden className={cx('absolute -end-6 -top-6 h-20 w-20 rounded-full opacity-[0.12]', t.dot)} />
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[28px] font-black leading-none tabular-nums tracking-tight text-slate-900">{value.toLocaleString('en-US')}</p>
-          <p className="mt-2 text-[13px] font-bold text-slate-700">{label}</p>
+          <p className="text-[28px] font-black leading-none tabular-nums tracking-tight text-neutral-900">{value.toLocaleString('en-US')}</p>
+          <p className="mt-2 text-[13px] font-bold text-neutral-700">{label}</p>
           <p className={cx('mt-0.5 text-[11.5px] font-semibold', t.text)}>{hint}</p>
         </div>
         <span className={cx('grid h-11 w-11 shrink-0 place-items-center rounded-xl', t.icon)}>{icon}</span>
@@ -60,7 +60,7 @@ export function EventsKpisSkeleton() {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-hidden>
       {Array.from({ length: 5 }, (_, i) => (
-        <div key={i} className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div key={i} className="flex items-start justify-between gap-3 rounded-2xl border border-neutral-200 bg-white p-4">
           <div className="grid flex-1 gap-2">
             <span className="skeleton h-7 w-14 rounded" />
             <span className="skeleton h-3.5 w-24 rounded" />

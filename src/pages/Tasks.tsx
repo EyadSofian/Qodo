@@ -849,7 +849,7 @@ export function Tasks() {
     );
   }
 
-  const accent = department ? getDepartment(department).color : '#1D6FB8';
+  const accent = department ? getDepartment(department).color : '#0046FF';
 
   return (
     <div className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8">
@@ -912,7 +912,7 @@ export function Tasks() {
           <DepartmentChip
             active={department === ''}
             label={t('tasks.allDepartments')}
-            color="#64748B"
+            color="#727272"
             onClick={() => setDepartment('')}
           />
         )}
@@ -1075,7 +1075,7 @@ export function Tasks() {
               }}
               className={cx(
                 'flex-col rounded-2xl border p-2.5 transition-colors',
-                gapAt !== null ? 'border-brand-400 bg-brand-50/70' : 'border-surface-line bg-white/60',
+                gapAt !== null ? 'border-brand-400 bg-brand-50/70' : 'border-surface-line bg-white',
                 mobileColumn === index ? 'col-span-full flex md:col-span-1' : 'hidden md:flex'
               )}
             >
@@ -1200,7 +1200,7 @@ function TaskTable({ tasks, onOpen }: { tasks: Task[]; onOpen: (task: Task) => v
     <div className="overflow-hidden rounded-2xl border border-surface-line bg-white shadow-sm">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1280px] table-fixed border-collapse text-start">
-          <thead className="bg-navy text-white">
+          <thead className="border-b border-surface-line bg-surface-bg text-ink-muted">
             <tr className="text-[11.5px] font-bold">
               {[
                 t('tasks.taskDate'),
@@ -1667,25 +1667,25 @@ function PerformancePanel({
 
   return (
     <section>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-surface-line bg-navy px-5 py-4 text-white shadow-sm">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-surface-line bg-white px-5 py-4 text-ink shadow-card">
         <div>
           <h2 className="text-[17px] font-extrabold">{t('performance.title')}</h2>
-          <p className="mt-1 text-[12.5px] text-white/70">
+          <p className="mt-1 text-[12.5px] text-ink-muted">
             {data.scope === 'self' ? t('performance.selfHint') : t('performance.teamHint')}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1 text-[10.5px] font-bold text-white/65">
+          <label className="grid gap-1 text-[10.5px] font-bold text-ink-muted">
             {t('performance.from')}
             <input
               type="date"
               value={from}
               max={to}
               onChange={(event) => onFromChange(event.target.value)}
-              className="field ltr !min-h-9 !border-white/15 !bg-white/10 !text-white [color-scheme:dark]"
+              className="field ltr !min-h-9"
             />
           </label>
-          <label className="grid gap-1 text-[10.5px] font-bold text-white/65">
+          <label className="grid gap-1 text-[10.5px] font-bold text-ink-muted">
             {t('performance.to')}
             <input
               type="date"
@@ -1693,7 +1693,7 @@ function PerformancePanel({
               min={from}
               max={localDateValue()}
               onChange={(event) => onToChange(event.target.value)}
-              className="field ltr !min-h-9 !border-white/15 !bg-white/10 !text-white [color-scheme:dark]"
+              className="field ltr !min-h-9"
             />
           </label>
         </div>

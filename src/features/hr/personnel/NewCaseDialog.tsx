@@ -97,7 +97,7 @@ export function NewCaseDialog({ initialType, payroll, peopleAccess, onClose, onC
                   setType(option);
                   setDetails({});
                 }}
-                className={cx('rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition-colors', type === option ? 'border-navy bg-navy text-white' : 'border-[#E6ECF3] bg-white text-[#5A6C82] hover:border-brand-200 hover:text-navy')}
+                className={cx('rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition-colors', type === option ? 'border-brand-500 bg-brand-500 text-white' : 'border-[#EEEEEE] bg-white text-[#727272] hover:border-brand-200 hover:text-ink')}
               >
                 {pick(PERSONNEL_TYPE_LABEL[option])}
               </button>
@@ -118,19 +118,19 @@ export function NewCaseDialog({ initialType, payroll, peopleAccess, onClose, onC
             {chosen ? (
               <div className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2">
                 <PersonAvatar name={displayName(chosen, lang)} photoUrl={chosen.photoUrl} size={32} />
-                <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-semibold text-navy">{displayName(chosen, lang)}</p><p className="truncate text-[11.5px] text-[#5A6C82]">#{chosen.employeeCode} · {chosen.title || '—'}</p></div>
+                <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-semibold text-ink">{displayName(chosen, lang)}</p><p className="truncate text-[11.5px] text-[#727272]">#{chosen.employeeCode} · {chosen.title || '—'}</p></div>
                 <button type="button" className="btn-quiet btn-sm !min-h-8" onClick={() => setEmployeeCode('')}>{t('تغيير', 'Change')}</button>
               </div>
             ) : peopleAccess && !isForbidden(people.error) ? (
               <div className="relative">
                 <input className="field" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('ابحث بالاسم أو الكود…', 'Search by name or code…')} aria-label={t('بحث عن موظف', 'Find an employee')} />
                 {matches.length > 0 && (
-                  <ul className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-xl border border-[#E6ECF3] bg-white shadow-lift">
+                  <ul className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-xl border border-[#EEEEEE] bg-white shadow-lift">
                     {matches.map((employee) => (
                       <li key={employee.employeeCode}>
-                        <button type="button" className="flex w-full items-center gap-2.5 px-3 py-2 text-start hover:bg-[#F6F8FB]" onClick={() => { setEmployeeCode(employee.employeeCode); setSearch(''); }}>
+                        <button type="button" className="flex w-full items-center gap-2.5 px-3 py-2 text-start hover:bg-[#F5F5F5]" onClick={() => { setEmployeeCode(employee.employeeCode); setSearch(''); }}>
                           <PersonAvatar name={displayName(employee, lang)} photoUrl={employee.photoUrl} size={28} />
-                          <span className="min-w-0"><span className="hr-bidi block truncate text-[13px] font-semibold text-navy">{displayName(employee, lang)}</span><span className="block truncate text-[11.5px] text-[#5A6C82]">#{employee.employeeCode} · {employee.department || '—'}</span></span>
+                          <span className="min-w-0"><span className="hr-bidi block truncate text-[13px] font-semibold text-ink">{displayName(employee, lang)}</span><span className="block truncate text-[11.5px] text-[#727272]">#{employee.employeeCode} · {employee.department || '—'}</span></span>
                         </button>
                       </li>
                     ))}

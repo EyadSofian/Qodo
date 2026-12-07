@@ -208,7 +208,7 @@ export function Gantt({
                     y1={0}
                     x2={x(tick.ms)}
                     y2={chartHeight + HEADER_HEIGHT}
-                    stroke={tick.major ? '#CBD5E1' : '#E6ECF3'}
+                    stroke={tick.major ? '#D3D3D3' : '#EEEEEE'}
                     strokeWidth={1}
                   />
                   {(zoom !== 'day' || pxPerDay > 20) && (
@@ -216,7 +216,7 @@ export function Gantt({
                       x={x(tick.ms) + 3}
                       y={HEADER_HEIGHT - 13}
                       fontSize={10}
-                      fill="#94A3B8"
+                      fill="#A3A3A3"
                       className="select-none"
                     >
                       {tick.label}
@@ -229,7 +229,7 @@ export function Gantt({
                 y1={HEADER_HEIGHT}
                 x2={chartWidth}
                 y2={HEADER_HEIGHT}
-                stroke="#E6ECF3"
+                stroke="#EEEEEE"
                 strokeWidth={1}
               />
             </g>
@@ -241,7 +241,7 @@ export function Gantt({
                 y1={HEADER_HEIGHT}
                 x2={x(today)}
                 y2={chartHeight + HEADER_HEIGHT}
-                stroke="#F5821F"
+                stroke="#FF6600"
                 strokeWidth={1.5}
                 strokeDasharray="3 3"
               />
@@ -269,10 +269,10 @@ export function Gantt({
                     <path
                       d={`M ${x1} ${y1} H ${mid} V ${y2} H ${x2}`}
                       fill="none"
-                      stroke="#94A3B8"
+                      stroke="#A3A3A3"
                       strokeWidth={1}
                     />
-                    <circle cx={x2} cy={y2} r={2.5} fill="#94A3B8" />
+                    <circle cx={x2} cy={y2} r={2.5} fill="#A3A3A3" />
                   </g>
                 );
               })}
@@ -297,7 +297,7 @@ export function Gantt({
                         width={Math.max(2, Math.abs(slip) * pxPerDay)}
                         height={3}
                         rx={1.5}
-                        fill={slip > 0 ? '#DC2626' : '#16A34A'}
+                        fill={slip > 0 ? '#CF3036' : '#27975C'}
                         opacity={0.7}
                       />
                     )}
@@ -308,7 +308,7 @@ export function Gantt({
                       width={width}
                       height={ROW_HEIGHT - 12}
                       rx={4}
-                      fill={bar.isCritical ? '#DC2626' : bar.task.color ?? '#1D6FB8'}
+                      fill={bar.isCritical ? '#CF3036' : bar.task.color ?? '#0046FF'}
                       opacity={drag?.taskId === bar.task.id ? 0.5 : 0.9}
                       className={canEdit ? 'cursor-grab' : ''}
                       onPointerDown={(event) => {
@@ -346,7 +346,7 @@ export function Gantt({
                         width={(width * Math.min(100, bar.task.progress)) / 100}
                         height={ROW_HEIGHT - 12}
                         rx={4}
-                        fill="#0B2545"
+                        fill="#272727"
                         opacity={0.35}
                         pointerEvents="none"
                       />

@@ -122,61 +122,61 @@ export function PublicNewEmployeeForm() {
   };
 
   return (
-    <div dir={dir} className="min-h-[100dvh] bg-[#F6F8FB] px-4 py-8 sm:py-12">
+    <div dir={dir} className="min-h-[100dvh] bg-[#F5F5F5] px-4 py-8 sm:py-12">
       <div className="mx-auto w-full max-w-2xl">
         <header className="mb-6 flex items-center justify-between gap-3">
           <LogoMark size={40} />
-          <button type="button" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')} className="inline-flex items-center gap-1.5 rounded-full border border-[#E6ECF3] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#3F5068] hover:text-navy">
+          <button type="button" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')} className="inline-flex items-center gap-1.5 rounded-full border border-[#EEEEEE] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#5A5A5A] hover:text-ink">
             <Languages size={14} aria-hidden="true" />{lang === 'en' ? 'العربية' : 'English'}
           </button>
         </header>
 
-        {state === 'loading' && <div className="grid place-items-center rounded-2xl border border-[#E6ECF3] bg-white py-16"><Spinner /></div>}
+        {state === 'loading' && <div className="grid place-items-center rounded-2xl border border-[#EEEEEE] bg-white py-16"><Spinner /></div>}
 
         {state === 'unavailable' && (
-          <div className="rounded-2xl border border-[#E6ECF3] bg-white p-8 text-center">
-            <AlertCircle size={32} className="mx-auto text-amber-500" aria-hidden="true" />
-            <h1 className="mt-3 text-[20px] font-bold text-navy">{t('هذا الرابط غير متاح', 'This link is not available')}</h1>
-            <p className="mt-2 text-[13.5px] leading-7 text-[#5A6C82]">{t('ربما انتهت صلاحيته أو استُخدم من قبل. اطلب رابطاً جديداً من فريق الموارد البشرية الذي تواصل معك.', 'It may have expired or already been used. Ask the HR team who contacted you for a new link.')}</p>
+          <div className="rounded-2xl border border-[#EEEEEE] bg-white p-8 text-center">
+            <AlertCircle size={32} className="mx-auto text-warning-500" aria-hidden="true" />
+            <h1 className="mt-3 text-[20px] font-bold text-ink">{t('هذا الرابط غير متاح', 'This link is not available')}</h1>
+            <p className="mt-2 text-[13.5px] leading-7 text-[#727272]">{t('ربما انتهت صلاحيته أو استُخدم من قبل. اطلب رابطاً جديداً من فريق الموارد البشرية الذي تواصل معك.', 'It may have expired or already been used. Ask the HR team who contacted you for a new link.')}</p>
           </div>
         )}
 
         {state === 'sent' && (
-          <div className="rounded-2xl border border-emerald-200 bg-white p-8 text-center">
-            <CheckCircle2 size={36} className="mx-auto text-emerald-500" aria-hidden="true" />
-            <h1 className="mt-3 text-[20px] font-bold text-navy">{t('وصلتنا بياناتك، شكراً لك', 'We have your details — thank you')}</h1>
-            <p className="mt-2 text-[13.5px] leading-7 text-[#5A6C82]">{t('سيتواصل معك فريق الموارد البشرية بخطوات الانضمام. يمكنك إغلاق هذه الصفحة؛ الرابط لم يعد يعمل.', 'The HR team will be in touch with your joining steps. You can close this page; the link no longer works.')}</p>
+          <div className="rounded-2xl border border-success-200 bg-white p-8 text-center">
+            <CheckCircle2 size={36} className="mx-auto text-success-500" aria-hidden="true" />
+            <h1 className="mt-3 text-[20px] font-bold text-ink">{t('وصلتنا بياناتك، شكراً لك', 'We have your details — thank you')}</h1>
+            <p className="mt-2 text-[13.5px] leading-7 text-[#727272]">{t('سيتواصل معك فريق الموارد البشرية بخطوات الانضمام. يمكنك إغلاق هذه الصفحة؛ الرابط لم يعد يعمل.', 'The HR team will be in touch with your joining steps. You can close this page; the link no longer works.')}</p>
           </div>
         )}
 
         {state === 'ready' && info && (
           <form onSubmit={(event) => void submit(event)} noValidate className="space-y-5">
-            <div className="rounded-2xl bg-navy p-6 text-white">
-              <p className="text-[12.5px] font-semibold text-white/70">{t('أهلاً بك في فريقنا', 'Welcome to the team')}</p>
+            <div className="rounded-2xl bg-brand-500 p-6 text-white">
+              <p className="text-[12.5px] font-semibold text-white/90">{t('أهلاً بك في فريقنا', 'Welcome to the team')}</p>
               <h1 className="mt-1 text-[22px] font-bold leading-tight">{t('نموذج بيانات الموظف الجديد', 'New employee form')}</h1>
-              <p className="mt-2 text-[13px] leading-6 text-white/80">{[info.jobTitle, info.department, info.location].filter(Boolean).join(' · ')}</p>
-              <p className="mt-3 flex items-center gap-1.5 text-[12px] text-white/70"><ShieldCheck size={14} aria-hidden="true" />{t('بياناتك تصل لفريق الموارد البشرية فقط. الرابط يعمل مرة واحدة.', 'Your details reach the HR team only. This link works once.')}</p>
+              <p className="mt-2 text-[13px] leading-6 text-white/90">{[info.jobTitle, info.department, info.location].filter(Boolean).join(' · ')}</p>
+              <p className="mt-3 flex items-center gap-1.5 text-[12px] text-white/90"><ShieldCheck size={14} aria-hidden="true" />{t('بياناتك تصل لفريق الموارد البشرية فقط. الرابط يعمل مرة واحدة.', 'Your details reach the HR team only. This link works once.')}</p>
             </div>
 
             {SECTIONS.map((section, index) => (
-              <section key={section.en} role="group" aria-labelledby={`form-section-${index}`} className="rounded-2xl border border-[#E6ECF3] bg-white p-5">
-                <h2 id={`form-section-${index}`} className="text-[15px] font-bold text-navy">{t(section.ar, section.en)}</h2>
+              <section key={section.en} role="group" aria-labelledby={`form-section-${index}`} className="rounded-2xl border border-[#EEEEEE] bg-white p-5">
+                <h2 id={`form-section-${index}`} className="text-[15px] font-bold text-ink">{t(section.ar, section.en)}</h2>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {section.fields.map((field) => {
                     const invalid = missing.includes(field.key);
                     const id = `field-${field.key}`;
                     return (
                       <label key={field.key} htmlFor={id} className={cx('block', field.wide && 'sm:col-span-2')}>
-                        <span className="label">{t(field.ar, field.en)}{field.required && <span className="text-red-600"> *</span>}</span>
+                        <span className="label">{t(field.ar, field.en)}{field.required && <span className="text-danger-600"> *</span>}</span>
                         {field.options ? (
-                          <select id={id} className={cx('field', invalid && '!border-red-400')} value={values[field.key] ?? ''} onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}>
+                          <select id={id} className={cx('field', invalid && '!border-danger-400')} value={values[field.key] ?? ''} onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}>
                             <option value="">{t('— اختر —', '— Choose —')}</option>
                             {field.options.map((option) => <option key={option.en} value={option.en}>{t(option.ar, option.en)}</option>)}
                           </select>
                         ) : (
                           <input
                             id={id}
-                            className={cx('field', invalid && '!border-red-400', field.dir === 'ltr' && 'ltr')}
+                            className={cx('field', invalid && '!border-danger-400', field.dir === 'ltr' && 'ltr')}
                             type={field.type ?? 'text'}
                             dir={field.dir}
                             maxLength={field.max}
@@ -194,9 +194,9 @@ export function PublicNewEmployeeForm() {
               </section>
             ))}
 
-            {problem && <p role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-[13px] font-semibold text-red-700"><AlertCircle size={16} aria-hidden="true" />{problem}</p>}
+            {problem && <p role="alert" className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-[13px] font-semibold text-danger-700"><AlertCircle size={16} aria-hidden="true" />{problem}</p>}
             <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[12px] text-[#5A6C82]">{t(`الرابط صالح حتى ${new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'medium' }).format(new Date(info.expiresAt))}`, `This link works until ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(new Date(info.expiresAt))}`)}</p>
+              <p className="text-[12px] text-[#727272]">{t(`الرابط صالح حتى ${new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'medium' }).format(new Date(info.expiresAt))}`, `This link works until ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(new Date(info.expiresAt))}`)}</p>
               <button type="submit" className="btn-primary" disabled={sending}>{sending ? <Spinner size={16} /> : <CheckCircle2 size={16} />}{t('إرسال البيانات', 'Send my details')}</button>
             </div>
           </form>

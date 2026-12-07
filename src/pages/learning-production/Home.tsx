@@ -265,7 +265,7 @@ function WorkLine({ item, people, showBlockers, quiet, showReviewer }: { item: W
         )}
       </span>
       {quiet ? (
-        <CheckCircle2 size={18} aria-hidden="true" className="shrink-0 text-emerald-600" />
+        <CheckCircle2 size={18} aria-hidden="true" className="shrink-0 text-success-600" />
       ) : item.action ? (
         <span aria-hidden="true" className={cx('lps-act shrink-0', ACTION_CLASS[item.action] ?? 'lps-act-go')}>
           {t(`lp.work.action.${item.action}` as StringKey)}

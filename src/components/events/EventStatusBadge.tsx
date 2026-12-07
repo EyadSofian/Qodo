@@ -19,7 +19,7 @@ function Glyph({ status }: { status: StatusCanonical }) {
   if (status === 'refused') return <CircleSlash size={size} strokeWidth={2.5} aria-hidden />;
   return (
     <span aria-hidden className="relative grid h-2 w-2 place-items-center">
-      {status === 'in_progress' && <span className="absolute h-2 w-2 animate-ping rounded-full bg-emerald-400 opacity-60" />}
+      {status === 'in_progress' && <span className="absolute h-2 w-2 animate-ping rounded-full bg-success-400 opacity-60" />}
       <span className={cx('relative h-2 w-2 rounded-full', TONE[STATUS_TONE[status]].dot)} />
     </span>
   );
@@ -39,7 +39,7 @@ export function StatusChip({
 }) {
   if (!status && !stage) {
     return (
-      <span className={onDark ? 'text-white/60' : 'text-slate-400'} title="مفيش مرحلة في أودو" aria-label="مفيش مرحلة في أودو">
+      <span className={onDark ? 'text-white/60' : 'text-neutral-400'} title="مفيش مرحلة في أودو" aria-label="مفيش مرحلة في أودو">
         —
       </span>
     );
@@ -53,10 +53,10 @@ export function StatusChip({
         'inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border font-bold',
         size === 'sm' ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12.5px]',
         onDark ? 'border-white/20 bg-white/15 text-white backdrop-blur' : cx(tone.soft, tone.border, tone.text),
-        status === 'refused' && !onDark && '!text-rose-800'
+        status === 'refused' && !onDark && '!text-danger-800'
       )}
     >
-      {status ? <Glyph status={status} /> : <span aria-hidden className="h-2 w-2 rounded-full bg-slate-400" />}
+      {status ? <Glyph status={status} /> : <span aria-hidden className="h-2 w-2 rounded-full bg-neutral-400" />}
       <span className="truncate">{label}</span>
     </span>
   );
@@ -68,7 +68,7 @@ export function QualityMark({ flags }: { flags: string[] }) {
   const text = flags.map((flag) => QUALITY_LABELS[flag] ?? flag).join('\n');
   return (
     <span
-      className="inline-grid h-6 w-6 shrink-0 place-items-center rounded-full bg-amber-50 text-amber-600 ring-1 ring-amber-200"
+      className="inline-grid h-6 w-6 shrink-0 place-items-center rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-200"
       title={text}
       aria-label={`${flags.length} ملاحظة على البيانات: ${text}`}
     >

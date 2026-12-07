@@ -449,7 +449,7 @@ function RoomCard({
 }: Omit<ZoneProps, 'zone' | 'offices'> & { office: Office }) {
   const { t, lang } = useI18n();
   const department = office.department ? getDepartment(office.department) : null;
-  const color = department?.color ?? '#94A3B8';
+  const color = department?.color ?? '#A3A3A3';
   // A room is only drawn to scale — flat or in 3D — once it is measured *and*
   // every desk is placed. Half a plan reads as a room with desks missing, so it
   // falls back to the schematic instead.
@@ -944,7 +944,7 @@ function SeatChip({
           : tones[seat.state as Exclude<SeatState, 'occupied'>],
         // On the floor plane an empty desk is a hole in the drawing unless it
         // is given a ground of its own.
-        spatial && seat.state === 'free' && 'bg-white/70',
+        spatial && seat.state === 'free' && 'bg-white',
         className
       )}
       style={style}

@@ -184,8 +184,8 @@ export const KIND_LABEL: Record<MgmtKind, { ar: string; en: string; hint: string
 };
 
 export const PRIORITY_LABEL: Record<MgmtPriority, { ar: string; en: string; tone: string }> = {
-  urgent: { ar: 'عاجل', en: 'Urgent', tone: 'bg-rose-50 text-rose-700' },
-  high: { ar: 'مهم', en: 'High', tone: 'bg-amber-50 text-amber-700' },
+  urgent: { ar: 'عاجل', en: 'Urgent', tone: 'bg-danger-50 text-danger-700' },
+  high: { ar: 'مهم', en: 'High', tone: 'bg-warning-50 text-warning-700' },
   normal: { ar: 'عادي', en: 'Normal', tone: 'bg-surface-sunken text-ink-muted' },
   low: { ar: 'مؤجّل', en: 'Low', tone: 'bg-surface-sunken text-ink-muted' },
 };

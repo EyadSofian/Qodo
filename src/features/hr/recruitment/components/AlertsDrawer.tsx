@@ -52,22 +52,22 @@ export function AlertsDrawer() {
                   const tone = SEVERITY_TONE[alert.severity];
                   const fresh = alertCenter.unseen.has(alert.id);
                   return (
-                    <li key={alert.id} className="rounded-xl border border-[#E6ECF3] bg-white">
-                      <button type="button" className="flex w-full items-start gap-3 p-3 text-start hover:bg-[#F7FAFD]" onClick={() => go(alert.link)}>
+                    <li key={alert.id} className="rounded-xl border border-[#EEEEEE] bg-white">
+                      <button type="button" className="flex w-full items-start gap-3 p-3 text-start hover:bg-[#F5F5F5]" onClick={() => go(alert.link)}>
                         <span className={cx('mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg', TONE[tone].bg, TONE[tone].text)}>
                           <Icon size={16} aria-hidden="true" />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-2">
-                            <span className="text-[13px] font-bold text-navy">{pick(alert.title)}</span>
+                            <span className="text-[13px] font-bold text-ink">{pick(alert.title)}</span>
                             {fresh && <span className="rounded-full bg-brand-50 px-1.5 text-[10px] font-bold text-brand-700">{t('جديد', 'New')}</span>}
                           </span>
-                          <span className="mt-0.5 block text-[12.5px] leading-5 text-[#5A6C82]">{pick(alert.body)}</span>
+                          <span className="mt-0.5 block text-[12.5px] leading-5 text-[#727272]">{pick(alert.body)}</span>
                         </span>
                         <ChevronRight size={16} className="mt-2 shrink-0 text-ink-faint rtl:rotate-180" aria-hidden="true" />
                       </button>
                       {alert.actions.length > 1 && (
-                        <div className="flex flex-wrap gap-2 border-t border-[#EEF2F7] px-3 py-2">
+                        <div className="flex flex-wrap gap-2 border-t border-[#F2F5FA] px-3 py-2">
                           {alert.actions.slice(0, 2).map((action) => (
                             <button key={action} type="button" className="text-[12px] font-semibold text-brand-600 hover:underline" onClick={() => go(alertActionTarget(alert, action))}>
                               {alertActionLabel(action, t)}

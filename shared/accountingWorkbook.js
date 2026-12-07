@@ -1,17 +1,17 @@
 const RATINGS = [
-  { id: 'excellent', min: 90, ar: 'ممتاز', en: 'Excellent', color: '#16A34A', grade: 'A' },
-  { id: 'very_good', min: 75, ar: 'جيد جداً', en: 'Very good', color: '#65A30D', grade: 'B' },
-  { id: 'fair', min: 60, ar: 'مقبول', en: 'Fair', color: '#EA580C', grade: 'C' },
-  { id: 'weak', min: 0, ar: 'ضعيف', en: 'Weak', color: '#DC2626', grade: 'D' },
+  { id: 'excellent', min: 90, ar: 'ممتاز', en: 'Excellent', color: '#27975C', grade: 'A' },
+  { id: 'very_good', min: 75, ar: 'جيد جداً', en: 'Very good', color: '#32B771', grade: 'B' },
+  { id: 'fair', min: 60, ar: 'مقبول', en: 'Fair', color: '#E05500', grade: 'C' },
+  { id: 'weak', min: 0, ar: 'ضعيف', en: 'Weak', color: '#CF3036', grade: 'D' },
 ];
 
 export const ACCOUNTING_RATINGS = RATINGS;
 
 export function accountingStatus(percent) {
   if (percent === null) return null;
-  if (percent >= 90) return { ar: 'محقق', en: 'Achieved', color: '#16A34A' };
-  if (percent >= 60) return { ar: 'قيد التحسين', en: 'Needs improvement', color: '#B45309' };
-  return { ar: 'غير محقق', en: 'Not achieved', color: '#DC2626' };
+  if (percent >= 90) return { ar: 'محقق', en: 'Achieved', color: '#27975C' };
+  if (percent >= 60) return { ar: 'قيد التحسين', en: 'Needs improvement', color: '#B34400' };
+  return { ar: 'غير محقق', en: 'Not achieved', color: '#CF3036' };
 }
 
 export function scoreAccountingWorkbook(template, entry) {

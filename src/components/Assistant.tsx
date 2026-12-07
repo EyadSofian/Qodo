@@ -267,7 +267,7 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
   return createPortal(
     <div className="fixed inset-0 z-[65] flex justify-start">
       <div
-        className="absolute inset-0 bg-navy/40 backdrop-blur-sm"
+        className="absolute inset-0 bg-ink/40 backdrop-blur-sm"
         onClick={busy ? undefined : onClose}
         aria-hidden="true"
       />
@@ -276,23 +276,21 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
         role="dialog"
         aria-modal="true"
         aria-label={t('assistant.title')}
-        className="relative z-10 flex h-full w-full flex-col overflow-hidden bg-[linear-gradient(180deg,#f8fbff_0%,#eef5fb_100%)] shadow-panel animate-fade-up sm:max-w-xl"
+        className="relative z-10 flex h-full w-full flex-col overflow-hidden bg-surface-bg shadow-panel animate-fade-up sm:max-w-xl"
       >
-        <header className="relative overflow-hidden border-b border-white/10 bg-navy px-4 py-4 text-white pt-safe">
-          <span className="pointer-events-none absolute -end-10 -top-16 h-44 w-44 rounded-full bg-brand-500/35 blur-3xl" />
-          <span className="pointer-events-none absolute -bottom-16 start-20 h-32 w-40 rounded-full bg-cyan-400/15 blur-3xl" />
+        <header className="relative border-b border-surface-line bg-white px-4 py-4 text-ink pt-safe">
           <div className="relative flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-[14px] border border-white/15 bg-white/10 shadow-inner backdrop-blur-xl">
+          <span className="grid h-10 w-10 place-items-center rounded-[14px] bg-brand-50">
             <LogoMark size={28} />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <h2 className="text-[14px] font-extrabold leading-tight">Qodo AI</h2>
-              <span className="rounded-full border border-emerald-300/25 bg-emerald-300/10 px-2 py-0.5 text-[8.5px] font-extrabold uppercase tracking-[.12em] text-emerald-200">
+              <span className="rounded-full bg-success-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[.12em] text-success-700">
                 {lang === 'ar' ? 'بيانات حيّة' : 'Live data'}
               </span>
             </div>
-            <p className="mt-0.5 truncate text-[10.5px] leading-tight text-white/55">{page.label}</p>
+            <p className="mt-0.5 truncate text-[11px] leading-tight text-ink-faint">{page.label}</p>
           </div>
           {messages.length > 0 && !busy && (
             <button
@@ -302,14 +300,14 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
                 setError('');
                 setPendingConfirmation(null);
               }}
-              className="grid h-9 w-9 place-items-center rounded-xl text-white/55 transition hover:bg-white/10 hover:text-white"
+              className="grid h-9 w-9 place-items-center rounded-full text-ink-muted transition hover:bg-surface-sunken hover:text-ink"
               aria-label={t('assistant.newChat')}
               title={t('assistant.newChat')}
             >
               <Trash2 size={16} />
             </button>
           )}
-          <button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl text-white/55 transition hover:bg-white/10 hover:text-white" aria-label={t('common.close')}>
+          <button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full text-ink-muted transition hover:bg-surface-sunken hover:text-ink" aria-label={t('common.close')}>
             <X size={18} />
           </button>
           </div>
@@ -326,9 +324,8 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
           {messages.length === 0 && !streaming && (
             <div className="px-1 py-4">
               <div className="ai-glass-card relative overflow-hidden p-5 text-start">
-                <span className="pointer-events-none absolute -end-10 -top-12 h-36 w-36 rounded-full bg-brand-300/20 blur-3xl" />
                 <div className="relative flex items-start gap-3">
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-navy text-white shadow-lg">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-500">
                     <PageIcon size={20} />
                   </span>
                   <div>
@@ -339,8 +336,8 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
                     <p className="mt-1 text-[11.5px] leading-relaxed text-ink-muted">{page.body}</p>
                   </div>
                 </div>
-                <div className="relative mt-4 flex items-center gap-2 rounded-xl border border-white/80 bg-white/55 px-3 py-2 text-[10px] text-ink-muted backdrop-blur-xl">
-                  <ShieldCheck size={13} className="shrink-0 text-emerald-600" />
+                <div className="relative mt-4 flex items-center gap-2 rounded-xl border border-surface-line bg-white px-3 py-2 text-[10px] text-ink-muted">
+                  <ShieldCheck size={13} className="shrink-0 text-success-600" />
                   {lang === 'ar'
                     ? 'يقرأ فقط ما تسمح به صلاحياتك، وأي تنفيذ يحتاج تأكيدك.'
                     : 'Reads only what your access allows; every write still needs confirmation.'}
@@ -353,7 +350,7 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
                     type="button"
                     onClick={() => ask(suggestion)}
                     disabled={available === false}
-                    className="group flex min-h-[62px] items-start gap-2.5 rounded-2xl border border-white/80 bg-white/65 px-3 py-3 text-start text-[11.5px] font-semibold leading-relaxed text-ink shadow-sm backdrop-blur-xl transition hover:-translate-y-0.5 hover:border-brand-200 hover:bg-white disabled:opacity-50"
+                    className="group flex min-h-[62px] items-start gap-2.5 rounded-2xl border border-surface-line bg-white px-3 py-3 text-start text-[11.5px] font-semibold leading-relaxed text-ink shadow-sm transition hover:-translate-y-0.5 hover:border-brand-200 hover:bg-white disabled:opacity-50"
                   >
                     <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 transition group-hover:bg-brand-500 group-hover:text-white">
                       {index === 0 ? <BarChart3 size={13} /> : index === 1 ? <Target size={13} /> : index === 2 ? <ListTodo size={13} /> : <Compass size={13} />}
@@ -381,7 +378,7 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
             )}
 
             {busy && !streaming && (
-              <div className="flex items-center gap-2.5 rounded-2xl border border-white/80 bg-white/55 px-3 py-2.5 text-[11.5px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl">
+              <div className="flex items-center gap-2.5 rounded-2xl border border-surface-line bg-white px-3 py-2.5 text-[11.5px] font-semibold text-ink-muted shadow-sm">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-500">
                   <BrainCircuit size={15} />
                 </span>
@@ -394,7 +391,7 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
 
             {pendingConfirmation && (
               <div className="ai-glass-card ms-9 overflow-hidden p-0">
-                <div className="flex items-center gap-2 border-b border-white/70 bg-brand-50/60 px-3.5 py-2.5 text-[10px] font-extrabold text-brand-700">
+                <div className="flex items-center gap-2 border-b border-surface-line bg-brand-50/60 px-3.5 py-2.5 text-[10px] font-extrabold text-brand-700">
                   <CheckCircle2 size={14} />
                   {lang === 'ar' ? 'تنفيذ ينتظر موافقتك' : 'Action awaiting your approval'}
                 </div>
@@ -446,10 +443,10 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
             event.preventDefault();
             ask(draft);
           }}
-          className="border-t border-white/80 bg-white/75 p-3 backdrop-blur-xl pb-safe"
+          className="border-t border-surface-line bg-white p-3 pb-safe"
         >
           <div className="flex items-end gap-2">
-            <div className="flex flex-1 items-end gap-2 rounded-[18px] border border-white/90 bg-white/75 p-1.5 shadow-[0_14px_38px_-28px_rgba(11,37,69,.55)] backdrop-blur-xl transition focus-within:border-brand-300 focus-within:ring-2 focus-within:ring-brand-100">
+            <div className="flex flex-1 items-end gap-2 rounded-[18px] border border-surface-line bg-white p-1.5 shadow-[0_14px_38px_-28px_rgba(39,39,39,.55)] transition focus-within:border-brand-300 focus-within:ring-2 focus-within:ring-brand-100">
             <textarea
               ref={inputRef}
               value={draft}
@@ -472,7 +469,7 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
             ) : (
               <button
                 type="submit"
-                className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-md transition hover:brightness-110 disabled:opacity-40"
+                className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500 text-white shadow-md transition hover:brightness-110 disabled:opacity-40"
                 disabled={!draft.trim() || available === false}
                 aria-label={t('assistant.send')}
               >
@@ -507,12 +504,12 @@ function Bubble({
       {mine ? (
         <Avatar name={userName} color={userColor} size={28} className="mt-0.5 shrink-0" />
       ) : (
-        <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-navy text-white shadow-sm">
+        <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-500">
           <BrainCircuit size={16} />
         </span>
       )}
       {mine ? (
-        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-se-md bg-navy px-3.5 py-2.5 text-[13px] leading-relaxed text-white">
+        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-se-md bg-brand-500 px-3.5 py-2.5 text-[13px] leading-relaxed text-white">
           {message.content}
         </div>
       ) : (
@@ -531,12 +528,12 @@ function AssistantCard({ content, sources, lang }: { content: string; sources: s
 
   return (
     <article className="ai-glass-card max-w-[88%] overflow-hidden">
-      <header className="flex items-center gap-2 border-b border-white/70 bg-white/35 px-3.5 py-2.5 backdrop-blur-xl">
+      <header className="flex items-center gap-2 border-b border-surface-line bg-white px-3.5 py-2.5">
         <span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-500 text-white shadow-sm">
           {hasDecision ? <Target size={13} /> : <Sparkles size={13} />}
         </span>
         <span className="flex-1 text-[10.5px] font-extrabold uppercase tracking-[.08em] text-brand-700">{title}</span>
-        <span className="flex items-center gap-1 text-[8.5px] font-bold text-emerald-700"><ShieldCheck size={10} />{lang === 'ar' ? 'مؤمّن' : 'Grounded'}</span>
+        <span className="flex items-center gap-1 text-[8.5px] font-bold text-success-700"><ShieldCheck size={10} />{lang === 'ar' ? 'مؤمّن' : 'Grounded'}</span>
       </header>
       <div className="break-words px-3.5 py-3 text-[13px] leading-7 text-ink">
         {lines.map((line, index) => {
@@ -551,10 +548,10 @@ function AssistantCard({ content, sources, lang }: { content: string; sources: s
         })}
       </div>
       {sources.length > 0 && (
-        <footer className="flex flex-wrap items-center gap-1.5 border-t border-white/70 bg-white/30 px-3.5 py-2 backdrop-blur-xl">
+        <footer className="flex flex-wrap items-center gap-1.5 border-t border-surface-line bg-white px-3.5 py-2">
           <Database size={11} className="text-ink-faint" />
           <span className="me-0.5 text-[8.5px] font-bold text-ink-faint">{lang === 'ar' ? 'المصادر' : 'Sources'}</span>
-          {[...new Set(sources)].map((source) => <span key={source} className="rounded-full border border-white/80 bg-white/70 px-2 py-0.5 text-[8.5px] font-bold text-ink-muted">{source}</span>)}
+          {[...new Set(sources)].map((source) => <span key={source} className="rounded-full border border-surface-line bg-white px-2 py-0.5 text-[8.5px] font-bold text-ink-muted">{source}</span>)}
         </footer>
       )}
     </article>

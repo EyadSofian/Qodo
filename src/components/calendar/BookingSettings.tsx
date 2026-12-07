@@ -141,13 +141,13 @@ export function BookingSettings({ onClose }: { onClose: () => void }) {
       <section
         className={cx(
           'grid gap-3 rounded-2xl border p-4',
-          draft.active ? 'border-emerald-200 bg-emerald-50/60' : 'border-surface-line bg-surface-sunken/60'
+          draft.active ? 'border-success-200 bg-success-50/60' : 'border-surface-line bg-surface-sunken/60'
         )}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <span className="flex items-center gap-2 text-[13px] font-bold text-ink">
-              <Globe size={15} className={draft.active ? 'text-emerald-600' : 'text-ink-faint'} />
+              <Globe size={15} className={draft.active ? 'text-success-600' : 'text-ink-faint'} />
               {draft.active ? 'الصفحة منشورة على الإنترنت' : 'الصفحة غير منشورة'}
             </span>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-muted">
@@ -179,13 +179,13 @@ export function BookingSettings({ onClose }: { onClose: () => void }) {
               }}
               className="btn btn-ghost !min-h-8 shrink-0 !px-2 text-[11px]"
             >
-              {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+              {copied ? <Check size={13} className="text-success-600" /> : <Copy size={13} />}
               {copied ? 'تم النسخ' : 'نسخ'}
             </button>
           </div>
         )}
         {!origin && page?.slug && (
-          <p className="text-[11px] text-amber-700">
+          <p className="text-[11px] text-warning-700">
             ملاحظة: عنوان الموقع غير مُعرَّف على الخادم (PUBLIC_ORIGIN)، لذلك قد يظهر الرابط في بريد
             العميل ناقصًا.
           </p>
@@ -358,7 +358,7 @@ export function BookingSettings({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   onClick={() => cancel(booking)}
-                  className="btn btn-ghost !min-h-8 shrink-0 !px-2 text-[11px] text-rose-600 hover:bg-rose-50"
+                  className="btn btn-ghost !min-h-8 shrink-0 !px-2 text-[11px] text-danger-600 hover:bg-danger-50"
                 >
                   إلغاء
                 </button>
@@ -426,7 +426,7 @@ function DayRow({
             <button
               type="button"
               onClick={() => onChange(windows.filter((_, at) => at !== index))}
-              className="grid h-8 w-8 place-items-center rounded-lg text-ink-faint hover:bg-rose-50 hover:text-rose-600"
+              className="grid h-8 w-8 place-items-center rounded-lg text-ink-faint hover:bg-danger-50 hover:text-danger-600"
               aria-label="حذف الفترة"
             >
               {windows.length === 1 ? <X size={13} /> : <Trash2 size={13} />}

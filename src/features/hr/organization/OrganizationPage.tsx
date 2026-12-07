@@ -22,7 +22,7 @@ import { EmptyBlock, ErrorBlock, PageSkeleton, Skeleton } from '../ui/states';
 
 const OfficesPlan = lazy(() => import('../../../pages/Offices').then((module) => ({ default: function OfficesPlan() { return <module.Offices embedded />; } })));
 
-const MATCH_BAR: Record<OrgPosition['matchState'], string> = { matched: 'bg-brand-500', vacant: 'bg-amber-500', unmatched: 'bg-red-500' };
+const MATCH_BAR: Record<OrgPosition['matchState'], string> = { matched: 'bg-brand-500', vacant: 'bg-warning-500', unmatched: 'bg-danger-500' };
 
 function OrgNode({ node, branches, depth, forceOpen }: { node: OrgPosition; branches: Map<string, OrgPosition[]>; depth: number; forceOpen: boolean }) {
   const { t } = useHRText();
@@ -30,8 +30,8 @@ function OrgNode({ node, branches, depth, forceOpen }: { node: OrgPosition; bran
   const children = branches.get(node.id) ?? [];
   const expanded = forceOpen || open;
   return (
-    <li className={cx(depth > 0 && 'ms-4 border-s border-[#DCE6F1] ps-3 sm:ms-7 sm:ps-4')}>
-      <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#E6ECF3] bg-white p-2.5 shadow-[0_1px_2px_rgba(11,37,69,0.04)]">
+    <li className={cx(depth > 0 && 'ms-4 border-s border-[#E6E6E6] ps-3 sm:ms-7 sm:ps-4')}>
+      <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#EEEEEE] bg-white p-2.5 shadow-[0_1px_2px_rgba(39,39,39,0.04)]">
         <button
           type="button"
           className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors', children.length ? 'bg-brand-50 text-brand-600 hover:bg-brand-100' : 'invisible')}
@@ -44,13 +44,13 @@ function OrgNode({ node, branches, depth, forceOpen }: { node: OrgPosition; bran
         </button>
         <span className={cx('h-8 w-1 shrink-0 rounded-full', MATCH_BAR[node.matchState])} aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold text-navy" title={node.title}>{node.title}</p>
-          <p className="truncate text-[11.5px] text-[#5A6C82]">
+          <p className="truncate text-[13px] font-semibold text-ink" title={node.title}>{node.title}</p>
+          <p className="truncate text-[11.5px] text-[#727272]">
             {node.employeeCode ? <Link className="font-semibold text-brand-700 hover:underline" to={`/hr/people/${encodeURIComponent(node.employeeCode)}`}>{node.employeeName}</Link> : node.matchState === 'vacant' ? t('منصب شاغر', 'Vacant position') : node.employeeName || t('يحتاج مطابقة', 'Needs matching')}
             {node.departmentCode ? ` · ${node.departmentCode}` : ''}
           </p>
         </div>
-        {children.length > 0 && <span className="shrink-0 rounded-full bg-[#F1F5FA] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#5A6C82]">{children.length}</span>}
+        {children.length > 0 && <span className="shrink-0 rounded-full bg-[#F2F5FA] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#727272]">{children.length}</span>}
       </div>
       {expanded && children.length > 0 && (
         <ul>{children.map((child) => <OrgNode key={child.id} node={child} branches={branches} depth={depth + 1} forceOpen={forceOpen} />)}</ul>
@@ -77,10 +77,10 @@ function Chart({ data }: { data: OrganizationData }) {
   const filtering = Boolean(q || state);
   return (
     <Card padded={false}>
-      <div className="flex flex-col gap-3 border-b border-[#EEF2F7] p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] font-semibold text-[#5A6C82]">
+      <div className="flex flex-col gap-3 border-b border-[#F2F5FA] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] font-semibold text-[#727272]">
           {([['matched', t('مرتبط بموظف', 'Matched')], ['vacant', t('شاغر', 'Vacant')], ['unmatched', t('يحتاج مطابقة', 'Needs matching')]] as const).map(([key, label]) => (
-            <button key={key} type="button" aria-pressed={state === key} onClick={() => setState(state === key ? '' : key)} className={cx('flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors', state === key ? 'bg-navy text-white' : 'hover:bg-[#F6F8FB]')}>
+            <button key={key} type="button" aria-pressed={state === key} onClick={() => setState(state === key ? '' : key)} className={cx('flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors', state === key ? 'bg-brand-500 text-white' : 'hover:bg-[#F5F5F5]')}>
               <span className={cx('h-2.5 w-2.5 rounded-sm', MATCH_BAR[key])} aria-hidden="true" />{label}
             </button>
           ))}
@@ -107,19 +107,19 @@ function Departments({ data }: { data: OrganizationData }) {
         <Card key={entry.name} className="flex flex-col">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="hr-bidi truncate text-[14px] font-bold text-navy">{entry.name}</h3>
-              {entry.sector && entry.sector !== entry.name && <p className="truncate text-[11.5px] text-[#5A6C82]">{entry.sector}</p>}
+              <h3 className="hr-bidi truncate text-[14px] font-bold text-ink">{entry.name}</h3>
+              {entry.sector && entry.sector !== entry.name && <p className="truncate text-[11.5px] text-[#727272]">{entry.sector}</p>}
             </div>
             <Link to={`/hr/people?department=${encodeURIComponent(entry.name)}`} className="shrink-0 text-end">
-              <span className="block text-[22px] font-bold leading-7 tabular-nums text-navy hover:text-brand-700">{num(entry.employees, lang)}</span>
-              <span className="block text-[11px] text-[#5A6C82]">{t('موظف', 'people')}</span>
+              <span className="block text-[22px] font-bold leading-7 tabular-nums text-ink hover:text-brand-700">{num(entry.employees, lang)}</span>
+              <span className="block text-[11px] text-[#727272]">{t('موظف', 'people')}</span>
             </Link>
           </div>
-          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${(entry.employees / max) * 100}%` }} /></span>
+          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-neutral-100"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${(entry.employees / max) * 100}%` }} /></span>
           <div className="mt-3 flex-1">
-            <p className="text-[11.5px] font-semibold text-[#5A6C82]">{t('المديرون المباشرون', 'Direct managers')}</p>
+            <p className="text-[11.5px] font-semibold text-[#727272]">{t('المديرون المباشرون', 'Direct managers')}</p>
             {entry.managers.length ? (
-              <ul className="mt-1 space-y-0.5">{entry.managers.map((manager) => <li key={manager.name} className="flex justify-between gap-2 text-[12.5px]"><span className="hr-bidi truncate text-navy">{manager.name}</span><span className="shrink-0 tabular-nums text-ink-faint">{num(manager.count, lang)}</span></li>)}</ul>
+              <ul className="mt-1 space-y-0.5">{entry.managers.map((manager) => <li key={manager.name} className="flex justify-between gap-2 text-[12.5px]"><span className="hr-bidi truncate text-ink">{manager.name}</span><span className="shrink-0 tabular-nums text-ink-faint">{num(manager.count, lang)}</span></li>)}</ul>
             ) : <p className="mt-1 text-[12px] text-ink-faint">—</p>}
           </div>
           {entry.openJobs > 0 && (
@@ -153,18 +153,18 @@ function Vacancies({ data }: { data: OrganizationData }) {
     setParams(next, { replace: true });
   };
   const columns: Array<Column<OrganizationData['vacancies'][number]>> = [
-    { key: 'title', header: t('المنصب', 'Position'), sort: (row) => row.title, cell: (row) => (row.source === 'recruitment' ? <Link to={`/hr/recruitment/requests/${encodeURIComponent(row.id)}`} className="font-semibold text-navy hover:text-brand-700 hover:underline">{row.title || '—'}</Link> : <span className="font-semibold text-navy">{row.title || '—'}</span>) },
-    { key: 'department', header: t('القسم', 'Department'), sort: (row) => row.department, cell: (row) => <span className="text-[12.5px] text-[#5A6C82]">{row.department || '—'}</span> },
+    { key: 'title', header: t('المنصب', 'Position'), sort: (row) => row.title, cell: (row) => (row.source === 'recruitment' ? <Link to={`/hr/recruitment/requests/${encodeURIComponent(row.id)}`} className="font-semibold text-ink hover:text-brand-700 hover:underline">{row.title || '—'}</Link> : <span className="font-semibold text-ink">{row.title || '—'}</span>) },
+    { key: 'department', header: t('القسم', 'Department'), sort: (row) => row.department, cell: (row) => <span className="text-[12.5px] text-[#727272]">{row.department || '—'}</span> },
     { key: 'source', header: t('المصدر', 'Source'), sort: (row) => row.source, cell: (row) => (row.source === 'recruitment' ? <Badge tone="info">{t('طلب توظيف', 'Job request')}</Badge> : <Badge tone="neutral">{t('الهيكل', 'Structure')}</Badge>) },
-    { key: 'status', header: t('الحالة', 'Status'), cell: (row) => (row.source === 'recruitment' ? <span className="flex flex-wrap items-center gap-1.5"><PriorityBadge priority={row.priority ?? null} /><span className="text-[12px] text-[#5A6C82]">{STATUS_LABEL[row.status as RequestStatus] ? pick(STATUS_LABEL[row.status as RequestStatus]) : row.status}</span></span> : <span className="text-[12px] text-amber-700">{t('شاغر في الهيكل', 'Vacant in the structure')}</span>) },
-    { key: 'seats', header: t('المقاعد', 'Seats'), align: 'end', sort: (row) => row.openSeats ?? 1, cell: (row) => <span className="font-semibold tabular-nums text-navy">{row.openSeats ?? 1}</span> },
+    { key: 'status', header: t('الحالة', 'Status'), cell: (row) => (row.source === 'recruitment' ? <span className="flex flex-wrap items-center gap-1.5"><PriorityBadge priority={row.priority ?? null} /><span className="text-[12px] text-[#727272]">{STATUS_LABEL[row.status as RequestStatus] ? pick(STATUS_LABEL[row.status as RequestStatus]) : row.status}</span></span> : <span className="text-[12px] text-warning-700">{t('شاغر في الهيكل', 'Vacant in the structure')}</span>) },
+    { key: 'seats', header: t('المقاعد', 'Seats'), align: 'end', sort: (row) => row.openSeats ?? 1, cell: (row) => <span className="font-semibold tabular-nums text-ink">{row.openSeats ?? 1}</span> },
   ];
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1 rounded-xl border border-[#E6ECF3] bg-white p-1" role="group" aria-label={t('المصدر', 'Source')}>
+        <div className="flex gap-1 rounded-xl border border-[#EEEEEE] bg-white p-1" role="group" aria-label={t('المصدر', 'Source')}>
           {([['', t('الكل', 'All')], ['recruitment', t('طلبات التوظيف', 'Job requests')], ['structure', t('شواغر الهيكل', 'Structure vacancies')]] as const).map(([id, label]) => (
-            <button key={id || 'all'} type="button" aria-pressed={source === id} onClick={() => setSource(id)} className={cx('rounded-lg px-3 py-1.5 text-[12.5px] font-semibold', source === id ? 'bg-navy text-white' : 'text-[#5A6C82] hover:bg-[#F6F8FB]')}>{label}</button>
+            <button key={id || 'all'} type="button" aria-pressed={source === id} onClick={() => setSource(id)} className={cx('rounded-lg px-3 py-1.5 text-[12.5px] font-semibold', source === id ? 'bg-brand-500 text-white' : 'text-[#727272] hover:bg-[#F5F5F5]')}>{label}</button>
           ))}
         </div>
         {department && <button type="button" className="chip bg-brand-50 text-brand-700" onClick={clearDepartment}>{department} ✕</button>}
@@ -243,9 +243,9 @@ export function OrganizationPage() {
             <Card>
               <SectionTitle title={<span className="flex items-center gap-2"><UsersRound size={16} className="text-brand-600" aria-hidden="true" />{t('التوزيع حسب النوع', 'By gender')}</span>} hint={t('الموظفون النشطون في قاعدة الموظفين.', 'Active employees in the employee database.')} />
               <div className="flex flex-wrap gap-4 text-[13px]">
-                <span><b className="tabular-nums text-navy">{num(data.genders.male, lang)}</b> <span className="text-[#5A6C82]">{t('ذكور', 'male')}</span></span>
-                <span><b className="tabular-nums text-navy">{num(data.genders.female, lang)}</b> <span className="text-[#5A6C82]">{t('إناث', 'female')}</span></span>
-                {data.genders.unspecified > 0 && <span><b className="tabular-nums text-navy">{num(data.genders.unspecified, lang)}</b> <span className="text-[#5A6C82]">{t('غير محدد', 'unspecified')}</span></span>}
+                <span><b className="tabular-nums text-ink">{num(data.genders.male, lang)}</b> <span className="text-[#727272]">{t('ذكور', 'male')}</span></span>
+                <span><b className="tabular-nums text-ink">{num(data.genders.female, lang)}</b> <span className="text-[#727272]">{t('إناث', 'female')}</span></span>
+                {data.genders.unspecified > 0 && <span><b className="tabular-nums text-ink">{num(data.genders.unspecified, lang)}</b> <span className="text-[#727272]">{t('غير محدد', 'unspecified')}</span></span>}
               </div>
             </Card>
           </>
