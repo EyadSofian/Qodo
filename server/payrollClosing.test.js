@@ -161,9 +161,8 @@ test("closing reads and changes reject another organization even with payroll pr
   process.env.DATABASE_URL = "";
   try {
     const { createIfAbsent } = await import("./store.js");
-    const { payrollClosing, updatePayrollClosing } = await import(
-      "./hr/payrollClosing.js"
-    );
+    const { payrollClosing, updatePayrollClosing, createPayrollClosing } =
+      await import("./hr/payrollClosing.js");
     await createIfAbsent("payrollClosings", {
       id: "payroll-test-scope",
       organizationId: "org-a",
@@ -177,6 +176,14 @@ test("closing reads and changes reject another organization even with payroll pr
       status: "active",
       permissions: ["hr.payroll", "hr.manage"],
     };
+    await assert.rejects(
+      createPayrollClosing(foreign, {
+        period: "2026-11",
+        sourceConfirmed: true,
+        policyConfirmed: true,
+      }),
+      (e) => e.code === "payroll_attendance_org_unavailable",
+    );
     await assert.rejects(
       payrollClosing(foreign, "payroll-test-scope"),
       (e) => e.status === 404,

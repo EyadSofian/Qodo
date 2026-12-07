@@ -1,7 +1,10 @@
 import { find, findOne, createIfAbsent, getStore } from "../store.js";
 import { organizationState } from "../hrModule.js";
 import { can, PERMISSIONS } from "../../shared/permissions.js";
-import { organizationOf } from "../../shared/organization.js";
+import {
+  organizationOf,
+  DEFAULT_ORGANIZATION_ID,
+} from "../../shared/organization.js";
 import {
   payrollCycle,
   summariseClosing,
@@ -243,6 +246,8 @@ export async function createPayrollClosing(user, body) {
     id = idFor(org, body.period);
   if (await findOne(COLLECTION, (r) => r.id === id))
     throw new HRError("payroll_closing_exists", 409);
+  if (org !== DEFAULT_ORGANIZATION_ID)
+    throw new HRError("payroll_attendance_org_unavailable", 409);
   const state = await organizationState(org);
   const source = state.bySource.payroll;
   if (!source) throw new HRError("payroll_source_missing", 409);
