@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { MessagesSquare, X } from 'lucide-react';
 import { useChatAlerts } from '../chat/embed';
 import type { NotifyEvent } from '../chat/types';
+import { routeChatAlert } from '../chat/alertClaims';
 
 /**
  * A chat message arriving while the person is on another page of the
@@ -20,19 +21,20 @@ export function ChatAlert({ enabled, label }: { enabled: boolean; label: string 
   useChatAlerts(
     enabled,
     () => pathRef.current.startsWith('/chat'),
-    (event) => {
-      const visible = document.visibilityState === 'visible' && document.hasFocus();
-      if (!visible && event.desktop && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        const notification = new Notification(event.title, { body: event.body, tag: `qodo-chat-${event.conversationId}` });
-        notification.onclick = () => {
-          window.focus();
-          navigate(event.link);
-          notification.close();
-        };
-        return;
-      }
-      setAlert(event);
-    }
+    (event) =>
+      routeChatAlert(
+        event.messageId,
+        () => setAlert(event),
+        () => {
+          if (!event.desktop || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+          const notification = new Notification(event.title, { body: event.body, tag: `qodo-chat-${event.messageId}` });
+          notification.onclick = () => {
+            window.focus();
+            navigate(event.link);
+            notification.close();
+          };
+        }
+      )
   );
 
   useEffect(() => {

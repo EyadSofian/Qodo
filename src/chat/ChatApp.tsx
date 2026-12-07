@@ -21,6 +21,7 @@ import { ConversationView } from './components/ConversationView';
 import { DialogHost } from './components/dialogs';
 import { AdminView, MentionsView, SettingsView, TasksView } from './components/views';
 import { Avatar, Button, ConfirmHost, CountBadge, cx, EmptyState, OverlayRootContext, Spinner, ToastHost, useToast } from './components/ui';
+import { inFront, routeChatAlert } from './alertClaims';
 
 const THEME_KEY = 'qodo.chat.theme';
 const FONT_ID = 'qodo-chat-font';
@@ -256,26 +257,28 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
   /* ── alerts ────────────────────────────────────────────────────── */
 
   notifyRef.current = (event: NotifyEvent) => {
-    const visible = document.visibilityState === 'visible' && document.hasFocus();
-    if (visible && activeId === event.conversationId) return;
-    if (event.sound && settings?.sound !== false) chime();
-    if (!visible && event.desktop && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      const notification = new Notification(event.title, { body: event.body, tag: `qodo-chat-${event.conversationId}` });
-      notification.onclick = () => {
-        window.focus();
-        openConversation(event.conversationId, { messageId: event.messageId });
-        notification.close();
-      };
-      return;
-    }
-    if (visible) {
-      toastRef.current({
-        title: event.title,
-        body: event.body,
-        tone: 'neutral',
-        action: { label: t('open'), run: () => openConversation(event.conversationId, { messageId: event.messageId }) },
-      });
-    }
+    if (inFront() && activeId === event.conversationId) return;
+    routeChatAlert(
+      event.messageId,
+      () => {
+        if (event.sound && settings?.sound !== false) chime();
+        toastRef.current({
+          title: event.title,
+          body: event.body,
+          tone: 'neutral',
+          action: { label: t('open'), run: () => openConversation(event.conversationId, { messageId: event.messageId }) },
+        });
+      },
+      () => {
+        if (!event.desktop || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        const notification = new Notification(event.title, { body: event.body, tag: `qodo-chat-${event.messageId}` });
+        notification.onclick = () => {
+          window.focus();
+          openConversation(event.conversationId, { messageId: event.messageId });
+          notification.close();
+        };
+      }
+    );
   };
 
   // Standalone: the tab title carries the unread count.

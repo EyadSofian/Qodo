@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
+import { deliverNotification } from './notify.js';
 import { create, createIfAbsent, find, findOne } from './store.js';
-import { notifyUser } from './push.js';
-import { publishNotification } from './notificationStream.js';
 import { HR_PERIODIC_TASKS, hrTaskById, hrTaskCategory, hrTaskFrequency } from '../shared/hrPeriodicTasks.js';
 import { hrOccurrenceForDate, hrScheduleForTemplate } from '../shared/hrRecurrence.js';
 import { isActiveUser } from '../shared/permissions.js';
@@ -217,8 +216,7 @@ export async function generateHROperations({
     });
 
     for (const userId of assigneeIds) {
-      const notification = await create('notifications', {
-        organizationId,
+      await deliverNotification({
         userId,
         actorId: owner,
         type: 'task.recurring_due',
@@ -228,13 +226,6 @@ export async function generateHROperations({
         },
         body: template.title,
         link: `/tasks?task=${result.doc.id}`,
-        read: false,
-      });
-      publishNotification(userId, notification.id);
-      await notifyUser(userId, {
-        title: notification.title,
-        body: template.title,
-        link: notification.link,
       });
     }
   }

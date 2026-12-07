@@ -1,10 +1,11 @@
 /**
  * Tiny same-process notification signal bus.
  *
- * The durable notification is still written to the store first; this channel
- * only tells an open browser to fetch it immediately instead of waiting for the
- * polling fallback. If Railway ever runs more than one instance, clients on a
- * different instance still catch up through the normal poll.
+ * The durable notification is written to the store first; this channel only
+ * tells the browser to fetch it now. One browser holds one stream however many
+ * tabs it has open (the leader tab, see src/lib/notificationCenter.ts). If
+ * Railway ever runs more than one instance, a browser on another instance
+ * catches up through the leader's reconciliation poll.
  */
 
 const listeners = new Map();
@@ -20,11 +21,12 @@ export function subscribeToNotifications(userId, response) {
   };
 }
 
-export function publishNotification(userId, notificationId) {
+export function publishNotification(userId, notificationId, { quiet = false } = {}) {
   const mine = listeners.get(userId);
   if (!mine?.size) return;
 
-  const event = `event: notification\ndata: ${JSON.stringify({ id: notificationId })}\n\n`;
+  // `quiet` tells the tab to refresh the bell without a pop-up or a sound.
+  const event = `event: notification\ndata: ${JSON.stringify({ id: notificationId, quiet })}\n\n`;
   for (const response of mine) {
     if (response.writableEnded || response.destroyed) {
       mine.delete(response);

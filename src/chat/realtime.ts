@@ -41,6 +41,10 @@ function setStatus(next: typeof status) {
   statusListeners.forEach((listener) => listener(next));
 }
 
+// Reconnect delay after the browser gives up: grows on each failure, with
+// jitter, so a deploy doesn't bring every open tab back in the same second.
+let retryMs = 3000;
+
 function open() {
   if (source) return;
   setStatus('connecting');
@@ -53,7 +57,10 @@ function open() {
       } catch {
         data = null;
       }
-      if (name === 'ready') setStatus('open');
+      if (name === 'ready') {
+        setStatus('open');
+        retryMs = 3000;
+      }
       handlers.forEach((handler) => handler(name, data));
     });
   }
@@ -63,9 +70,11 @@ function open() {
     if (source?.readyState === EventSource.CLOSED) {
       source = null;
       setStatus('down');
+      const wait = retryMs + Math.random() * retryMs;
+      retryMs = Math.min(60_000, retryMs * 2);
       setTimeout(() => {
         if (handlers.size > 0) open();
-      }, 8000);
+      }, wait);
     } else {
       setStatus('down');
     }

@@ -80,7 +80,7 @@ export async function hasSubscription(userId) {
  * Titles arrive as `{ar, en}` because the recipient's language isn't known when
  * the task is written. Both are sent; the service worker picks per device.
  */
-export async function notifyUser(userId, { title, body, link, tag }) {
+export async function notifyUser(userId, { id, title, body, link, tag, always = false }) {
   if (!configured || !webpush) return;
 
   const subscriptions = await find('pushSubscriptions', (s) => s.userId === userId);
@@ -90,7 +90,12 @@ export async function notifyUser(userId, { title, body, link, tag }) {
     title: typeof title === 'string' ? { ar: title, en: title } : title,
     body: typeof body === 'string' ? { ar: body, en: body } : body,
     link: link ?? '/',
-    tag: tag ?? null,
+    // The id lets the service worker collapse repeats and tell an open tab
+    // which bell row was tapped; the tag defaults to it so two different items
+    // never replace each other on the lock screen.
+    id: id ?? null,
+    tag: tag ?? id ?? null,
+    always: Boolean(always),
   });
 
   const store = await getStore();

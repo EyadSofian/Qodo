@@ -26,13 +26,12 @@
  * that happens to look like somebody's name.
  */
 
+import { deliverNotification } from './notify.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { create, find, findOne, getStore, removeBlob } from './store.js';
 import { DEPARTMENT_IDS } from '../shared/departments.js';
 import { organizationOf } from '../shared/organization.js';
 import { PERMISSIONS, can, isActiveUser } from '../shared/permissions.js';
-import { notifyUser } from './push.js';
-import { publishNotification } from './notificationStream.js';
 
 /* ── configuration ───────────────────────────────────────────────── */
 
@@ -769,21 +768,7 @@ async function deskAudience(organizationId, exceptUserId = null) {
 }
 
 async function notify(userId, actorId, { type, title, body, link }) {
-  if (!userId) return;
-  const target = await findOne('users', (user) => user.id === userId);
-  if (!target || !isActiveUser(target)) return;
-  const notification = await create('notifications', {
-    organizationId: organizationOf(target),
-    userId,
-    actorId,
-    type,
-    title,
-    body,
-    link,
-    read: false,
-  });
-  publishNotification(userId, notification.id);
-  await notifyUser(userId, { title, body, link });
+  await deliverNotification({ userId, actorId, type, title, body, link });
 }
 
 const whenLabel = (item) =>

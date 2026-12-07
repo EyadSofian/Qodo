@@ -447,6 +447,8 @@ export interface Notification {
   body: LocalisedText | string;
   link: string;
   context?: InsightsNotificationContext | Record<string, unknown>;
+  /** Bell only: no live pop-up, sound or push. */
+  quiet?: boolean;
   read: boolean;
   createdAt: string;
 }
