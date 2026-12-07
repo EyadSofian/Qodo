@@ -275,7 +275,7 @@ test('the manager screen: members refused, a manager sees their department, the 
 test('admins only: the shared-token gateway tools and every chat', async () => {
   await agentCalls(people.salesMember.cookie, 'checkin_get', {});
   const memberTools = offered.at(-2);
-  assert.ok(!memberTools.some((name) => /^(insights|pulse|bibo)_/.test(name) && !['insights_metrics'].includes(name)), 'no gateway tools for a member');
+  assert.ok(!memberTools.some((name) => /^(insights|pulse|bibo)_/.test(name) && !['insights_metrics', 'insights_campaigns', 'insights_creatives'].includes(name)), 'no gateway tools for a member');
   const chats = await agentCalls(people.salesMember.cookie, 'chat_list_conversations', { scope: 'all' });
   assert.match(chats.raw, /admins only|not available|chat/i);
   assert.ok(!/"scope":"all"/.test(chats.raw), 'a member never gets the all-chats listing');

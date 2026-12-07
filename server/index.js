@@ -14,6 +14,7 @@ import { createChatAgentHandler } from './agent/chatAgent.js';
 import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
 import { startDailyCheckins } from './agent/checkins.js';
+import { scheduleAgentAudit } from './agent/audit.js';
 import cookieParser from 'cookie-parser';
 
 import { attachUser } from './auth.js';
@@ -237,6 +238,8 @@ try {
 // and runs the daily check-in when AGENT_CHECKINS is on.
 chatAgent = createChatAgentHandler({ chat, app });
 chat.setAssistantHandler(chatAgent);
+// AGENT_AUDIT=on: production calls every read tool and endpoint once and logs what fails.
+scheduleAgentAudit({ chat, app });
 startDailyCheckins({ chat });
 
 // Recruitment moved off the workbook: bring any rows not yet in Qodo across.
