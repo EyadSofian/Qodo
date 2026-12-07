@@ -146,7 +146,7 @@ export function KPIScorecards({
         <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="hr-num text-4xl font-semibold text-navy">{formatPercent(average)}</span>
+              <span className="hr-num text-4xl font-semibold text-ink">{formatPercent(average)}</span>
               <span className="text-[13px] font-bold text-ink-muted">{l('متوسط الدرجة المعتمدة', 'Average approved score')}</span>
             </div>
             <RatingBar scorecards={finalCards} lang={lang} />
@@ -157,7 +157,7 @@ export function KPIScorecards({
             <StatPill label={l('مسودة', 'Draft')} value={String(scorecards.length - finalised)} />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-[#EAF0F7] bg-surface-sunken/60 px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#EEEEEE] bg-surface-sunken/60 px-4 py-3 sm:px-5">
           {!accountingDesk && <div className="flex gap-1 rounded-xl bg-white p-1 shadow-sm">
             {([
               ['all', 'الكل', 'All'],
@@ -170,7 +170,7 @@ export function KPIScorecards({
                 onClick={() => setAudience(id)}
                 className={cx(
                   'rounded-lg px-3 py-1.5 text-xs font-bold transition-colors',
-                  audience === id ? 'bg-navy text-white shadow-sm' : 'text-ink-muted hover:text-ink'
+                  audience === id ? 'bg-brand-500 text-white shadow-sm' : 'text-ink-muted hover:text-ink'
                 )}
               >
                 {l(ar, en)}
@@ -207,7 +207,7 @@ export function KPIScorecards({
 
       {overview.teamSubjects && overview.teamSubjects.length > 0 && (
         <section className="hr-panel space-y-3 p-4">
-          <h2 className="font-bold text-navy">{l('موظفو فريقك في أودو', 'Your Odoo team')} · {overview.teamSubjects.length}</h2>
+          <h2 className="font-bold text-ink">{l('موظفو فريقك في أودو', 'Your Odoo team')} · {overview.teamSubjects.length}</h2>
           <div className="flex flex-wrap gap-2">
             {overview.teamSubjects.map(person => <button key={person.id} type="button" className="btn-ghost btn-sm" onClick={() => setPersonQuery(person.name)}>{person.name}</button>)}
           </div>
@@ -245,7 +245,7 @@ export function KPIScorecards({
       </section>
 
       <section className="hr-panel overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#EAF0F7] px-4 py-4 sm:px-5">
+        <div className="flex items-center justify-between border-b border-[#EEEEEE] px-4 py-4 sm:px-5">
           <div className="min-w-0">
             <h2 className="hr-title">{l('البطاقات', 'Scorecards')}</h2>
             <p className="mt-1 text-xs leading-5 text-ink-faint">
@@ -254,7 +254,7 @@ export function KPIScorecards({
           </div>
         </div>
         {scorecards.length ? (
-          <div className="divide-y divide-[#EAF0F7]">
+          <div className="divide-y divide-[#EEEEEE]">
             {scorecards.map((card) => (
               <ScorecardRow key={card.id} card={card} lang={lang} onOpen={() => setOpenId(card.id)} />
             ))}
@@ -313,9 +313,9 @@ function StatPill({ label, value, tone }: { label: string; value: string; tone?:
   return (
     <div className={cx(
       'rounded-xl border px-3 py-2 text-center',
-      tone === 'brand' ? 'border-[#C8D5E3] bg-white' : 'border-surface-line bg-surface-sunken'
+      tone === 'brand' ? 'border-[#B3DDFF] bg-white' : 'border-surface-line bg-surface-sunken'
     )}>
-      <div className="hr-num text-lg font-semibold leading-tight text-navy">{value}</div>
+      <div className="hr-num text-lg font-semibold leading-tight text-ink">{value}</div>
       <div className="text-[10px] font-semibold text-ink-faint">{label}</div>
     </div>
   );
@@ -348,7 +348,7 @@ function RatingBar({ scorecards, lang }: { scorecards: KPIScorecard[]; lang: 'ar
 
   const segments = [
     ...bands.values(),
-    ...(unmeasured ? [{ count: unmeasured, color: '#CBD5E1', label: l('من غير درجة', 'Not scored') }] : []),
+    ...(unmeasured ? [{ count: unmeasured, color: '#D3D3D3', label: l('من غير درجة', 'Not scored') }] : []),
   ];
 
   return (
@@ -388,7 +388,7 @@ function TemplateCard({
 }) {
   const l = (ar: string, en: string) => (lang === 'en' ? en : ar);
   const manager = template.audience === 'manager';
-  const accent = manager ? '#0B2545' : '#1D6FB8';
+  const accent = manager ? '#272727' : '#0046FF';
 
   return (
     <article className="card relative flex flex-col overflow-hidden p-4 transition-shadow hover:shadow-lift">
@@ -457,7 +457,7 @@ function ScorecardRow({ card, lang, onOpen }: { card: KPIScorecard; lang: 'ar' |
       onClick={onOpen}
       className="flex w-full flex-col gap-3 p-4 text-start transition-colors hover:bg-brand-50/40 sm:flex-row sm:items-center sm:gap-4"
     >
-      <Avatar name={card.subjectName} size={38} color={rating?.color ?? '#94A3B8'} />
+      <Avatar name={card.subjectName} size={38} color={rating?.color ?? '#A3A3A3'} />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -486,11 +486,11 @@ function ScorecardRow({ card, lang, onOpen }: { card: KPIScorecard; lang: 'ar' |
             className="transition-all duration-500"
             style={{
               width: `${Math.min(100, Math.max(0, percent ?? 0))}%`,
-              backgroundColor: rating?.color ?? '#CBD5E1',
+              backgroundColor: rating?.color ?? '#D3D3D3',
             }}
           />
         </div>
-        <span className="hr-num w-12 text-end text-lg font-semibold text-navy">{formatPercent(percent)}</span>
+        <span className="hr-num w-12 text-end text-lg font-semibold text-ink">{formatPercent(percent)}</span>
         {/* One glyph, mirrored in RTL, so "open this" always points forward. */}
         <ChevronRight size={16} className="shrink-0 text-ink-faint rtl:-scale-x-100" />
       </div>
@@ -779,7 +779,7 @@ function ScorecardEditor({
       ) : (
         <div className="space-y-4">
           {template?.scoringMode === 'accounting_workbook' ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#103D5D] p-4 text-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#00168F] p-4 text-white">
               <span className="font-bold">{l('نسبة التحقق الإجمالية', 'Overall achievement')}</span>
               <span className="text-3xl font-bold">{formatPercent(card.result.approved.percent)}</span>
               {card.result.approved.rating && <span className="font-bold">{l(card.result.approved.rating.ar, card.result.approved.rating.en)}</span>}
@@ -787,8 +787,8 @@ function ScorecardEditor({
           ) : <ScoreHeader card={card} lang={lang} />}
 
           {card.sourceSummary && (
-            <section className="space-y-3 rounded-xl border border-surface-line bg-slate-50 p-4">
-              <h3 className="font-bold text-navy">{l('تفاصيل الشهر من الملف', 'Monthly workbook details')} · {formatPeriod(card.sourceSummary.period, lang)}</h3>
+            <section className="space-y-3 rounded-xl border border-surface-line bg-neutral-50 p-4">
+              <h3 className="font-bold text-ink">{l('تفاصيل الشهر من الملف', 'Monthly workbook details')} · {formatPeriod(card.sourceSummary.period, lang)}</h3>
               <div className="grid gap-3 sm:grid-cols-3">
                 {card.sourceSummary.metrics.map(metric => <div key={metric.en} className="rounded-lg bg-white p-3"><span className="block text-xs text-ink-muted">{l(metric.ar, metric.en)}</span><b className="text-xl tabular-nums">{metric.value.toLocaleString(lang)}</b></div>)}
               </div>
@@ -857,9 +857,9 @@ function ScoreHeader({ card, lang }: { card: KPIScorecard; lang: 'ar' | 'en' }) 
   const l = (ar: string, en: string) => (lang === 'en' ? en : ar);
   const { approved, performance, verification } = card.result;
   return (
-    <section className="grid gap-3 rounded-2xl bg-navy p-4 text-white sm:grid-cols-4">
+    <section className="grid gap-3 rounded-2xl bg-brand-500 p-4 text-white sm:grid-cols-4">
       <div className="sm:col-span-2">
-        <div className="text-[11px] font-semibold text-white/60">{l('الدرجة المعتمدة', 'Approved score')}</div>
+        <div className="text-[11px] font-semibold text-white/85">{l('الدرجة المعتمدة', 'Approved score')}</div>
         <div className="mt-1 flex items-end gap-2">
           <span className="hr-num text-4xl font-semibold">{formatPercent(approved.percent)}</span>
           {approved.rating && (
@@ -868,17 +868,17 @@ function ScoreHeader({ card, lang }: { card: KPIScorecard; lang: 'ar' | 'en' }) 
             </span>
           )}
         </div>
-        <div className="mt-1 text-[11px] text-white/50">
+        <div className="mt-1 text-[11px] text-white/85">
           {formatScore(approved.score)} / {formatScore(approved.max)} {l('نقطة مقاسة', 'measured points')}
           {approved.max < approved.totalWeight && ` · ${l(`من أصل ${approved.totalWeight}`, `of ${approved.totalWeight} total`)}`}
         </div>
       </div>
-      <div className="rounded-xl bg-white/[.07] px-3 py-2">
-        <div className="text-[11px] font-semibold text-white/60">{l('الأداء قبل التحقق', 'Before verification')}</div>
+      <div className="rounded-xl bg-white/10 px-3 py-2">
+        <div className="text-[11px] font-semibold text-white/85">{l('الأداء قبل التحقق', 'Before verification')}</div>
         <div className="mt-1 text-xl font-semibold tabular-nums">{formatPercent(performance.percent)}</div>
       </div>
-      <div className="rounded-xl bg-white/[.07] px-3 py-2">
-        <div className="text-[11px] font-semibold text-white/60">{l('تحقق قائمة المراجعة', 'Verification')}</div>
+      <div className="rounded-xl bg-white/10 px-3 py-2">
+        <div className="text-[11px] font-semibold text-white/85">{l('تحقق قائمة المراجعة', 'Verification')}</div>
         <div className="mt-1 text-xl font-semibold tabular-nums">
           {verification.ratio === null ? '—' : formatPercent(verification.ratio * 100)}
         </div>
@@ -914,7 +914,7 @@ function AssessmentInputs({ fields, values, changes, onChange, lang, editable }:
         return (
           <Fragment key={field.id}>
             {field.group && fields[index - 1]?.group !== field.group && (
-              <h4 className="sm:col-span-2 text-sm font-bold text-navy">{titles[field.group]}</h4>
+              <h4 className="sm:col-span-2 text-sm font-bold text-ink">{titles[field.group]}</h4>
             )}
             <Field
               label={field[lang]}
@@ -991,7 +991,7 @@ function GroupPanel({
               className="transition-all duration-500"
               style={{
                 width: `${Math.min(100, Math.max(0, ((group.score ?? 0) / group.weight) * 100))}%`,
-                backgroundColor: group.gated ? '#DC2626' : '#1D6FB8',
+                backgroundColor: group.gated ? '#CF3036' : '#0046FF',
               }}
             />
           </div>
@@ -1001,7 +1001,7 @@ function GroupPanel({
             <AlertTriangle size={11} /> {l('تحت الحد الأدنى', 'Below floor')}
           </span>
         )}
-        <span className="shrink-0 text-lg font-semibold tabular-nums text-navy">
+        <span className="shrink-0 text-lg font-semibold tabular-nums text-ink">
           {formatScore(group.score)}
           <span className="text-xs font-bold text-ink-faint">/{group.weight}</span>
         </span>
@@ -1036,7 +1036,7 @@ function GroupPanel({
                         <div className="flex items-center gap-1.5 font-semibold">
                           {kpi.direction === 'lower'
                             ? <TrendingDown size={13} className="shrink-0 text-brand-500" />
-                            : <TrendingUp size={13} className="shrink-0 text-[#1D6FB8]" />}
+                            : <TrendingUp size={13} className="shrink-0 text-[#0046FF]" />}
                           <span>{label}</span>
                         </div>
                         {meta?.formula && <div className="mt-0.5 text-[11px] leading-5 text-ink-faint">{meta.formula}</div>}
@@ -1127,8 +1127,8 @@ function GroupPanel({
                 </Field>
                 {group.incentive && (
                   <div className="flex gap-4 text-[12px]">
-                    <span><span className="text-ink-faint">{l('الخصم', 'Deduction')}</span> <b className="tabular-nums text-rose-600">{group.incentive.deduction.toLocaleString('en-US')}</b></span>
-                    <span><span className="text-ink-faint">{l('الصافي', 'Net')}</span> <b className="tabular-nums text-[#1D6FB8]">{group.incentive.net.toLocaleString('en-US')}</b></span>
+                    <span><span className="text-ink-faint">{l('الخصم', 'Deduction')}</span> <b className="tabular-nums text-danger-600">{group.incentive.deduction.toLocaleString('en-US')}</b></span>
+                    <span><span className="text-ink-faint">{l('الصافي', 'Net')}</span> <b className="tabular-nums text-[#0046FF]">{group.incentive.net.toLocaleString('en-US')}</b></span>
                   </div>
                 )}
               </div>
@@ -1142,7 +1142,7 @@ function GroupPanel({
           {checklist.length > 0 && (
             <div>
               <div className="mb-2 flex items-center gap-2">
-                <ClipboardCheck size={15} className="text-[#1D6FB8]" />
+                <ClipboardCheck size={15} className="text-[#0046FF]" />
                 <h4 className="text-[13px] font-extrabold">{l('قائمة التحقق', 'Verification checklist')}</h4>
                 <span className="chip bg-surface-sunken text-ink-muted">
                   {group.checklist.ratio === null ? l('لسه ما اتراجعتش', 'Not reviewed yet') : formatPercent(group.checklist.ratio * 100)}

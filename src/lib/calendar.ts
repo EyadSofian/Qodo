@@ -198,9 +198,9 @@ export const VISIBILITY_LABEL: Record<EventVisibility, { ar: string; en: string 
 
 export const RESPONSE_LABEL: Record<InviteResponse, { ar: string; en: string; tone: string }> = {
   needs_action: { ar: 'لسه', en: 'No answer', tone: 'bg-surface-sunken text-ink-muted' },
-  accepted: { ar: 'حاضر', en: 'Going', tone: 'bg-emerald-50 text-emerald-700' },
-  tentative: { ar: 'مبدئي', en: 'Maybe', tone: 'bg-amber-50 text-amber-700' },
-  declined: { ar: 'معتذر', en: 'Not going', tone: 'bg-rose-50 text-rose-700' },
+  accepted: { ar: 'حاضر', en: 'Going', tone: 'bg-success-50 text-success-700' },
+  tentative: { ar: 'مبدئي', en: 'Maybe', tone: 'bg-warning-50 text-warning-700' },
+  declined: { ar: 'معتذر', en: 'Not going', tone: 'bg-danger-50 text-danger-700' },
 };
 
 export const REMINDER_LABEL = (minutes: number): string => {

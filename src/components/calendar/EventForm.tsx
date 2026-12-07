@@ -220,7 +220,7 @@ export function EventForm({
       {/* Your own double-booking, said once and for both kinds — an appointment
           laid over a meeting you already accepted is the same mistake. */}
       {selfClash && (
-        <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-800">
+        <p className="flex items-start gap-2 rounded-xl bg-warning-50 px-3 py-2 text-[11.5px] font-semibold text-warning-800">
           <AlertTriangle size={14} className="mt-px shrink-0" />
           <span>عندك حاجة تانية في نفس الوقت.</span>
         </p>
@@ -243,7 +243,7 @@ export function EventForm({
                   className={cx(
                     'chip',
                     clashes.includes(person.id)
-                      ? 'bg-amber-50 text-amber-700'
+                      ? 'bg-warning-50 text-warning-700'
                       : 'bg-surface-sunken text-ink-muted'
                   )}
                 >
@@ -258,7 +258,7 @@ export function EventForm({
           )}
 
           {clashes.length > 0 && (
-            <p className="mb-2 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-800">
+            <p className="mb-2 flex items-start gap-2 rounded-xl bg-warning-50 px-3 py-2 text-[11.5px] font-semibold text-warning-800">
               <AlertTriangle size={14} className="mt-px shrink-0" />
               <span>
                 {clashes.length === 1
@@ -305,7 +305,7 @@ export function EventForm({
                         </span>
                       </span>
                       {clashes.includes(person.id) && (
-                        <AlertTriangle size={13} className="shrink-0 text-amber-500" />
+                        <AlertTriangle size={13} className="shrink-0 text-warning-500" />
                       )}
                       <input type="checkbox" readOnly checked={picked} className="pointer-events-none" />
                     </button>

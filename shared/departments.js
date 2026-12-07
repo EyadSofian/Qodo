@@ -46,13 +46,16 @@ export const STAGE_TYPE_LABELS = {
 /**
  * `general` is the fallback for anything that isn't department-specific, and
  * the default for a task filed without a department.
+ *
+ * Every department's `color` is Brand Blue (docs/DESIGN_SYSTEM.md): a
+ * department is told apart by its name and icon, not by a colour of its own.
  */
 export const DEPARTMENTS = [
   {
     id: 'general',
     ar: 'عام',
     en: 'General',
-    color: '#1D6FB8',
+    color: '#0046FF',
     icon: 'grid',
     stages: [
       { id: 'todo', type: 'open', ar: 'لم تبدأ', en: 'To do' },
@@ -65,7 +68,7 @@ export const DEPARTMENTS = [
     id: 'sales',
     ar: 'المبيعات',
     en: 'Sales',
-    color: '#16A34A',
+    color: '#0046FF',
     icon: 'funnel',
     // A pipeline, not a to-do list: the columns are deal stages, so the board
     // doubles as a forecast.
@@ -81,7 +84,7 @@ export const DEPARTMENTS = [
     id: 'operations',
     ar: 'العمليات',
     en: 'Operations',
-    color: '#0EA5A5',
+    color: '#0046FF',
     icon: 'sliders',
     stages: [
       { id: 'new', type: 'open', ar: 'جديدة', en: 'New' },
@@ -95,7 +98,7 @@ export const DEPARTMENTS = [
     id: 'complaints',
     ar: 'خدمة العملاء',
     en: 'Customer service',
-    color: '#6366F1',
+    color: '#0046FF',
     icon: 'headset',
     // "Waiting on customer" is a distinct column on purpose — folding it into
     // "in progress" is what makes support boards lie about their backlog.
@@ -111,7 +114,7 @@ export const DEPARTMENTS = [
     id: 'marketing',
     ar: 'التسويق',
     en: 'Marketing',
-    color: '#F5821F',
+    color: '#0046FF',
     icon: 'bolt',
     /**
      * Organisational structure is deliberately separate from access roles.
@@ -215,7 +218,7 @@ export const DEPARTMENTS = [
     id: 'hr',
     ar: 'الموارد البشرية',
     en: 'Human resources',
-    color: '#0F766E',
+    color: '#0046FF',
     icon: 'people',
     /**
      * The operating branches mirror the recurring HR plan. Payroll remains a
@@ -301,7 +304,7 @@ export const DEPARTMENTS = [
     id: 'training',
     ar: 'التدريب',
     en: 'Training',
-    color: '#0B2545',
+    color: '#0046FF',
     icon: 'calendar',
     stages: [
       { id: 'proposed', type: 'open', ar: 'مقترحة', en: 'Proposed' },
@@ -315,7 +318,7 @@ export const DEPARTMENTS = [
     id: 'finance',
     ar: 'المالية',
     en: 'Finance',
-    color: '#64748B',
+    color: '#0046FF',
     icon: 'chart',
     stages: [
       { id: 'requested', type: 'open', ar: 'مطلوبة', en: 'Requested' },
@@ -328,7 +331,7 @@ export const DEPARTMENTS = [
     id: 'it',
     ar: 'تقنية المعلومات',
     en: 'IT',
-    color: '#DC2626',
+    color: '#0046FF',
     icon: 'globe',
     stages: [
       { id: 'reported', type: 'open', ar: 'بلاغ', en: 'Reported' },

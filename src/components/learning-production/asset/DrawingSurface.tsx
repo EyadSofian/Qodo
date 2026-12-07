@@ -15,7 +15,7 @@ import type { AnnotationType, Geometry, Shape } from '../../../lib/learningProdu
 
 export type Tool = 'POINTER' | AnnotationType;
 
-export const COLORS = ['#DC2626', '#F5821F', '#1D6FB8', '#16A34A', '#0B2545', '#7C3AED'];
+export const COLORS = ['#CF3036', '#FF6600', '#0046FF', '#27975C', '#272727', '#1444FF'];
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
@@ -242,7 +242,7 @@ export function DrawingToolbar({
           aria-label={t(`lp.draw.${value}` as never)}
           title={t(`lp.draw.${value}` as never)}
           onClick={() => onTool(value)}
-          className={cx('grid h-8 w-8 place-items-center rounded-lg', tool === value ? 'bg-navy text-white' : 'text-ink-muted hover:bg-surface-sunken')}
+          className={cx('grid h-8 w-8 place-items-center rounded-lg', tool === value ? 'bg-brand-500 text-white' : 'text-ink-muted hover:bg-surface-sunken')}
         >
           <Icon size={15} />
         </button>
@@ -255,7 +255,7 @@ export function DrawingToolbar({
           aria-label={t('lp.draw.color')}
           aria-pressed={color === value}
           onClick={() => onColor(value)}
-          className={cx('h-5 w-5 rounded-full border-2', color === value ? 'border-navy' : 'border-white shadow-[0_0_0_1px_#E6ECF3]')}
+          className={cx('h-5 w-5 rounded-full border-2', color === value ? 'border-ink' : 'border-white shadow-[0_0_0_1px_#EEEEEE]')}
           style={{ background: value }}
         />
       ))}

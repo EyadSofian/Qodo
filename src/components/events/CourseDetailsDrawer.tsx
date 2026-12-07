@@ -83,18 +83,16 @@ function Panel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="relative shrink-0 overflow-hidden bg-gradient-to-l from-navy via-blue-900 to-blue-700 px-5 pb-4 pt-5 text-white">
-        <span aria-hidden className="absolute -top-20 end-[-10%] h-48 w-48 rounded-full bg-violet-500/35 blur-3xl" />
-        <span aria-hidden className="absolute -bottom-24 start-[10%] h-44 w-44 rounded-full bg-sky-400/25 blur-3xl" />
+      <header className="relative shrink-0 border-b border-surface-line bg-white px-5 pb-4 pt-5 text-ink">
         <div className="relative flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="flex min-w-0 text-[21px] font-black leading-snug" title={title}>
+            <h2 id={titleId} className="flex min-w-0 text-[21px] font-extrabold leading-snug text-ink" title={title}>
               <span dir="auto" className="min-w-0 truncate">
                 {title ?? (error ? 'الكورس' : 'جارٍ التحميل…')}
               </span>
             </h2>
             {course && (
-              <p className="mt-1 flex min-w-0 text-[13px] text-blue-100/85">
+              <p className="mt-1 flex min-w-0 text-[13px] text-ink-muted">
                 <span dir="auto" className="min-w-0 truncate">
                   {[course.courseCode ? `كود ${course.courseCode}` : null, course.package ?? course.section].filter(Boolean).join(' • ')}
                 </span>
@@ -106,24 +104,24 @@ function Panel({
             data-autofocus={autoFocusClose ? true : undefined}
             onClick={onClose}
             aria-label="اقفل التفاصيل"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink"
           >
             <X size={18} />
           </button>
         </div>
         {course && (
           <div className="relative mt-3 flex flex-wrap items-center gap-2">
-            <StatusChip status={course.statusCanonical} stage={course.status} size="md" onDark />
+            <StatusChip status={course.statusCanonical} stage={course.status} size="md" />
             {course.trainingType && (
-              <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[12.5px] font-bold backdrop-blur">{course.trainingType}</span>
+              <span className="rounded-full bg-neutral-100 px-3 py-1.5 text-[12.5px] font-bold text-ink-muted">{course.trainingType}</span>
             )}
           </div>
         )}
         {course && placement && (
-          <p className="relative mt-3 flex min-w-0 flex-wrap items-center gap-1 text-[12.5px] font-semibold text-blue-100" aria-label="مكان الكورس في الجدول">
+          <p className="relative mt-3 flex min-w-0 flex-wrap items-center gap-1 text-[12.5px] font-semibold text-ink-muted" aria-label="مكان الكورس في الجدول">
             <span>{departmentLabel(placement.department)}</span>
             <ChevronLeft size={13} className="shrink-0 opacity-60 ltr:rotate-180" aria-hidden />
-            <bdi dir="auto" className="min-w-0 truncate text-white">{placement.packageLabel}</bdi>
+            <bdi dir="auto" className="min-w-0 truncate text-ink">{placement.packageLabel}</bdi>
             {placement.groupLabel && (
               <>
                 <ChevronLeft size={13} className="shrink-0 opacity-60 ltr:rotate-180" aria-hidden />
@@ -134,7 +132,7 @@ function Panel({
         )}
       </header>
 
-      <nav role="tablist" aria-label="أقسام تفاصيل الكورس" className="flex shrink-0 gap-1 border-b border-slate-200 bg-white px-4">
+      <nav role="tablist" aria-label="أقسام تفاصيل الكورس" className="flex shrink-0 gap-1 border-b border-neutral-200 bg-white px-4">
         {TABS.map((item) => {
           const on = item.key === tab;
           return (
@@ -147,20 +145,20 @@ function Panel({
               onClick={() => setTab(item.key)}
               className={cx(
                 'relative px-3 pb-3 pt-3.5 text-[13.5px] font-bold transition-colors disabled:opacity-40',
-                on ? 'text-blue-700' : 'text-slate-500 hover:text-slate-900'
+                on ? 'text-brand-700' : 'text-neutral-500 hover:text-neutral-900'
               )}
             >
               {item.label}
-              {item.key === 'sessions' && course ? <span className="ms-1 tabular-nums text-slate-400">({course.sessionsTotal})</span> : null}
-              {on && <span aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-blue-600" />}
+              {item.key === 'sessions' && course ? <span className="ms-1 tabular-nums text-neutral-400">({course.sessionsTotal})</span> : null}
+              {on && <span aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-brand-600" />}
             </button>
           );
         })}
       </nav>
 
-      <div ref={body} role="tabpanel" className="min-h-0 flex-1 overflow-y-auto bg-gradient-to-b from-slate-50 to-white px-5 py-5">
+      <div ref={body} role="tabpanel" className="min-h-0 flex-1 overflow-y-auto bg-neutral-50 px-5 py-5">
         {error && (
-          <p className="flex items-center gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-[13px] font-semibold text-rose-700">
+          <p className="flex items-center gap-2 rounded-xl bg-danger-50 px-3 py-2.5 text-[13px] font-semibold text-danger-700">
             <AlertCircle size={16} />
             {error}
           </p>
@@ -177,17 +175,17 @@ function Panel({
       </div>
 
       {data && (
-        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white/80 px-5 py-3 pb-safe backdrop-blur-xl sm:pb-3">
-          <p className="min-w-0 text-[11.5px] font-medium leading-relaxed text-slate-500">
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-neutral-200 bg-white px-5 py-3 pb-safe sm:pb-3">
+          <p className="min-w-0 text-[11.5px] font-medium leading-relaxed text-neutral-500">
             المصدر: أودو • آخر مزامنة {cairoTime(data.fetchedAt)}
-            {data.stale && <span className="font-semibold text-amber-800"> • آخر مزامنة ناجحة {agoLabel(data.fetchedAt)}</span>}
+            {data.stale && <span className="font-semibold text-warning-800"> • آخر مزامنة ناجحة {agoLabel(data.fetchedAt)}</span>}
           </p>
           {data.odooUrl && (
             <a
               href={data.odooUrl}
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-[13px] font-bold text-white shadow-lg shadow-slate-900/20 hover:bg-slate-800"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-neutral-900 px-4 text-[13px] font-bold text-white shadow-lg shadow-neutral-900/20 hover:bg-neutral-800"
             >
               افتح في أودو
               <ExternalLink size={14} />
@@ -244,7 +242,7 @@ export function DockedCourseDetails({ id, version, onClose }: { id: number | nul
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: 24 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="sticky top-20 h-[calc(100dvh-6rem)] w-[35%] min-w-[400px] max-w-[580px] shrink-0 overflow-hidden rounded-3xl rtl:order-first border border-slate-200/80 bg-white shadow-[0_2px_6px_rgba(15,23,42,0.06),0_30px_60px_-20px_rgba(15,23,42,0.35)]"
+          className="sticky top-20 h-[calc(100dvh-6rem)] w-[35%] min-w-[400px] max-w-[580px] shrink-0 overflow-hidden rounded-3xl rtl:order-first border border-neutral-200/80 bg-white shadow-[0_2px_6px_rgba(26,26,26,0.06),0_30px_60px_-20px_rgba(26,26,26,0.35)]"
         >
           <Panel id={id} version={version} onClose={onClose} titleId={titleId} />
         </motion.aside>
@@ -300,7 +298,7 @@ export function OverlayCourseDetails({ id, version, onClose }: { id: number | nu
         // The sheet sits on the physical right, as in the approved layout; its content is RTL.
         <div key="overlay" dir="ltr" className="fixed inset-0 z-50 flex justify-end">
           <motion.div
-            className="absolute inset-0 bg-navy/30 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

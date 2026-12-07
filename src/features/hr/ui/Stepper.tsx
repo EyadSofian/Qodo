@@ -8,10 +8,10 @@ export function Stepper({ label, onPrev, onNext, nextDisabled = false, prevLabel
   const Prev = dir === 'rtl' ? ChevronRight : ChevronLeft;
   const Next = dir === 'rtl' ? ChevronLeft : ChevronRight;
   return (
-    <div className="flex items-center gap-1 rounded-2xl border border-white/70 bg-white/90 p-1 text-navy shadow-[0_12px_26px_-16px_rgb(15_23_42/0.55)] backdrop-blur">
-      <button type="button" className="grid h-8 w-8 place-items-center rounded-xl text-[rgb(var(--hr-a1))] transition-colors hover:bg-[rgb(var(--hr-a1)/0.1)]" onClick={onPrev} aria-label={prevLabel}><Prev size={16} /></button>
-      <span className="min-w-[8.5rem] text-center text-[13px] font-bold text-navy" aria-live="polite">{label}</span>
-      <button type="button" className="grid h-8 w-8 place-items-center rounded-xl text-[rgb(var(--hr-a1))] transition-colors hover:bg-[rgb(var(--hr-a1)/0.1)] disabled:text-slate-300 disabled:hover:bg-transparent" disabled={nextDisabled} onClick={onNext} aria-label={nextLabel}><Next size={16} /></button>
+    <div className="flex items-center gap-1 rounded-2xl border border-surface-line bg-white p-1 text-ink shadow-[0_12px_26px_-16px_rgb(26_26_26/0.55)] backdrop-blur">
+      <button type="button" className="grid h-8 w-8 place-items-center rounded-xl text-brand-500 transition-colors hover:bg-brand-50" onClick={onPrev} aria-label={prevLabel}><Prev size={16} /></button>
+      <span className="min-w-[8.5rem] text-center text-[13px] font-bold text-ink" aria-live="polite">{label}</span>
+      <button type="button" className="grid h-8 w-8 place-items-center rounded-xl text-brand-500 transition-colors hover:bg-brand-50 disabled:text-neutral-300 disabled:hover:bg-transparent" disabled={nextDisabled} onClick={onNext} aria-label={nextLabel}><Next size={16} /></button>
     </div>
   );
 }

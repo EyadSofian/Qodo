@@ -217,7 +217,7 @@ export function ItemForm({
       )}
 
       {error && (
-        <p className="rounded-xl bg-rose-50 px-3 py-2 text-[12.5px] font-semibold text-rose-700">
+        <p className="rounded-xl bg-danger-50 px-3 py-2 text-[12.5px] font-semibold text-danger-700">
           {error}
         </p>
       )}
@@ -283,7 +283,7 @@ function StagedFiles({ files, onChange }: { files: File[]; onChange: (files: Fil
                 type="button"
                 onClick={() => onChange(files.filter((_, at) => at !== index))}
                 aria-label={`إزالة ${file.name}`}
-                className="absolute -top-1.5 -end-1.5 grid h-6 w-6 place-items-center rounded-full bg-white text-ink-faint shadow-card transition-colors hover:bg-rose-50 hover:text-rose-600"
+                className="absolute -top-1.5 -end-1.5 grid h-6 w-6 place-items-center rounded-full bg-white text-ink-faint shadow-card transition-colors hover:bg-danger-50 hover:text-danger-600"
               >
                 <X size={12} />
               </button>

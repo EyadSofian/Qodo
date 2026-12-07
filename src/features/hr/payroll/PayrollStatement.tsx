@@ -82,16 +82,16 @@ export function PayrollStatement({
             {payrollMonth(run.period, lang)} · #{row.employeeCode} ·{" "}
             {row.department}
           </p>
-          <h3 className="mt-1 text-xl font-bold text-navy">{row.name}</h3>
+          <h3 className="mt-1 text-xl font-bold text-ink">{row.name}</h3>
         </div>
         <span
           className={
             "rounded-full px-3 py-1 text-xs font-semibold " +
             (row.excluded
-              ? "bg-slate-100 text-slate-600"
+              ? "bg-neutral-100 text-neutral-600"
               : run.status === "approved"
-                ? "bg-emerald-50 text-emerald-700"
-                : "bg-amber-50 text-amber-800")
+                ? "bg-success-50 text-success-700"
+                : "bg-warning-50 text-warning-800")
           }
         >
           {row.excluded
@@ -101,7 +101,7 @@ export function PayrollStatement({
               : t("حساب مبدئي للمراجعة", "Provisional calculation")}
         </span>
       </div>
-      <div className="rounded-2xl bg-[#103D5D] p-5 text-white">
+      <div className="rounded-2xl bg-[#00168F] p-5 text-white">
         <p className="text-sm text-white/80">
           {t("صافي المستحق لهذا الشهر", "Net entitlement this month")}
         </p>
@@ -148,7 +148,7 @@ export function PayrollStatement({
       {!row.excluded && (
         <>
           <section>
-            <h4 className="mb-2 font-bold text-navy">
+            <h4 className="mb-2 font-bold text-ink">
               {t("إزاي اتحسب الراتب؟", "How was this amount calculated?")}
             </h4>
             <div className="divide-y divide-surface-line rounded-xl border border-surface-line">
@@ -176,15 +176,15 @@ export function PayrollStatement({
                     className={
                       "shrink-0 tabular-nums " +
                       (item.sign === "−" && Number(item.value) > 0
-                        ? "text-red-700"
-                        : "text-navy")
+                        ? "text-danger-700"
+                        : "text-ink")
                     }
                   >
                     <span dir="ltr">{item.sign}</span> {cash(item.value)}
                   </b>
                 </div>
               ))}
-              <div className="bg-slate-50 p-4">
+              <div className="bg-neutral-50 p-4">
                 <p className="text-xs text-ink-muted">
                   {t(
                     "الاستحقاق + الزيادات − الغياب − التأخير − الخصم الإداري",
@@ -206,7 +206,7 @@ export function PayrollStatement({
             </p>
           </section>
           <section className="space-y-2">
-            <h4 className="font-bold text-navy">
+            <h4 className="font-bold text-ink">
               {t(
                 "الغياب الذي ظهر في سجل الحضور",
                 "Absence dates in the attendance record",
@@ -223,7 +223,7 @@ export function PayrollStatement({
                 {absenceDates.map((d) => (
                   <span
                     key={d.date}
-                    className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-800"
+                    className="rounded-lg bg-danger-50 px-3 py-2 text-xs font-semibold text-danger-800"
                   >
                     {d.date}
                   </span>
@@ -239,7 +239,7 @@ export function PayrollStatement({
             )}
           </section>
           <section className="space-y-2">
-            <h4 className="font-bold text-navy">
+            <h4 className="font-bold text-ink">
               {t("تفاصيل التأخير", "Lateness details")}
             </h4>
             <p className="text-sm text-ink-muted">
@@ -251,7 +251,7 @@ export function PayrollStatement({
             {lateDates.length ? (
               <div className="overflow-x-auto rounded-xl border border-surface-line">
                 <table className="w-full text-start text-sm">
-                  <thead className="bg-slate-50">
+                  <thead className="bg-neutral-50">
                     <tr>
                       {[
                         t("التاريخ", "Date"),
@@ -299,7 +299,7 @@ export function PayrollStatement({
         </>
       )}
       {row.reason && (
-        <div className="rounded-xl border border-surface-line bg-slate-50 p-4">
+        <div className="rounded-xl border border-surface-line bg-neutral-50 p-4">
           <h4 className="mb-1 text-sm font-bold">
             {row.excluded
               ? t("سبب الاستبعاد", "Exclusion reason")

@@ -47,15 +47,15 @@ export function PermissionsSection({ view }: { view: SettingsView }) {
           {view.permissions.keys.map((key) => {
             const holders = view.permissions.holders.filter((holder) => holder.keys.includes(key));
             return (
-              <li key={key} className="rounded-xl border border-[#EEF2F7] px-3 py-2.5">
+              <li key={key} className="rounded-xl border border-[#F2F5FA] px-3 py-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-navy">{label(key)}</p>
+                    <p className="text-[13px] font-semibold text-ink">{label(key)}</p>
                     <code className="ltr text-[11px] text-ink-faint">{key}</code>
                   </div>
                   <Badge tone={holders.length ? 'info' : 'neutral'}>{holders.length}</Badge>
                 </div>
-                {holders.length > 0 && <p className="mt-1.5 text-[12px] leading-5 text-[#5A6C82]">{holders.slice(0, 6).map((holder) => holder.name).join('، ')}{holders.length > 6 ? ` +${holders.length - 6}` : ''}</p>}
+                {holders.length > 0 && <p className="mt-1.5 text-[12px] leading-5 text-[#727272]">{holders.slice(0, 6).map((holder) => holder.name).join('، ')}{holders.length > 6 ? ` +${holders.length - 6}` : ''}</p>}
               </li>
             );
           })}
@@ -69,17 +69,17 @@ function DatasetCard({ dataset, busy, disabled, onUpload }: { dataset: DatasetMe
   const { t, lang, pick } = useHRText();
   const ready = Boolean(dataset.importedAt);
   return (
-    <article className={cx('flex flex-col rounded-2xl border bg-white p-4', ready ? 'border-[#E6ECF3]' : 'border-dashed border-slate-300')}>
+    <article className={cx('flex flex-col rounded-2xl border bg-white p-4', ready ? 'border-[#EEEEEE]' : 'border-dashed border-neutral-300')}>
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-[14px] font-bold text-navy">{pick(dataset.label)}</h3>
+        <h3 className="text-[14px] font-bold text-ink">{pick(dataset.label)}</h3>
         <Badge tone={ready ? 'success' : 'neutral'}>{ready ? t('متصل', 'Ready') : t('ناقص', 'Missing')}</Badge>
       </div>
-      <p className="mt-1 text-[12px] leading-5 text-[#5A6C82]">{SOURCE_HINT[dataset.source] ? pick(SOURCE_HINT[dataset.source]) : ''}</p>
+      <p className="mt-1 text-[12px] leading-5 text-[#727272]">{SOURCE_HINT[dataset.source] ? pick(SOURCE_HINT[dataset.source]) : ''}</p>
       {ready && (
-        <div className="mt-3 rounded-xl bg-[#F6F8FB] p-2.5">
-          <p className="truncate text-[11.5px] font-semibold text-navy" title={dataset.fileName}>{dataset.fileName}</p>
-          <p className="mt-0.5 text-[11px] text-[#5A6C82]">{dateTime(dataset.importedAt, lang)} · {dataset.origin === 'telegram' ? 'Telegram' : t('لوحة التحكم', 'Dashboard')}</p>
-          {dataset.warnings.length > 0 && <p className="mt-1 text-[11px] font-semibold text-amber-700">{t(`${dataset.warnings.length} تحذير`, `${dataset.warnings.length} warnings`)}</p>}
+        <div className="mt-3 rounded-xl bg-[#F5F5F5] p-2.5">
+          <p className="truncate text-[11.5px] font-semibold text-ink" title={dataset.fileName}>{dataset.fileName}</p>
+          <p className="mt-0.5 text-[11px] text-[#727272]">{dateTime(dataset.importedAt, lang)} · {dataset.origin === 'telegram' ? 'Telegram' : t('لوحة التحكم', 'Dashboard')}</p>
+          {dataset.warnings.length > 0 && <p className="mt-1 text-[11px] font-semibold text-warning-700">{t(`${dataset.warnings.length} تحذير`, `${dataset.warnings.length} warnings`)}</p>}
         </div>
       )}
       <label className={cx('btn-ghost btn-sm mt-3 w-full cursor-pointer', disabled && 'pointer-events-none opacity-50')}>
@@ -126,17 +126,17 @@ export function ImportsSection({ view }: { view: SettingsView }) {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <SettingsCard title={<span className="flex items-center gap-2"><Bot size={16} className="text-brand-600" aria-hidden="true" />{t('قناة Telegram للرواتب', 'Telegram payroll channel')}</span>}>
           <Badge tone={telegram.enabled ? 'success' : 'warning'}>{telegram.enabled ? t('متصل', 'Connected') : t('يحتاج إعداد', 'Needs setup')}</Badge>
-          <p className="mt-2 text-[12.5px] leading-6 text-[#5A6C82]">{t('البوت يقبل نفس ملفات Excel، ويتحقق من السر وقائمة المحادثات المسموحة، ثم يمر بنفس مسار المطابقة.', 'The bot accepts the same Excel files, checks the secret and the chat allow-list, then runs the same reconciliation path.')}</p>
-          {!telegram.restricted && telegram.enabled && <p className="mt-1 text-[12px] font-semibold text-amber-700">{t('لا توجد قائمة محادثات مسموحة.', 'No chat allow-list is set.')}</p>}
+          <p className="mt-2 text-[12.5px] leading-6 text-[#727272]">{t('البوت يقبل نفس ملفات Excel، ويتحقق من السر وقائمة المحادثات المسموحة، ثم يمر بنفس مسار المطابقة.', 'The bot accepts the same Excel files, checks the secret and the chat allow-list, then runs the same reconciliation path.')}</p>
+          {!telegram.restricted && telegram.enabled && <p className="mt-1 text-[12px] font-semibold text-warning-700">{t('لا توجد قائمة محادثات مسموحة.', 'No chat allow-list is set.')}</p>}
         </SettingsCard>
         <SettingsCard title={t('آخر عمليات الاستيراد', 'Recent imports')}>
           {history.length ? (
-            <ul className="divide-y divide-[#EEF2F7]">
+            <ul className="divide-y divide-[#F2F5FA]">
               {history.map((run) => {
                 const dataset = datasets.find((item) => item.source === run.source);
                 return (
                   <li key={run.id} className="flex items-center justify-between gap-3 py-2 text-[12.5px]">
-                    <span className="min-w-0"><span className="block truncate font-semibold text-navy">{dataset ? pick(dataset.label) : run.source}</span><span className="block truncate text-[11.5px] text-[#5A6C82]">{run.fileName ?? '—'}</span></span>
+                    <span className="min-w-0"><span className="block truncate font-semibold text-ink">{dataset ? pick(dataset.label) : run.source}</span><span className="block truncate text-[11.5px] text-[#727272]">{run.fileName ?? '—'}</span></span>
                     <span className="shrink-0 text-end text-[11.5px] text-ink-faint">{dateTime(run.createdAt, lang)}<br />{run.origin === 'telegram' ? 'Telegram' : t('لوحة التحكم', 'Dashboard')}</span>
                   </li>
                 );
@@ -170,22 +170,22 @@ export function MigrationSection({ view }: { view: SettingsView }) {
     <div className="space-y-5">
       <SettingsCard title={t('ترحيل طلبات التوظيف التاريخية', 'Legacy recruitment migration')} hint={t('يحوّل صفوف ملف التوظيف القديم إلى طلبات Qodo مرة واحدة. آمن للتكرار: كل صف له معرّف ثابت، فالتشغيل مرة ثانية لا يكرر شيئاً ولا يغيّر طلباً تم تعديله في Qodo.', 'Turns the old recruitment workbook rows into Qodo requests once. Safe to repeat: every row has a fixed id, so running it again duplicates nothing and never overwrites a request edited in Qodo.')}>
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl bg-[#F6F8FB] p-3"><dt className="text-[11.5px] font-semibold text-[#5A6C82]">{t('طلبات مُرحّلة', 'Requests migrated')}</dt><dd className="mt-0.5 text-[20px] font-bold tabular-nums text-navy">{num(view.migration.imported, lang)}</dd></div>
-          <div className="rounded-xl bg-[#F6F8FB] p-3"><dt className="text-[11.5px] font-semibold text-[#5A6C82]">{t('آخر ترحيل', 'Last migrated')}</dt><dd className="mt-0.5 text-[13px] font-semibold text-navy">{dateTime(view.migration.lastImportedAt, lang)}</dd></div>
-          <div className="rounded-xl bg-[#F6F8FB] p-3"><dt className="text-[11.5px] font-semibold text-[#5A6C82]">{t('إصدار قواعد الترحيل', 'Migration rules version')}</dt><dd className="mt-0.5 text-[13px] font-semibold text-navy">v{view.migration.version}</dd></div>
+          <div className="rounded-xl bg-[#F5F5F5] p-3"><dt className="text-[11.5px] font-semibold text-[#727272]">{t('طلبات مُرحّلة', 'Requests migrated')}</dt><dd className="mt-0.5 text-[20px] font-bold tabular-nums text-ink">{num(view.migration.imported, lang)}</dd></div>
+          <div className="rounded-xl bg-[#F5F5F5] p-3"><dt className="text-[11.5px] font-semibold text-[#727272]">{t('آخر ترحيل', 'Last migrated')}</dt><dd className="mt-0.5 text-[13px] font-semibold text-ink">{dateTime(view.migration.lastImportedAt, lang)}</dd></div>
+          <div className="rounded-xl bg-[#F5F5F5] p-3"><dt className="text-[11.5px] font-semibold text-[#727272]">{t('إصدار قواعد الترحيل', 'Migration rules version')}</dt><dd className="mt-0.5 text-[13px] font-semibold text-ink">v{view.migration.version}</dd></div>
         </dl>
-        <ul className="mt-4 space-y-1.5 text-[12.5px] leading-6 text-[#3F5068]">
+        <ul className="mt-4 space-y-1.5 text-[12.5px] leading-6 text-[#5A5A5A]">
           {[
             t('يحفظ المعرّف القديم والمصدر وتواريخ التفعيل والاستحقاق والحالة.', 'Keeps the legacy id, source, active and due dates, and status.'),
             t('لا يخترع سجل اعتماد لطلب لم يمر بالاعتماد في Qodo.', 'Never invents approval history for a request that was not approved in Qodo.'),
             t('الوظائف المكتملة بلا تاريخ إغلاق تبقى نتيجتها "غير معروفة" ولا تدخل المكافآت أو KPI.', 'Completed jobs without a closing date keep an "unknown" outcome and stay out of rewards and KPI.'),
             t('المسؤول يُطابق من قسم الموارد البشرية فقط، والاسم غير المحسوم يظهر في المطابقة.', 'The recruiter is matched within the HR department only; an unresolved name shows in reconciliation.'),
-          ].map((line) => <li key={line} className="flex gap-2"><Check size={15} className="mt-1 shrink-0 text-emerald-600" aria-hidden="true" />{line}</li>)}
+          ].map((line) => <li key={line} className="flex gap-2"><Check size={15} className="mt-1 shrink-0 text-success-600" aria-hidden="true" />{line}</li>)}
         </ul>
         {view.canEdit && (
           <button type="button" className="btn-ghost btn-sm mt-4" disabled={running} onClick={() => void run()}>{running ? <Spinner size={15} /> : <RefreshCw size={15} />}{t('تشغيل الترحيل الآن', 'Run the migration now')}</button>
         )}
-        {result && <p className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-[12.5px] font-semibold text-emerald-800"><CheckCircle2 size={15} aria-hidden="true" />{t(`جديد ${result.created} · موجود مسبقاً ${result.existing}`, `New ${result.created} · already there ${result.existing}`)}</p>}
+        {result && <p className="mt-3 flex items-center gap-2 rounded-xl bg-success-50 px-3 py-2.5 text-[12.5px] font-semibold text-success-800"><CheckCircle2 size={15} aria-hidden="true" />{t(`جديد ${result.created} · موجود مسبقاً ${result.existing}`, `New ${result.created} · already there ${result.existing}`)}</p>}
       </SettingsCard>
     </div>
   );
@@ -196,14 +196,14 @@ function PeopleGap({ title, people }: { title: string; people: ReconciliationPer
   if (people === null) return null;
   return (
     <div>
-      <h3 className="mb-1.5 flex items-center justify-between text-[13px] font-bold text-navy">{title}<Badge tone={people.length ? 'warning' : 'success'}>{people.length}</Badge></h3>
+      <h3 className="mb-1.5 flex items-center justify-between text-[13px] font-bold text-ink">{title}<Badge tone={people.length ? 'warning' : 'success'}>{people.length}</Badge></h3>
       {people.length ? (
-        <ul className="max-h-60 divide-y divide-[#EEF2F7] overflow-y-auto rounded-xl border border-[#EEF2F7]">
+        <ul className="max-h-60 divide-y divide-[#F2F5FA] overflow-y-auto rounded-xl border border-[#F2F5FA]">
           {people.map((person) => (
-            <li key={person.employeeCode}><Link to={`/hr/people/${encodeURIComponent(person.employeeCode)}`} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px] hover:bg-[#F7FAFD]"><span className="truncate font-semibold text-navy">{(lang === 'en' ? person.nameEnglish || person.nameArabic : person.nameArabic || person.nameEnglish) || `#${person.employeeCode}`}</span><span className="shrink-0 font-mono text-[11px] text-ink-faint">#{person.employeeCode}</span></Link></li>
+            <li key={person.employeeCode}><Link to={`/hr/people/${encodeURIComponent(person.employeeCode)}`} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px] hover:bg-[#F5F5F5]"><span className="truncate font-semibold text-ink">{(lang === 'en' ? person.nameEnglish || person.nameArabic : person.nameArabic || person.nameEnglish) || `#${person.employeeCode}`}</span><span className="shrink-0 font-mono text-[11px] text-ink-faint">#{person.employeeCode}</span></Link></li>
           ))}
         </ul>
-      ) : <p className="text-[12px] text-emerald-700">{t('لا شيء — متطابق.', 'Nothing — all matched.')}</p>}
+      ) : <p className="text-[12px] text-success-700">{t('لا شيء — متطابق.', 'Nothing — all matched.')}</p>}
     </div>
   );
 }
@@ -256,19 +256,19 @@ export function ReconciliationSection() {
         </div>
         {data.people.odooOnly && data.people.odooOnly.length > 0 && (
           <div className="mt-5">
-            <h3 className="mb-1 flex items-center justify-between gap-2 text-[13px] font-bold text-navy">
-              <span className="inline-flex items-center gap-1.5"><Cloud size={15} className="text-sky-600" aria-hidden="true" />{t('يعملون في Odoo وليسوا في ملف HR', 'Working in Odoo, missing from the HR file')}</span>
+            <h3 className="mb-1 flex items-center justify-between gap-2 text-[13px] font-bold text-ink">
+              <span className="inline-flex items-center gap-1.5"><Cloud size={15} className="text-info-600" aria-hidden="true" />{t('يعملون في Odoo وليسوا في ملف HR', 'Working in Odoo, missing from the HR file')}</span>
               <Badge tone="info">{num(data.people.odooOnly.length, lang)}</Badge>
             </h3>
-            <p className="mb-2 text-[12px] text-[#5A6C82]">{t('موظفون نشطون في Odoo لا يقابلهم سجل في قاعدة الموظفين — أضفهم في الملف القادم ليكتمل ملفهم.', 'Active in Odoo with no row in the employee database — add them in the next upload to complete their file.')}</p>
+            <p className="mb-2 text-[12px] text-[#727272]">{t('موظفون نشطون في Odoo لا يقابلهم سجل في قاعدة الموظفين — أضفهم في الملف القادم ليكتمل ملفهم.', 'Active in Odoo with no row in the employee database — add them in the next upload to complete their file.')}</p>
             <ul className="grid max-h-80 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
               {data.people.odooOnly.map((person) => (
                 <li key={person.odooId}>
-                  <Link to={`/hr/people/${encodeURIComponent(person.code)}`} className="flex items-center gap-2.5 rounded-2xl border border-[#EEF2F7] bg-white/70 px-2.5 py-2 transition-colors hover:border-sky-200 hover:bg-sky-50/60">
+                  <Link to={`/hr/people/${encodeURIComponent(person.code)}`} className="flex items-center gap-2.5 rounded-2xl border border-[#F2F5FA] bg-white px-2.5 py-2 transition-colors hover:border-info-200 hover:bg-info-50/60">
                     <PersonAvatar name={person.name} photoUrl={person.photoUrl} size={34} />
                     <span className="min-w-0 flex-1">
-                      <span className="hr-bidi block truncate text-[12.5px] font-semibold text-navy">{person.name || `#${person.code}`}</span>
-                      <span className="hr-bidi block truncate text-[11px] text-[#5A6C82]">{[person.jobTitle, person.department].filter(Boolean).join(' · ') || '—'}</span>
+                      <span className="hr-bidi block truncate text-[12.5px] font-semibold text-ink">{person.name || `#${person.code}`}</span>
+                      <span className="hr-bidi block truncate text-[11px] text-[#727272]">{[person.jobTitle, person.department].filter(Boolean).join(' · ') || '—'}</span>
                     </span>
                     <span className="shrink-0 font-mono text-[11px] text-ink-faint">#{person.code}</span>
                   </Link>
@@ -279,9 +279,9 @@ export function ReconciliationSection() {
         )}
         {data.people.unmatchedPositions.length > 0 && (
           <div className="mt-5">
-            <h3 className="mb-1.5 text-[13px] font-bold text-navy">{t(`مناصب في الهيكل تحتاج مطابقة (${data.people.unmatchedPositions.length})`, `Structure positions needing a match (${data.people.unmatchedPositions.length})`)}</h3>
-            <ul className="max-h-60 divide-y divide-[#EEF2F7] overflow-y-auto rounded-xl border border-[#EEF2F7]">
-              {data.people.unmatchedPositions.map((position) => <li key={position.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="truncate font-semibold text-navy">{position.title}</span><span className="shrink-0 truncate text-[11.5px] text-[#5A6C82]">{position.employeeName || '—'} · {position.department || '—'}</span></li>)}
+            <h3 className="mb-1.5 text-[13px] font-bold text-ink">{t(`مناصب في الهيكل تحتاج مطابقة (${data.people.unmatchedPositions.length})`, `Structure positions needing a match (${data.people.unmatchedPositions.length})`)}</h3>
+            <ul className="max-h-60 divide-y divide-[#F2F5FA] overflow-y-auto rounded-xl border border-[#F2F5FA]">
+              {data.people.unmatchedPositions.map((position) => <li key={position.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"><span className="truncate font-semibold text-ink">{position.title}</span><span className="shrink-0 truncate text-[11.5px] text-[#727272]">{position.employeeName || '—'} · {position.department || '—'}</span></li>)}
             </ul>
           </div>
         )}
@@ -289,7 +289,7 @@ export function ReconciliationSection() {
 
       {data.jobSource === 'odoo' ? (
         <SettingsCard title={t('مصدر وظائف التوظيف: Odoo فقط', 'Recruitment jobs source: Odoo only')} hint={t('مكتب التوظيف يحمل الوظائف المنشورة في Odoo لشركة Egypt - Engoaad فقط. ملف التوظيف لم يعد يضيف أو يغيّر أي وظيفة.', 'The recruitment desk carries only the jobs Odoo publishes for Egypt - Engoaad. The recruitment workbook no longer adds or changes any job.')}>
-          <p className="text-[12.5px] leading-6 text-[#5A6C82]">{t('كل ما ليس منشوراً في Odoo الآن محفوظ في الأرشيف للرجوع إليه. الوظيفة تظهر عند نشرها في Odoo وتُؤرشف عند إلغاء نشرها.', 'Everything Odoo does not publish now is kept in the archive for reference. A job appears when it is published in Odoo and is archived when it is unpublished.')}</p>
+          <p className="text-[12.5px] leading-6 text-[#727272]">{t('كل ما ليس منشوراً في Odoo الآن محفوظ في الأرشيف للرجوع إليه. الوظيفة تظهر عند نشرها في Odoo وتُؤرشف عند إلغاء نشرها.', 'Everything Odoo does not publish now is kept in the archive for reference. A job appears when it is published in Odoo and is archived when it is unpublished.')}</p>
           <Link to="/hr/recruitment/requests?scope=archived" className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-brand-700 hover:underline">{t('فتح الأرشيف', 'Open the archive')}</Link>
         </SettingsCard>
       ) : (
@@ -297,21 +297,21 @@ export function ReconciliationSection() {
         action={data.canApplyWorkbook ? <button type="button" className="btn-primary btn-sm" onClick={applySnapshot} disabled={!canApplySnapshot || applying}>{applying ? <Spinner size={14} /> : <RefreshCw size={14} />}{t('تطبيق تحديثات الشيت', 'Apply workbook updates')}</button> : undefined}>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[[t('الطلبات النشطة', 'Active requests'), data.activeRequests], [t('مطابقة للشيت', 'In workbook'), data.imported], [t('خارج الشيت', 'Outside workbook'), data.orphans.length], [t('مؤرشفة', 'Archived'), data.archived], [t('فروق', 'Differences'), data.differences.length], [t('لم تُرحّل', 'Not migrated'), data.missing.length], [t('أسماء غير محسومة', 'Unresolved names'), data.unresolved.length]].map(([label, value]) => (
-            <div key={String(label)} className="rounded-xl bg-[#F6F8FB] p-3"><p className="text-[11.5px] font-semibold text-[#5A6C82]">{label}</p><p className="mt-0.5 text-[20px] font-bold tabular-nums text-navy">{num(Number(value), lang)}</p></div>
+            <div key={String(label)} className="rounded-xl bg-[#F5F5F5] p-3"><p className="text-[11.5px] font-semibold text-[#727272]">{label}</p><p className="mt-0.5 text-[20px] font-bold tabular-nums text-ink">{num(Number(value), lang)}</p></div>
           ))}
         </div>
-        <p className="mt-3 text-[12px] text-[#5A6C82]">{t('يحدّث الإسناد من الملف، ويصحّح حالات Hired والمواعيد التي لم تُعدّل يدوياً في Qodo. تغييرات الحالة والموعد اليدوية محفوظة.', 'Updates assignments from the workbook and corrects Hired statuses and deadlines that were not edited in Qodo. Manual status and deadline changes are preserved.')}</p>
-        {!canApplySnapshot && <p className="mt-3 text-[12px] text-[#5A6C82]">{t('لن يتاح التطبيق إلا عندما يحتوي الملف على 67 صفاً، وتطابق جميعها، وتكون الطلبات الـ58 الزائدة هي وحدها خارج الملف.', 'Apply becomes available when the workbook has 67 rows, every row matches, and the 58 extra requests are the only records outside it.')}</p>}
+        <p className="mt-3 text-[12px] text-[#727272]">{t('يحدّث الإسناد من الملف، ويصحّح حالات Hired والمواعيد التي لم تُعدّل يدوياً في Qodo. تغييرات الحالة والموعد اليدوية محفوظة.', 'Updates assignments from the workbook and corrects Hired statuses and deadlines that were not edited in Qodo. Manual status and deadline changes are preserved.')}</p>
+        {!canApplySnapshot && <p className="mt-3 text-[12px] text-[#727272]">{t('لن يتاح التطبيق إلا عندما يحتوي الملف على 67 صفاً، وتطابق جميعها، وتكون الطلبات الـ58 الزائدة هي وحدها خارج الملف.', 'Apply becomes available when the workbook has 67 rows, every row matches, and the 58 extra requests are the only records outside it.')}</p>}
         {data.archived > 0 && <Link to="/hr/recruitment/requests?scope=archived" className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-brand-700 hover:underline">{t('فتح الأرشيف واسترجاع طلب', 'Open archive and restore a request')}<ExternalLink size={13} aria-hidden="true" /></Link>}
         {data.differences.length > 0 && (
           <div className="mt-4">
-            <h3 className="mb-1.5 text-[13px] font-bold text-navy">{t('فروق بين الملف وQodo', 'Where the workbook and Qodo differ')}</h3>
-            <p className="mb-2 text-[12px] text-[#5A6C82]">{t('Qodo هو المرجع التشغيلي الآن؛ الفرق يعني أن الطلب تغيّر في Qodo بعد الترحيل أو أن الملف تغيّر.', 'Qodo is the operating record now; a difference means the request changed in Qodo after migration, or the workbook changed.')}</p>
+            <h3 className="mb-1.5 text-[13px] font-bold text-ink">{t('فروق بين الملف وQodo', 'Where the workbook and Qodo differ')}</h3>
+            <p className="mb-2 text-[12px] text-[#727272]">{t('Qodo هو المرجع التشغيلي الآن؛ الفرق يعني أن الطلب تغيّر في Qodo بعد الترحيل أو أن الملف تغيّر.', 'Qodo is the operating record now; a difference means the request changed in Qodo after migration, or the workbook changed.')}</p>
             <ul className="space-y-2">
               {data.differences.map((row) => (
-                <li key={row.requestId} className="rounded-xl border border-[#EEF2F7] px-3 py-2">
-                  <Link to={`/hr/recruitment/requests/${encodeURIComponent(row.requestId)}`} className="text-[13px] font-semibold text-navy hover:text-brand-700">{row.reference} · {row.title}</Link>
-                  <ul className="mt-1 space-y-0.5 text-[12px] text-[#5A6C82]">{row.fields.map((field) => <li key={field.field}>{fieldLabel[field.field] ? (lang === 'en' ? fieldLabel[field.field].en : fieldLabel[field.field].ar) : field.field}: <span className="line-through">{show(field.workbook)}</span> → <b className="text-navy">{show(field.qodo)}</b></li>)}</ul>
+                <li key={row.requestId} className="rounded-xl border border-[#F2F5FA] px-3 py-2">
+                  <Link to={`/hr/recruitment/requests/${encodeURIComponent(row.requestId)}`} className="text-[13px] font-semibold text-ink hover:text-brand-700">{row.reference} · {row.title}</Link>
+                  <ul className="mt-1 space-y-0.5 text-[12px] text-[#727272]">{row.fields.map((field) => <li key={field.field}>{fieldLabel[field.field] ? (lang === 'en' ? fieldLabel[field.field].en : fieldLabel[field.field].ar) : field.field}: <span className="line-through">{show(field.workbook)}</span> → <b className="text-ink">{show(field.qodo)}</b></li>)}</ul>
                 </li>
               ))}
             </ul>
@@ -319,11 +319,11 @@ export function ReconciliationSection() {
         )}
         {data.unresolved.length > 0 && (
           <div className="mt-4">
-            <h3 className="mb-1.5 text-[13px] font-bold text-navy">{t('مسؤولون بالاسم لم تُحسم مطابقتهم', 'Recruiter names that could not be matched')}</h3>
-            <ul className="space-y-1.5">{data.unresolved.map((row) => <li key={row.requestId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEF2F7] px-3 py-2 text-[12.5px]"><Link to={`/hr/recruitment/requests/${encodeURIComponent(row.requestId)}?action=assign`} className="font-semibold text-navy hover:text-brand-700">{row.reference} · {row.title}</Link><span className="text-amber-700">{row.names.join('، ')}</span></li>)}</ul>
+            <h3 className="mb-1.5 text-[13px] font-bold text-ink">{t('مسؤولون بالاسم لم تُحسم مطابقتهم', 'Recruiter names that could not be matched')}</h3>
+            <ul className="space-y-1.5">{data.unresolved.map((row) => <li key={row.requestId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F2F5FA] px-3 py-2 text-[12.5px]"><Link to={`/hr/recruitment/requests/${encodeURIComponent(row.requestId)}?action=assign`} className="font-semibold text-ink hover:text-brand-700">{row.reference} · {row.title}</Link><span className="text-warning-700">{row.names.join('، ')}</span></li>)}</ul>
           </div>
         )}
-        {data.orphans.length > 0 && <p className="mt-4 text-[12px] text-[#5A6C82]">{t(`${data.orphans.length} طلب خارج الملف سيُنقل إلى الأرشيف ويمكن استرجاعه.`, `${data.orphans.length} requests outside the workbook will move to the archive and can be restored.`)}</p>}
+        {data.orphans.length > 0 && <p className="mt-4 text-[12px] text-[#727272]">{t(`${data.orphans.length} طلب خارج الملف سيُنقل إلى الأرشيف ويمكن استرجاعه.`, `${data.orphans.length} requests outside the workbook will move to the archive and can be restored.`)}</p>}
       </SettingsCard>
       )}
     </div>
@@ -383,11 +383,11 @@ export function AuditSection() {
   if (loading && !data) return <Skeleton className="h-64" />;
   const kinds = [...new Set((data?.rows ?? []).map((row) => row.kind))];
   const columns: Array<Column<AuditRow & { id: string }>> = [
-    { key: 'at', header: t('الوقت', 'When'), sort: (row) => row.at, cell: (row) => <span className="whitespace-nowrap text-[12px] text-[#5A6C82]">{dateTime(row.at, lang)}</span> },
+    { key: 'at', header: t('الوقت', 'When'), sort: (row) => row.at, cell: (row) => <span className="whitespace-nowrap text-[12px] text-[#727272]">{dateTime(row.at, lang)}</span> },
     { key: 'kind', header: t('الحدث', 'Event'), sort: (row) => row.kind, cell: (row) => <Badge tone={row.kind === 'capacity_override' || row.kind === 'kpi_deduction' ? 'warning' : row.kind === 'extension' ? 'info' : 'neutral'}>{AUDIT_KIND[row.kind] ? pick(AUDIT_KIND[row.kind]) : row.kind}</Badge> },
-    { key: 'actor', header: t('بواسطة', 'By'), sort: (row) => row.actor, cell: (row) => <span className="text-[12.5px] font-semibold text-navy">{row.actor || '—'}</span> },
+    { key: 'actor', header: t('بواسطة', 'By'), sort: (row) => row.actor, cell: (row) => <span className="text-[12.5px] font-semibold text-ink">{row.actor || '—'}</span> },
     { key: 'subject', header: t('على', 'On'), cell: (row) => (row.requestId ? <Link to={`/hr/recruitment/requests/${encodeURIComponent(row.requestId)}`} onClick={(event) => event.stopPropagation()} className="text-[12.5px] text-brand-700 hover:underline">{row.subject}</Link> : <span className="text-[12.5px]">{row.subject || '—'}</span>) },
-    { key: 'detail', header: t('التفاصيل', 'Detail'), cell: (row) => <span className="line-clamp-2 text-[12px] text-[#5A6C82]">{auditDetail(row) || '—'}</span> },
+    { key: 'detail', header: t('التفاصيل', 'Detail'), cell: (row) => <span className="line-clamp-2 text-[12px] text-[#727272]">{auditDetail(row) || '—'}</span> },
   ];
   return (
     <div className="space-y-4">

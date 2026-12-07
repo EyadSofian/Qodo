@@ -25,9 +25,9 @@ export const CASE_STATUS_TONE: Record<PersonnelStatus, Tone> = { open: 'info', i
 
 function Block({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="border-t border-[#EEF2F7] py-4 first:border-t-0 first:pt-0">
+    <section className="border-t border-[#F2F5FA] py-4 first:border-t-0 first:pt-0">
       <div className="mb-2.5 flex items-center justify-between gap-3">
-        <h3 className="text-[13px] font-bold text-navy">{title}</h3>
+        <h3 className="text-[13px] font-bold text-ink">{title}</h3>
         {action}
       </div>
       {children}
@@ -61,10 +61,10 @@ export function DetailInputs({ fields, values, onChange }: { fields: DetailField
               <legend className="label">{pick(field.label)}</legend>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                 {Object.entries(DOCUMENT_LABEL).map(([key, label]) => (
-                  <label key={key} className={cx('flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[12px] font-semibold', chosen.has(key) ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-[#E6ECF3] text-[#5A6C82]')}>
+                  <label key={key} className={cx('flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[12px] font-semibold', chosen.has(key) ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-[#EEEEEE] text-[#727272]')}>
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-[#1D6FB8]"
+                      className="h-4 w-4 accent-[#0046FF]"
                       checked={chosen.has(key)}
                       onChange={(event) => {
                         const next = new Set(chosen);
@@ -131,11 +131,11 @@ function FormLinkPanel({ item, canManage }: { item: PersonnelCase; canManage: bo
     }
   };
   if (item.form?.submittedAt) {
-    return <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-[12.5px] font-semibold text-emerald-800"><Check size={15} aria-hidden="true" />{t(`أرسل الموظف الجديد بياناته ${dateTime(item.form.submittedAt, lang)}.`, `The new hire sent their details ${dateTime(item.form.submittedAt, lang)}.`)}</p>;
+    return <p className="flex items-center gap-2 rounded-xl bg-success-50 px-3 py-2.5 text-[12.5px] font-semibold text-success-800"><Check size={15} aria-hidden="true" />{t(`أرسل الموظف الجديد بياناته ${dateTime(item.form.submittedAt, lang)}.`, `The new hire sent their details ${dateTime(item.form.submittedAt, lang)}.`)}</p>;
   }
   return (
     <div className="space-y-2.5">
-      <p className="text-[12.5px] leading-6 text-[#5A6C82]">
+      <p className="text-[12.5px] leading-6 text-[#727272]">
         {t('رابط آمن يفتحه الموظف الجديد بدون حساب ليكتب بياناته الشخصية. يُعرض مرة واحدة فقط، ويعمل لإرسال واحد، وتنتهي صلاحيته بعد 14 يوماً.', 'A secure link the new hire opens without an account to enter their personal details. It is shown once, accepts one submission and expires after 14 days.')}
       </p>
       {created ? (
@@ -150,7 +150,7 @@ function FormLinkPanel({ item, canManage }: { item: PersonnelCase; canManage: bo
           </div>
         </div>
       ) : pending ? (
-        <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-[12.5px] leading-6 text-amber-800">{t(`يوجد رابط نشط حتى ${date(item.form!.expiresAt, lang)} لم يُستخدم بعد. إنشاء رابط جديد يُبطل القديم.`, `A link is active until ${date(item.form!.expiresAt, lang)} and has not been used. A new link retires the old one.`)}</p>
+        <p className="rounded-xl bg-warning-50 px-3 py-2.5 text-[12.5px] leading-6 text-warning-800">{t(`يوجد رابط نشط حتى ${date(item.form!.expiresAt, lang)} لم يُستخدم بعد. إنشاء رابط جديد يُبطل القديم.`, `A link is active until ${date(item.form!.expiresAt, lang)} and has not been used. A new link retires the old one.`)}</p>
       ) : null}
       {canManage && !created && (
         <button type="button" className="btn-ghost btn-sm" disabled={busy || item.status === 'cancelled'} onClick={() => void create()}>
@@ -299,7 +299,7 @@ function CaseBody({ item, access }: { item: PersonnelCase; access: PersonnelList
       </div>
 
       {canManage && (
-        <div className="mb-4 rounded-xl bg-[#F6F8FB] p-3">
+        <div className="mb-4 rounded-xl bg-[#F5F5F5] p-3">
           {confirming ? (
             <div className="space-y-2">
               <label className="block">
@@ -320,7 +320,7 @@ function CaseBody({ item, access }: { item: PersonnelCase; access: PersonnelList
                 <button
                   key={entry.to}
                   type="button"
-                  className={entry.primary ? 'btn-primary btn-sm' : entry.to === 'cancelled' ? 'btn-quiet btn-sm !text-red-700' : 'btn-ghost btn-sm'}
+                  className={entry.primary ? 'btn-primary btn-sm' : entry.to === 'cancelled' ? 'btn-quiet btn-sm !text-danger-700' : 'btn-ghost btn-sm'}
                   disabled={Boolean(busy)}
                   onClick={() => (entry.to === 'cancelled' || entry.to === 'done' ? setConfirming(entry.to) : void move(entry.to))}
                 >
@@ -354,12 +354,12 @@ function CaseBody({ item, access }: { item: PersonnelCase; access: PersonnelList
 
       {item.checklist.length > 0 && (
         <Block title={t(`قائمة التنفيذ · ${progress.done}/${progress.total}`, `Checklist · ${progress.done}/${progress.total}`)}>
-          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-slate-100"><span className={cx('block h-full rounded-full transition-[width] duration-300', progress.done === progress.total ? 'bg-emerald-500' : 'bg-brand-500')} style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} /></div>
+          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-neutral-100"><span className={cx('block h-full rounded-full transition-[width] duration-300', progress.done === progress.total ? 'bg-success-500' : 'bg-brand-500')} style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} /></div>
           <ul className="space-y-1.5">
             {item.checklist.map((entry) => {
               const allowed = Boolean(item.canTick[entry.id]) && !closed;
               return (
-                <li key={entry.id} className="flex items-start gap-3 rounded-xl border border-[#EEF2F7] px-3 py-2.5">
+                <li key={entry.id} className="flex items-start gap-3 rounded-xl border border-[#F2F5FA] px-3 py-2.5">
                   <button
                     type="button"
                     role="checkbox"
@@ -367,12 +367,12 @@ function CaseBody({ item, access }: { item: PersonnelCase; access: PersonnelList
                     aria-label={pick(entry)}
                     disabled={!allowed || busy === `tick:${entry.id}`}
                     onClick={() => void tick(entry.id, !entry.done)}
-                    className={cx('mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors', entry.done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 bg-white', allowed ? 'hover:border-brand-400' : 'cursor-not-allowed opacity-60')}
+                    className={cx('mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors', entry.done ? 'border-success-500 bg-success-500 text-white' : 'border-neutral-300 bg-white', allowed ? 'hover:border-brand-400' : 'cursor-not-allowed opacity-60')}
                   >
                     {busy === `tick:${entry.id}` ? <Spinner size={12} /> : entry.done ? <Check size={13} aria-hidden="true" /> : null}
                   </button>
                   <div className="min-w-0 flex-1">
-                    <p className={cx('text-[13px] font-semibold', entry.done ? 'text-[#5A6C82] line-through decoration-slate-300' : 'text-navy')}>{pick(entry)}</p>
+                    <p className={cx('text-[13px] font-semibold', entry.done ? 'text-[#727272] line-through decoration-neutral-300' : 'text-ink')}>{pick(entry)}</p>
                     {entry.done && entry.doneAt && <p className="text-[11.5px] text-ink-faint">{nameOf(entry.doneBy)} · {dateTime(entry.doneAt, lang)}</p>}
                   </div>
                   <Badge tone={entry.owner === 'it' ? 'info' : entry.owner === 'manager' ? 'warning' : 'neutral'}>{pick(OWNER_LABEL[entry.owner])}</Badge>
@@ -404,19 +404,19 @@ function CaseBody({ item, access }: { item: PersonnelCase; access: PersonnelList
             <textarea className="field min-h-[84px]" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} aria-label={t('ملاحظات', 'Notes')} />
             <div className="flex justify-end"><button type="button" className="btn-ghost btn-sm" disabled={busy === 'notes' || notes === item.notes} onClick={() => void saveNotes()}>{busy === 'notes' ? <Spinner size={15} /> : <Check size={15} />}{t('حفظ الملاحظات', 'Save notes')}</button></div>
           </div>
-        ) : <p className="whitespace-pre-wrap text-[13px] leading-6 text-navy">{item.notes || '—'}</p>}
+        ) : <p className="whitespace-pre-wrap text-[13px] leading-6 text-ink">{item.notes || '—'}</p>}
       </Block>
 
       <Block title={t('السجل', 'History')}>
-        <ol className="relative space-y-3 border-s border-[#E6ECF3] ps-4">
+        <ol className="relative space-y-3 border-s border-[#EEEEEE] ps-4">
           {[...item.timeline].reverse().map((event, index) => {
             const entry = event.type === 'checked' || event.type === 'unchecked' ? item.checklist.find((row) => row.en === event.note) : null;
             return (
               <li key={`${event.at}-${index}`} className="relative">
                 <span className="absolute -start-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-brand-400" aria-hidden="true" />
-                <p className="text-[12.5px] font-semibold text-navy">{pick(TIMELINE_LABEL[event.type] ?? { ar: event.type, en: event.type })}{entry ? ` — ${pick(entry)}` : ''}</p>
+                <p className="text-[12.5px] font-semibold text-ink">{pick(TIMELINE_LABEL[event.type] ?? { ar: event.type, en: event.type })}{entry ? ` — ${pick(entry)}` : ''}</p>
                 <p className="text-[11.5px] text-ink-faint">{event.type === 'form_submitted' ? t('الموظف الجديد', 'The new hire') : event.actorId ? nameOf(event.actorId) : t('النظام', 'System')} · {dateTime(event.at, lang)}</p>
-                {event.note && !entry && event.type.startsWith('status.') && <p className="mt-0.5 text-[12px] text-[#5A6C82]">{event.note}</p>}
+                {event.note && !entry && event.type.startsWith('status.') && <p className="mt-0.5 text-[12px] text-[#727272]">{event.note}</p>}
               </li>
             );
           })}

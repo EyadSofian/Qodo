@@ -61,10 +61,10 @@ export function DepartmentChips({
             onClick={() => onChange(preset.key)}
             className={cx(
               'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-[13.5px] font-bold transition-all duration-200',
-              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
+              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
               active
-                ? '-translate-y-px border-blue-600 bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)]'
-                : 'border-slate-200 bg-white text-slate-700 shadow-sm hover:border-blue-300 hover:text-slate-900'
+                ? '-translate-y-px border-brand-600 bg-brand-500 text-white shadow-[0_8px_20px_-8px_rgba(0,70,255,0.7)]'
+                : 'border-neutral-200 bg-white text-neutral-700 shadow-sm hover:border-brand-300 hover:text-neutral-900'
             )}
           >
             {preset.label}
@@ -72,7 +72,7 @@ export function DepartmentChips({
               <span
                 className={cx(
                   'min-w-[1.25rem] rounded-full px-1.5 text-center text-[11px] font-bold tabular-nums',
-                  active ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-600'
+                  active ? 'bg-white/25 text-white' : 'bg-neutral-100 text-neutral-600'
                 )}
               >
                 {count}
@@ -91,10 +91,10 @@ export function SearchField({ value, onChange }: { value: string; onChange: (val
   const label = 'دوّر بالكورس، المدرّب، أو الكود…';
   return (
     <div className="relative w-full min-w-0 lg:w-auto lg:flex-1 lg:min-w-[260px]">
-      <Search size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+      <Search size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
       <input
         type="search"
-        className="h-11 w-full rounded-xl border border-slate-200 bg-white pe-3 ps-10 text-[14px] font-medium text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-100"
+        className="h-11 w-full rounded-xl border border-neutral-200 bg-white pe-3 ps-10 text-[14px] font-medium text-neutral-900 shadow-sm placeholder:text-neutral-400 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={label}
@@ -126,8 +126,8 @@ export function PillSelect({
         disabled={options.length === 0}
         className={cx(
           'h-11 max-w-[14rem] cursor-pointer appearance-none truncate rounded-xl border pe-8 ps-3.5 text-[13.5px] font-bold shadow-sm transition-colors',
-          'focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-50',
-          active ? 'border-blue-400 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300'
+          'focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-50',
+          active ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-neutral-200 bg-white text-neutral-700 hover:border-brand-300'
         )}
       >
         <option value="">{label}</option>
@@ -137,7 +137,7 @@ export function PillSelect({
           </option>
         ))}
       </select>
-      <svg aria-hidden viewBox="0 0 12 12" className="pointer-events-none absolute end-3 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500">
+      <svg aria-hidden viewBox="0 0 12 12" className="pointer-events-none absolute end-3 top-1/2 h-3 w-3 -translate-y-1/2 text-neutral-500">
         <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </label>
@@ -202,9 +202,9 @@ export function RangePicker({
     <div className="flex flex-wrap items-center gap-2">
       <label className="relative shrink-0">
         <span className="sr-only">الفترة</span>
-        <CalendarRange size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-blue-500" />
+        <CalendarRange size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-brand-500" />
         <select
-          className="h-11 cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pe-3.5 ps-9 text-[13.5px] font-bold text-slate-700 shadow-sm hover:border-blue-300 focus:outline-none focus:ring-4 focus:ring-blue-100"
+          className="h-11 cursor-pointer appearance-none rounded-xl border border-neutral-200 bg-white pe-3.5 ps-9 text-[13.5px] font-bold text-neutral-700 shadow-sm hover:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-100"
           value={preset}
           onChange={(event) => {
             const next = event.target.value as RangePreset;
@@ -227,12 +227,12 @@ export function RangePicker({
           }}
         >
           <input type="date" aria-label="من" className="field !h-11 !w-auto !py-1.5 text-[12.5px]" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
-          <span className="text-slate-500">←</span>
+          <span className="text-neutral-500">←</span>
           <input type="date" aria-label="إلى" className="field !h-11 !w-auto !py-1.5 text-[12.5px]" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
           <button type="submit" className="btn-navy btn-sm" disabled={invalid || tooLong || loading}>
             عرض
           </button>
-          {tooLong && <span className="text-[11.5px] font-semibold text-rose-700">أقصى مدة {SCHEDULE_MAX_DAYS} يوم</span>}
+          {tooLong && <span className="text-[11.5px] font-semibold text-danger-700">أقصى مدة {SCHEDULE_MAX_DAYS} يوم</span>}
         </form>
       )}
     </div>
@@ -254,7 +254,7 @@ export function popoverFilterCount(filters: ScheduleFilters, primaryQuick: Set<s
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1.5">
-      <span className="text-[11.5px] font-bold text-slate-600">{label}</span>
+      <span className="text-[11.5px] font-bold text-neutral-600">{label}</span>
       {children}
     </div>
   );
@@ -327,19 +327,19 @@ export function FiltersPopover({
         aria-haspopup="dialog"
         className={cx(
           'inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-[13.5px] font-bold shadow-sm transition-colors',
-          open || count > 0 ? 'border-blue-400 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300'
+          open || count > 0 ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-neutral-200 bg-white text-neutral-700 hover:border-brand-300'
         )}
       >
         <SlidersHorizontal size={15} />
         فلاتر
-        {count > 0 && <span className="grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-blue-600 px-1.5 text-[11px] font-bold tabular-nums text-white">{count}</span>}
+        {count > 0 && <span className="grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-brand-600 px-1.5 text-[11px] font-bold tabular-nums text-white">{count}</span>}
       </button>
 
       {open && (
         <div
           role="dialog"
           aria-label="فلاتر إضافية"
-          className="absolute end-0 top-full z-40 mt-2 w-[min(92vw,26rem)] rounded-2xl border border-slate-200 bg-white p-4 shadow-lift animate-pop-in"
+          className="absolute end-0 top-full z-40 mt-2 w-[min(92vw,26rem)] rounded-2xl border border-neutral-200 bg-white p-4 shadow-lift animate-pop-in"
         >
           <div className="grid gap-3.5">
             <div className="grid grid-cols-2 gap-3">
@@ -373,7 +373,7 @@ export function FiltersPopover({
                       onClick={() => set('workDays', toggle(filters.workDays, day))}
                       className={cx(
                         'rounded-lg border px-2.5 py-1 text-[12px] font-semibold',
-                        on ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
+                        on ? 'border-brand-600 bg-brand-600 text-white' : 'border-neutral-200 bg-white text-neutral-600 hover:text-neutral-900'
                       )}
                     >
                       {WEEKDAY_AR[day]}
@@ -396,7 +396,7 @@ export function FiltersPopover({
                         onClick={() => set('quick', on ? '' : alert.key)}
                         className={cx(
                           'rounded-full border px-2.5 py-1 text-[12px] font-semibold',
-                          on ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
+                          on ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-neutral-200 bg-white text-neutral-600 hover:text-neutral-900'
                         )}
                       >
                         {alert.label}
@@ -408,10 +408,10 @@ export function FiltersPopover({
             )}
 
             {!archive && (
-              <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-slate-600">
+              <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-neutral-600">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[#1D6FB8]"
+                  className="h-4 w-4 accent-[#0046FF]"
                   checked={filters.showClosed}
                   onChange={(event) => set('showClosed', event.target.checked)}
                 />
@@ -420,10 +420,10 @@ export function FiltersPopover({
             )}
           </div>
 
-          <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3">
+          <div className="mt-4 flex items-center justify-between border-t border-neutral-200 pt-3">
             <button
               type="button"
-              className="text-[12.5px] font-semibold text-slate-600 hover:text-slate-900"
+              className="text-[12.5px] font-semibold text-neutral-600 hover:text-neutral-900"
               onClick={() =>
                 onChange({ ...filters, delivery: '', coordinator: '', group: '', workDays: [], showClosed: Boolean(archive), quick: primary.has(filters.quick) ? filters.quick : '' })
               }
@@ -476,7 +476,7 @@ export function SmartFilters({
               onClick={() => onChange(on ? '' : filter.key)}
               className={cx(
                 'inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[13px] font-bold transition-colors',
-                on ? cx(tone.soft, tone.border, tone.text, 'shadow-sm') : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                on ? cx(tone.soft, tone.border, tone.text, 'shadow-sm') : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 hover:text-neutral-900'
               )}
             >
               <span aria-hidden className={cx('h-2 w-2 rounded-full', tone.dot)} />
@@ -493,7 +493,7 @@ type ViewMode = keyof typeof VIEW_LABELS;
 
 export function ViewSwitch({ value, onChange }: { value: string; onChange: (view: string) => void }) {
   return (
-    <div role="radiogroup" aria-label="طريقة العرض" className="flex h-11 shrink-0 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+    <div role="radiogroup" aria-label="طريقة العرض" className="flex h-11 shrink-0 rounded-xl border border-neutral-200 bg-neutral-100/80 p-1">
       {(VIEW_MODES as readonly ViewMode[]).map((mode) => {
         const on = mode === value;
         const Icon = mode === 'cards' ? LayoutGrid : Rows3;
@@ -507,7 +507,7 @@ export function ViewSwitch({ value, onChange }: { value: string; onChange: (view
             onClick={() => onChange(mode)}
             className={cx(
               'inline-flex items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-bold transition-all',
-              on ? 'bg-white text-blue-700 shadow-[0_2px_8px_rgba(15,23,42,0.12)]' : 'text-slate-500 hover:text-slate-800'
+              on ? 'bg-white text-brand-700 shadow-[0_2px_8px_rgba(26,26,26,0.12)]' : 'text-neutral-500 hover:text-neutral-800'
             )}
           >
             <Icon size={14} />

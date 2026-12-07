@@ -149,7 +149,7 @@ function CommentThread({ comment, people }: { comment: ReviewComment; people: Pe
     <li className={cx('rounded-xl border p-3 transition-colors', focused ? 'border-brand-300 bg-brand-50/40' : 'border-surface-line', comment.status === 'RESOLVED' && 'opacity-75')}>
       <button type="button" className="block w-full text-start" onClick={() => focusComment(comment)}>
         <div className="flex items-center gap-2">
-          <Avatar name={author?.name ?? '?'} color={author?.avatarColor ?? '#94A3B8'} size={22} />
+          <Avatar name={author?.name ?? '?'} color={author?.avatarColor ?? '#A3A3A3'} size={22} />
           <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{author?.name ?? t('common.removedUser')}</span>
           <span className="shrink-0 text-[11px] text-ink-faint">{timeAgo(comment.createdAt, t)}</span>
         </div>
@@ -164,7 +164,7 @@ function CommentThread({ comment, people }: { comment: ReviewComment; people: Pe
         )}
         <p dir="auto" className="mt-1.5 whitespace-pre-line text-start text-[13px] leading-relaxed text-ink">{comment.body}</p>
         {comment.suggestionText !== null && comment.commentType === 'SUGGESTION' && (
-          <p className="mt-1.5 rounded-lg bg-status-okBg px-2 py-1.5 text-[12.5px] text-green-800">
+          <p className="mt-1.5 rounded-lg bg-status-okBg px-2 py-1.5 text-[12.5px] text-success-800">
             → {comment.suggestionText || t('lp.comment.suggestDelete')}
           </p>
         )}

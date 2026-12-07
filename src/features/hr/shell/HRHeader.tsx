@@ -31,14 +31,14 @@ function Breadcrumbs() {
   if (section?.id === 'people' && pathname !== section.to) crumbs.push({ to: pathname, label: t('ملف الموظف', 'Employee profile') });
   return (
     <nav aria-label={t('المسار', 'Breadcrumb')} className="min-w-0">
-      <ol className="flex min-w-0 items-center gap-1 text-[12.5px] text-[#5A6C82]">
+      <ol className="flex min-w-0 items-center gap-1 text-[12.5px] text-[#727272]">
         {crumbs.map((crumb, index) => (
           <li key={crumb.to} className="flex min-w-0 items-center gap-1">
             {index > 0 && <ChevronRight size={13} className="shrink-0 text-ink-faint rtl:rotate-180" aria-hidden="true" />}
             {index === crumbs.length - 1 ? (
-              <span className="truncate font-semibold text-navy" aria-current="page">{crumb.label}</span>
+              <span className="truncate font-semibold text-ink" aria-current="page">{crumb.label}</span>
             ) : (
-              <Link to={crumb.to} className="truncate hover:text-navy">{crumb.label}</Link>
+              <Link to={crumb.to} className="truncate hover:text-ink">{crumb.label}</Link>
             )}
           </li>
         ))}
@@ -99,7 +99,7 @@ function EmployeeSearch() {
           if (event.key === 'Escape') { setQuery(''); setOpen(false); }
         }}
         placeholder={t('اسم أو كود موظف…', 'Employee name or code…')}
-        className="h-10 w-full rounded-2xl border border-white/80 bg-white/70 ps-9 pe-3 text-[13px] text-navy shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] outline-none backdrop-blur transition-[border-color,box-shadow,background-color] placeholder:text-slate-400 focus:border-[rgb(var(--hr-a1)/0.55)] focus:bg-white focus:shadow-[0_0_0_4px_rgb(var(--hr-a1)/0.14)]"
+        className="h-10 w-full rounded-2xl border border-surface-line bg-white ps-9 pe-3 text-[13px] text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] outline-none backdrop-blur transition-[border-color,box-shadow,background-color] placeholder:text-neutral-400 focus:border-brand-200 focus:bg-white focus:"
       />
       {open && results.length > 0 && (
         <ul id="hr-employee-results" role="listbox" className="hr-glass absolute inset-x-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-2xl p-1.5 [--hr-glass:rgb(255_255_255/0.94)]">
@@ -111,11 +111,11 @@ function EmployeeSearch() {
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(employee.employeeCode)}
-                  className={cx('flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start transition-colors', index === active ? 'bg-[rgb(var(--hr-a1)/0.1)]' : 'hover:bg-[rgb(var(--hr-a1)/0.06)]')}
+                  className={cx('flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start transition-colors', index === active ? 'bg-brand-50' : 'hover:bg-brand-50')}
                 >
                   <PersonAvatar name={name} photoUrl={employee.photoUrl} size={28} />
                   <span className="min-w-0 flex-1">
-                    <span className="hr-bidi block truncate text-[12.5px] font-semibold text-navy">{name}</span>
+                    <span className="hr-bidi block truncate text-[12.5px] font-semibold text-ink">{name}</span>
                     <span className="hr-bidi block truncate text-[11px] text-ink-faint">{employee.title || '—'}</span>
                   </span>
                   <span className="shrink-0 font-mono text-[11px] text-ink-faint">#{employee.employeeCode}</span>
@@ -135,19 +135,19 @@ export function HRHeader() {
   const important = alertCenter.alerts.filter((alert) => alert.severity === 'critical' || alert.severity === 'warning').length;
   const showAlerts = Boolean(access && (access.recruitment || access.kpiReview || access.rewards));
   return (
-    <div className="sticky top-[calc(var(--topbar-h)+var(--sat))] z-30 flex items-center gap-3 border-b border-white/70 bg-white/55 px-4 py-2.5 shadow-[0_8px_30px_-24px_rgb(30_41_99/0.5)] backdrop-blur-xl sm:px-6">
+    <div className="sticky top-[calc(var(--topbar-h)+var(--sat))] z-30 flex items-center gap-3 border-b border-surface-line bg-white px-4 py-2.5 shadow-[0_8px_30px_-24px_rgb(39_39_39/0.5)] sm:px-6">
       <div className="min-w-0 flex-1"><Breadcrumbs /></div>
       {(access?.people || access?.team) && <div className="hidden w-64 sm:block"><EmployeeSearch /></div>}
       {showAlerts && (
         <button
           type="button"
           onClick={alertCenter.openDrawer}
-          className={cx('relative grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-white/80 bg-white/70 text-slate-500 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] backdrop-blur transition-[color,transform,box-shadow] duration-200 hover:-translate-y-px hover:text-[rgb(var(--hr-a1))] hover:shadow-[0_10px_22px_-14px_rgb(var(--hr-a1)/0.7)]', alertCenter.unseen.size > 0 && 'text-navy')}
+          className={cx('relative grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-surface-line bg-white text-neutral-500 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] backdrop-blur transition-[color,transform,box-shadow] duration-200 hover:-translate-y-px hover:text-brand-500 hover:', alertCenter.unseen.size > 0 && 'text-ink')}
           aria-label={important ? t(`تنبيهات التوظيف (${important})`, `Recruitment alerts (${important})`) : t('تنبيهات التوظيف', 'Recruitment alerts')}
         >
           <Bell size={17} aria-hidden="true" />
           {important > 0 && (
-            <span className={cx('absolute -end-1.5 -top-1.5 grid h-[19px] min-w-[19px] place-items-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white', alertCenter.alerts.some((alert) => alert.severity === 'critical') ? 'hr-pulse bg-gradient-to-br from-red-500 to-rose-600' : 'bg-gradient-to-br from-amber-400 to-orange-500')}>
+            <span className={cx('absolute -end-1.5 -top-1.5 grid h-[19px] min-w-[19px] place-items-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white', alertCenter.alerts.some((alert) => alert.severity === 'critical') ? 'hr-pulse bg-danger-500' : 'bg-warning-400')}>
               {important > 99 ? '99+' : important}
             </span>
           )}

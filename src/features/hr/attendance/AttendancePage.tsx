@@ -112,7 +112,7 @@ export function AttendancePage() {
       />
 
       {data.range.unsynced_days > 0 && (
-        <p className="hr-glass flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[12.5px] leading-6 text-amber-800">
+        <p className="hr-glass flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[12.5px] leading-6 text-warning-800">
           <TimerOff size={16} className="mt-1 shrink-0" aria-hidden="true" />
           {t(`آخر مزامنة من الأجهزة كانت ${formatDate(data.range.today, lang)}؛ الأيام بعدها لم تصل بعد ولا تُحسب غياباً.`, `The devices last synced on ${formatDate(data.range.today, lang)}; later days have not arrived yet and are never counted as absence.`)}
         </p>
@@ -150,11 +150,11 @@ function PersonCell({ row, sub }: { row: { code: string; name?: string; departme
   const { lang } = useHRText();
   const name = displayName(row, lang) || `#${row.code}`;
   return (
-    <Link to={profileLink(row)} className="flex min-w-0 items-center gap-2.5 rounded-xl p-1 transition-colors hover:bg-slate-50">
+    <Link to={profileLink(row)} className="flex min-w-0 items-center gap-2.5 rounded-xl p-1 transition-colors hover:bg-neutral-50">
       <PersonAvatar name={name} photoUrl={row.hr?.photoUrl} size={34} />
       <span className="min-w-0">
-        <span className="hr-bidi block truncate text-[13px] font-semibold text-navy">{name}</span>
-        <span className="hr-bidi block truncate text-[11.5px] text-slate-500">{sub ?? (row.department || `#${row.code}`)}</span>
+        <span className="hr-bidi block truncate text-[13px] font-semibold text-ink">{name}</span>
+        <span className="hr-bidi block truncate text-[11.5px] text-neutral-500">{sub ?? (row.department || `#${row.code}`)}</span>
       </span>
     </Link>
   );
@@ -178,9 +178,9 @@ function TodayView({ data }: { data: AttendanceOverview }) {
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-4">
-        <p className="text-[13px] font-semibold text-slate-600">
+        <p className="text-[13px] font-semibold text-neutral-600">
           {formatDate(data.range.snapshot ?? data.range.today, lang)} · {data.snapshot.type === 'work' ? t('يوم عمل', 'Workday') : data.snapshot.type === 'holiday' ? t('عطلة', 'Holiday') : t('ليس يوم عمل', 'Not a workday')}
-          {data.snapshot.day?.rate !== null && data.snapshot.day?.rate !== undefined && <> · {t('نسبة الحضور', 'Attendance')} <b className="text-navy">{pct(Math.round(data.snapshot.day.rate * 100), lang)}</b></>}
+          {data.snapshot.day?.rate !== null && data.snapshot.day?.rate !== undefined && <> · {t('نسبة الحضور', 'Attendance')} <b className="text-ink">{pct(Math.round(data.snapshot.day.rate * 100), lang)}</b></>}
         </p>
         {!groups.length && <EmptyBlock icon={<CalendarClock size={24} />} title={t('لا توجد بصمات لهذا اليوم بعد', 'No punches for this day yet')} />}
         {groups.map((status) => {
@@ -191,19 +191,19 @@ function TodayView({ data }: { data: AttendanceOverview }) {
               <button type="button" onClick={() => toggle(status)} aria-expanded={expanded} className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-start">
                 <span className="flex items-center gap-2.5">
                   <span className="h-3 w-3 rounded-full" style={{ background: statusColor(status) }} aria-hidden="true" />
-                  <span className="text-[14.5px] font-bold text-navy">{pick(STATUS[status].label)}</span>
-                  <span className="rounded-full bg-slate-100 px-2 text-[12px] font-bold tabular-nums text-slate-700">{num(rows.length, lang)}</span>
+                  <span className="text-[14.5px] font-bold text-ink">{pick(STATUS[status].label)}</span>
+                  <span className="rounded-full bg-neutral-100 px-2 text-[12px] font-bold tabular-nums text-neutral-700">{num(rows.length, lang)}</span>
                 </span>
-                <ChevronDown size={17} className={cx('text-slate-500 transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
+                <ChevronDown size={17} className={cx('text-neutral-500 transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
               </button>
               {expanded && (
-                <ul className="grid grid-cols-1 gap-1 border-t border-slate-100 p-3 sm:grid-cols-2 2xl:grid-cols-3">
+                <ul className="grid grid-cols-1 gap-1 border-t border-neutral-100 p-3 sm:grid-cols-2 2xl:grid-cols-3">
                   {rows.map((row) => (
                     <li key={row.code} className="flex min-w-0 items-center justify-between gap-2 rounded-xl px-1">
                       <PersonCell row={row} />
-                      <span className="shrink-0 text-end text-[11.5px] font-semibold tabular-nums text-slate-600">
-                        {row.timeOff ? <span className="text-[rgb(110_86_170)]">{row.timeOff.type}</span> : row.first ? <>{clockText(row.first, lang)}{row.last ? ` ← ${clockText(row.last, lang)}` : ''}</> : '—'}
-                        {row.late > 0 && <span className="block text-amber-700">+{minutesText(row.late, lang)}</span>}
+                      <span className="shrink-0 text-end text-[11.5px] font-semibold tabular-nums text-neutral-600">
+                        {row.timeOff ? <span className="text-[rgb(63_116_255)]">{row.timeOff.type}</span> : row.first ? <>{clockText(row.first, lang)}{row.last ? ` ← ${clockText(row.last, lang)}` : ''}</> : '—'}
+                        {row.late > 0 && <span className="block text-warning-700">+{minutesText(row.late, lang)}</span>}
                       </span>
                     </li>
                   ))}
@@ -220,12 +220,12 @@ function TodayView({ data }: { data: AttendanceOverview }) {
             <div className="flex h-32 items-end gap-1" role="img" aria-label={t('توزيع أوقات الوصول', 'Arrival distribution')}>
               {window.map((value, index) => (
                 <span key={index} className="flex flex-1 flex-col items-center justify-end gap-1">
-                  <span className="text-[10px] font-bold tabular-nums text-slate-600">{value || ''}</span>
+                  <span className="text-[10px] font-bold tabular-nums text-neutral-600">{value || ''}</span>
                   <span className="w-full rounded-t-md bg-[rgb(var(--hr-a1))]" style={{ height: `${(value / peak) * 88}px`, opacity: value ? 1 : 0.15, minHeight: 3 }} />
                 </span>
               ))}
             </div>
-            <div className="mt-1 flex justify-between text-[10.5px] font-semibold tabular-nums text-slate-500">
+            <div className="mt-1 flex justify-between text-[10.5px] font-semibold tabular-nums text-neutral-500">
               <span>{clock((firstBin) * 30, lang)}</span>
               <span>{clock((firstBin + window.length) * 30, lang)}</span>
             </div>
@@ -237,7 +237,7 @@ function TodayView({ data }: { data: AttendanceOverview }) {
             {data.feed.slice(0, 14).map((row, index) => (
               <li key={`${row.code}-${row.at}-${index}`} className="flex items-center justify-between gap-2">
                 <PersonCell row={row} sub={row.device} />
-                <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-0.5 text-[12px] font-bold tabular-nums text-navy">{clockOf(row.at, lang)}</span>
+                <span className="shrink-0 rounded-lg bg-neutral-100 px-2 py-0.5 text-[12px] font-bold tabular-nums text-ink">{clockOf(row.at, lang)}</span>
               </li>
             ))}
           </ul>
@@ -290,9 +290,9 @@ function EmployeesView({ query }: { query: string }) {
   if (!data || (loading && !data)) return <PageSkeleton rows={1} />;
   return (
     <Card padded={false} className="overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
+      <div className="flex flex-wrap items-center gap-2 border-b border-neutral-100 p-4">
         <label className="relative min-w-[12rem] flex-1">
-          <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
           <input className="field !ps-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('اسم أو كود أو قسم', 'Name, code or department')} aria-label={t('بحث', 'Search')} />
         </label>
         <select className="field !w-auto" value={department} onChange={(event) => setDepartment(event.target.value)} aria-label={t('القسم', 'Department')}>
@@ -314,13 +314,13 @@ function EmployeesView({ query }: { query: string }) {
           <option value="hours">{t('الأطول ساعات', 'Longest hours')}</option>
           <option value="name">{t('الاسم', 'Name')}</option>
         </select>
-        <span className="text-[12px] font-semibold text-slate-500">{t(`${num(rows.length, lang)} موظف`, `${num(rows.length, lang)} people`)}</span>
+        <span className="text-[12px] font-semibold text-neutral-500">{t(`${num(rows.length, lang)} موظف`, `${num(rows.length, lang)} people`)}</span>
       </div>
       <div className="px-4 pt-3"><Legend statuses={['ontime', 'late', 'excused', 'incomplete', 'absent', 'leave', 'away', 'off', 'holiday']} /></div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[60rem] text-[12.5px]">
           <thead>
-            <tr className="text-start text-[11.5px] font-bold text-slate-500">
+            <tr className="text-start text-[11.5px] font-bold text-neutral-500">
               <th className="px-4 py-3 text-start">{t('الموظف', 'Employee')}</th>
               <th className="px-2 py-3 text-start">{t('اليوم', 'Today')}</th>
               <th className="px-2 py-3 text-start">{t('الحضور', 'Attendance')}</th>
@@ -333,23 +333,23 @@ function EmployeesView({ query }: { query: string }) {
               <th className="px-4 py-3 text-start">{t('آخر الأيام', 'Recent days')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {rows.map((row) => (
-              <tr key={row.code} className="transition-colors hover:bg-slate-50/80">
+              <tr key={row.code} className="transition-colors hover:bg-neutral-50/80">
                 <td className="max-w-[16rem] px-3 py-2"><PersonCell row={row} sub={[row.department, `#${row.hr?.hrCode ?? row.code}`].filter(Boolean).join(' · ')} /></td>
                 <td className="px-2 py-2">
                   <div className="flex flex-col items-start gap-0.5">
                     <StatusPill status={row.today} />
-                    {row.today_first && <span className="text-[11px] tabular-nums text-slate-500">{clockText(row.today_first, lang)}{row.today_last ? ` ← ${clockText(row.today_last, lang)}` : ''}</span>}
+                    {row.today_first && <span className="text-[11px] tabular-nums text-neutral-500">{clockText(row.today_first, lang)}{row.today_last ? ` ← ${clockText(row.today_last, lang)}` : ''}</span>}
                   </div>
                 </td>
                 <td className="px-2 py-2"><RateBar value={row.attendance_rate} /></td>
                 <td className="px-2 py-2"><RateBar value={row.effective_schedule === 'fixed' ? row.punctuality : null} /></td>
-                <td className="px-2 py-2 tabular-nums"><b className={cx('font-bold', row.late_days ? 'text-amber-700' : 'text-slate-500')}>{num(row.late_days, lang)}</b>{row.late_minutes > 0 && <span className="block text-[11px] text-slate-500">{minutesText(row.late_minutes, lang)}</span>}</td>
-                <td className="px-2 py-2 tabular-nums"><b className={cx('font-bold', row.unexcusedAbsences ? 'text-rose-700' : 'text-slate-500')}>{num(row.unexcusedAbsences ?? row.absent_days, lang)}</b></td>
-                <td className="px-2 py-2 tabular-nums text-slate-700">{num((row.leaveDays ?? 0) + (row.awayDays ?? 0), lang)}</td>
-                <td className="px-2 py-2 tabular-nums text-slate-700">{clock(row.avg_arrival, lang)}</td>
-                <td className="px-2 py-2 tabular-nums text-slate-700">{hoursText(row.avg_hours, lang)}</td>
+                <td className="px-2 py-2 tabular-nums"><b className={cx('font-bold', row.late_days ? 'text-warning-700' : 'text-neutral-500')}>{num(row.late_days, lang)}</b>{row.late_minutes > 0 && <span className="block text-[11px] text-neutral-500">{minutesText(row.late_minutes, lang)}</span>}</td>
+                <td className="px-2 py-2 tabular-nums"><b className={cx('font-bold', row.unexcusedAbsences ? 'text-danger-700' : 'text-neutral-500')}>{num(row.unexcusedAbsences ?? row.absent_days, lang)}</b></td>
+                <td className="px-2 py-2 tabular-nums text-neutral-700">{num((row.leaveDays ?? 0) + (row.awayDays ?? 0), lang)}</td>
+                <td className="px-2 py-2 tabular-nums text-neutral-700">{clock(row.avg_arrival, lang)}</td>
+                <td className="px-2 py-2 tabular-nums text-neutral-700">{hoursText(row.avg_hours, lang)}</td>
                 <td className="px-4 py-2"><DayStrip days={row.strip ?? []} max={22} size={7} /></td>
               </tr>
             ))}
@@ -357,7 +357,7 @@ function EmployeesView({ query }: { query: string }) {
         </table>
         {!rows.length && <div className="p-6"><EmptyBlock title={t('لا يوجد موظفون بهذه التصفية', 'Nobody matches these filters')} /></div>}
       </div>
-      <p className="border-t border-slate-100 px-4 py-2.5 text-[11.5px] text-slate-500">
+      <p className="border-t border-neutral-100 px-4 py-2.5 text-[11.5px] text-neutral-500">
         {t('الغياب بدون إذن = أيام بلا بصمة ولا إجازة معتمدة في Odoo. الفترة:', 'Unexcused = days with no punch and no approved Odoo leave. Period:')} {formatDate(data.range.from, lang)} – {formatDate(data.range.to, lang)} · {pick(STATUS.leave.label)} {data.timeOff.connected ? t('من Odoo', 'from Odoo') : t('(Odoo غير متصل)', '(Odoo not connected)')}
       </p>
     </Card>
@@ -382,27 +382,27 @@ function DepartmentsView({ query }: { query: string }) {
           <Card key={key} className={cx(expanded && 'lg:col-span-2')}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="hr-bidi truncate text-[16px] font-bold text-navy">{department.name || t('بدون قسم', 'No department')}</h3>
-                <p className="mt-0.5 text-[12px] text-slate-500">
+                <h3 className="hr-bidi truncate text-[16px] font-bold text-ink">{department.name || t('بدون قسم', 'No department')}</h3>
+                <p className="mt-0.5 text-[12px] text-neutral-500">
                   {t(`${num(department.employees, lang)} موظف`, `${num(department.employees, lang)} people`)} · {department.schedule === 'flexible' ? t('مواعيد مرنة', 'Flexible hours') : department.late_after !== null ? t(`متأخر بعد ${clock(department.late_after, lang)}`, `Late after ${clock(department.late_after, lang)}`) : ''}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5 text-[11.5px] font-bold">
-                <span className="rounded-full bg-green-50 px-2.5 py-0.5 text-green-800 ring-1 ring-green-200">{t('حضروا', 'In')} {num(department.today.here, lang)}</span>
-                {department.today.late > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-800 ring-1 ring-amber-200">{t('متأخر', 'Late')} {num(department.today.late, lang)}</span>}
-                {department.today.missing > 0 && <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-rose-800 ring-1 ring-rose-200">{t('غير موجود', 'Missing')} {num(department.today.missing, lang)}</span>}
+                <span className="rounded-full bg-success-50 px-2.5 py-0.5 text-success-800 ring-1 ring-success-200">{t('حضروا', 'In')} {num(department.today.here, lang)}</span>
+                {department.today.late > 0 && <span className="rounded-full bg-warning-50 px-2.5 py-0.5 text-warning-800 ring-1 ring-warning-200">{t('متأخر', 'Late')} {num(department.today.late, lang)}</span>}
+                {department.today.missing > 0 && <span className="rounded-full bg-danger-50 px-2.5 py-0.5 text-danger-800 ring-1 ring-danger-200">{t('غير موجود', 'Missing')} {num(department.today.missing, lang)}</span>}
               </div>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-              <div><dt className="text-[11.5px] font-semibold text-slate-500">{t('الحضور', 'Attendance')}</dt><dd className="mt-1"><RateBar value={department.attendance_rate} /></dd></div>
-              <div><dt className="text-[11.5px] font-semibold text-slate-500">{t('الالتزام', 'Punctuality')}</dt><dd className="mt-1"><RateBar value={department.schedule === 'flexible' ? null : department.punctuality} /></dd></div>
-              <div><dt className="text-[11.5px] font-semibold text-slate-500">{t('متوسط الوصول', 'Avg. in')}</dt><dd className="mt-0.5 text-[14px] font-bold tabular-nums text-navy">{clock(department.avg_arrival, lang)}</dd></div>
-              <div><dt className="text-[11.5px] font-semibold text-slate-500">{t('متوسط الساعات', 'Avg. hours')}</dt><dd className="mt-0.5 text-[14px] font-bold tabular-nums text-navy">{hoursText(department.avg_hours, lang)}</dd></div>
+              <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('الحضور', 'Attendance')}</dt><dd className="mt-1"><RateBar value={department.attendance_rate} /></dd></div>
+              <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('الالتزام', 'Punctuality')}</dt><dd className="mt-1"><RateBar value={department.schedule === 'flexible' ? null : department.punctuality} /></dd></div>
+              <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('متوسط الوصول', 'Avg. in')}</dt><dd className="mt-0.5 text-[14px] font-bold tabular-nums text-ink">{clock(department.avg_arrival, lang)}</dd></div>
+              <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('متوسط الساعات', 'Avg. hours')}</dt><dd className="mt-0.5 text-[14px] font-bold tabular-nums text-ink">{hoursText(department.avg_hours, lang)}</dd></div>
             </dl>
             {series.length > 1 && (
               <div className="mt-4 flex h-12 items-end gap-[3px]" role="img" aria-label={t('نسبة الحضور يومياً', 'Daily attendance rate')}>
                 {series.map((point) => (
-                  <span key={point.date} title={`${formatDate(point.date, lang, 'short')} · ${point.rate === null ? '—' : pct(Math.round(point.rate * 100), lang)}`} className="flex-1 rounded-t" style={{ height: `${Math.max(4, (point.rate ?? 0) * 48)}px`, background: point.rate === null ? 'rgb(226 232 240)' : point.rate >= 0.9 ? 'rgb(21 128 61)' : point.rate >= 0.75 ? 'rgb(180 83 9)' : 'rgb(190 18 60)', opacity: 0.85 }} />
+                  <span key={point.date} title={`${formatDate(point.date, lang, 'short')} · ${point.rate === null ? '—' : pct(Math.round(point.rate * 100), lang)}`} className="flex-1 rounded-t" style={{ height: `${Math.max(4, (point.rate ?? 0) * 48)}px`, background: point.rate === null ? 'rgb(230 230 230)' : point.rate >= 0.9 ? 'rgb(30 122 74)' : point.rate >= 0.75 ? 'rgb(179 68 0)' : 'rgb(171 37 42)', opacity: 0.85 }} />
                 ))}
               </div>
             )}
@@ -412,10 +412,10 @@ function DepartmentsView({ query }: { query: string }) {
             {expanded && (
               <ul className="mt-3 grid grid-cols-1 gap-1.5 md:grid-cols-2">
                 {department.members.map((member) => (
-                  <li key={member.code} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-slate-50 px-2 py-1.5 ring-1 ring-slate-200/70">
+                  <li key={member.code} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-neutral-50 px-2 py-1.5 ring-1 ring-neutral-200/70">
                     <PersonCell row={member} sub={member.title || `#${member.code}`} />
                     <span className="flex shrink-0 flex-col items-end gap-1">
-                      <span className="text-[12px] font-bold tabular-nums text-navy">{member.attendance_rate === null ? '—' : pct(Math.round(member.attendance_rate * 100), lang)}</span>
+                      <span className="text-[12px] font-bold tabular-nums text-ink">{member.attendance_rate === null ? '—' : pct(Math.round(member.attendance_rate * 100), lang)}</span>
                       <DayStrip days={member.strip ?? []} max={14} size={6} />
                     </span>
                   </li>
@@ -466,7 +466,7 @@ function TrendsView({ data }: { data: AttendanceOverview }) {
               return (
                 <span key={point.date} className="group flex min-w-0 flex-1 flex-col items-stretch justify-end" title={`${formatDate(point.date, lang)} · ${point.rate === null ? '—' : pct(Math.round(point.rate * 100), lang)}`}>
                   {parts.map(([status, value]) => value > 0 && <span key={status} style={{ height: `${(value / tallest) * 168}px`, background: statusColor(status) }} className="first:rounded-t-md" />)}
-                  <span className="mt-1 text-center text-[9.5px] font-semibold tabular-nums text-slate-500">{Number(point.date.slice(8))}</span>
+                  <span className="mt-1 text-center text-[9.5px] font-semibold tabular-nums text-neutral-500">{Number(point.date.slice(8))}</span>
                 </span>
               );
             })}
@@ -479,14 +479,14 @@ function TrendsView({ data }: { data: AttendanceOverview }) {
           <SectionTitle title={t('خريطة البصمات', 'Punch heatmap')} hint={t('البصمات حسب اليوم والساعة', 'Punches by weekday and hour')} />
           <div className="overflow-x-auto">
             <table className="border-separate border-spacing-[3px]">
-              <thead><tr><th />{hours.map((hour) => <th key={hour} className="text-[10px] font-semibold tabular-nums text-slate-500">{hour}</th>)}</tr></thead>
+              <thead><tr><th />{hours.map((hour) => <th key={hour} className="text-[10px] font-semibold tabular-nums text-neutral-500">{hour}</th>)}</tr></thead>
               <tbody>
                 {[5, 6, 0, 1, 2, 3, 4].map((weekday) => (
                   <tr key={weekday}>
-                    <th scope="row" className="pe-2 text-start text-[11px] font-semibold text-slate-600">{WEEKDAY[weekday][lang]}</th>
+                    <th scope="row" className="pe-2 text-start text-[11px] font-semibold text-neutral-600">{WEEKDAY[weekday][lang]}</th>
                     {hours.map((hour) => {
                       const value = heat[weekday]?.[hour] ?? 0;
-                      return <td key={hour} title={`${value}`} className="h-6 w-6 rounded" style={{ background: value ? `rgb(var(--hr-a1) / ${0.12 + (value / peak) * 0.88})` : 'rgb(241 245 249)' }} />;
+                      return <td key={hour} title={`${value}`} className="h-6 w-6 rounded" style={{ background: value ? `rgb(var(--hr-a1) / ${0.12 + (value / peak) * 0.88})` : 'rgb(242 245 250)' }} />;
                     })}
                   </tr>
                 ))}
@@ -512,17 +512,17 @@ function LeaderList({ icon: Icon, title, rows, value }: { icon: typeof UserCheck
   const { t } = useHRText();
   return (
     <div className="min-w-0">
-      <p className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-bold text-navy"><Icon size={14} className="text-[rgb(var(--hr-a1))]" aria-hidden="true" />{title}</p>
+      <p className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-bold text-ink"><Icon size={14} className="text-brand-500" aria-hidden="true" />{title}</p>
       {rows.length ? (
         <ol className="space-y-0.5">
           {rows.map((row) => (
             <li key={row.code} className="flex items-center justify-between gap-2">
               <PersonCell row={row} />
-              <span className="shrink-0 text-[12px] font-bold tabular-nums text-slate-700">{value(row)}</span>
+              <span className="shrink-0 text-[12px] font-bold tabular-nums text-neutral-700">{value(row)}</span>
             </li>
           ))}
         </ol>
-      ) : <p className="text-[12px] text-slate-500">{t('لا أحد بعد.', 'Nobody yet.')}</p>}
+      ) : <p className="text-[12px] text-neutral-500">{t('لا أحد بعد.', 'Nobody yet.')}</p>}
     </div>
   );
 }
@@ -550,14 +550,14 @@ function DevicesView({ data }: { data: AttendanceOverview }) {
             hint={
               <span className="block space-y-1 whitespace-normal">
                 <span className="block">{t('بصمة اليوم', 'punches today')} · {t(`${num(device.people, lang)} شخص في الفترة`, `${num(device.people, lang)} people in range`)}</span>
-                <span className={cx('block font-semibold', stale ? 'text-amber-700' : 'text-green-700')}>
+                <span className={cx('block font-semibold', stale ? 'text-warning-700' : 'text-success-700')}>
                   <LogIn size={12} className="me-1 inline" aria-hidden="true" />
                   {received ? t(`آخر استلام ${dateTime(device.last_received, lang)}`, `Last received ${dateTime(device.last_received, lang)}`) : t('لم يُستلم شيء بعد', 'Nothing received yet')}
                 </span>
                 <span className="mt-2 flex h-8 items-end gap-[2px]" aria-hidden="true">
-                  {device.daily.slice(-30).map((value, index) => <span key={index} className="flex-1 rounded-t-sm bg-[rgb(var(--hr-a1)/0.55)]" style={{ height: `${Math.max(2, (value / peak) * 32)}px` }} />)}
+                  {device.daily.slice(-30).map((value, index) => <span key={index} className="flex-1 rounded-t-sm bg-brand-50" style={{ height: `${Math.max(2, (value / peak) * 32)}px` }} />)}
                 </span>
-                <span className="block text-[11px] text-slate-500">{device.site} · {t(`الإجمالي ${num(device.lifetime_total, lang)}`, `${num(device.lifetime_total, lang)} all-time`)}</span>
+                <span className="block text-[11px] text-neutral-500">{device.site} · {t(`الإجمالي ${num(device.lifetime_total, lang)}`, `${num(device.lifetime_total, lang)} all-time`)}</span>
               </span>
             }
           />

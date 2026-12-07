@@ -89,7 +89,7 @@ export function VideoReviewer() {
         {src ? (
           // A full-width dark stage, so a portrait or square cut sits centred on
           // the canvas instead of shrinking to a strip inside a white card.
-          <div className="flex justify-center rounded-xl bg-navy p-2">
+          <div className="flex justify-center rounded-xl bg-ink p-2">
             <div className="relative overflow-hidden rounded-lg bg-black" style={{ aspectRatio: `${aspect}`, maxHeight: 'calc(100dvh - 280px)', maxWidth: '100%' }}>
               <video
                 ref={video}
@@ -258,7 +258,7 @@ function References({ onClose }: { onClose: () => void }) {
         <>
           <div className="mb-3 flex gap-1">
             {detail.references.map((reference) => (
-              <button key={reference.assetType} type="button" aria-pressed={tab === reference.assetType} onClick={() => setTab(reference.assetType)} className={cx('rounded-lg px-2.5 py-1 text-[12.5px] font-semibold', tab === reference.assetType ? 'bg-navy text-white' : 'text-ink-muted hover:bg-surface-sunken')}>
+              <button key={reference.assetType} type="button" aria-pressed={tab === reference.assetType} onClick={() => setTab(reference.assetType)} className={cx('rounded-lg px-2.5 py-1 text-[12.5px] font-semibold', tab === reference.assetType ? 'bg-brand-500 text-white' : 'text-ink-muted hover:bg-surface-sunken')}>
                 {t(stageKey(reference.assetType))}
               </button>
             ))}
@@ -368,7 +368,7 @@ function Checklist({ versionId, onClose }: { versionId: string; onClose: () => v
                           ? 'bg-status-ok text-white'
                           : state === 'ISSUE'
                             ? 'bg-status-bad text-white'
-                            : 'bg-navy text-white'
+                            : 'bg-ink text-white'
                         : 'text-ink-muted'
                     )}
                   >

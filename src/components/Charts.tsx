@@ -26,7 +26,7 @@ import { CircleHelp } from 'lucide-react';
 import { cx } from '../lib/utils';
 
 /** brand-500 stepped light→dark. More is darker, which is the whole encoding. */
-const RAMP = ['#B4D4EF', '#6FA9DA', '#4A8FCB', '#1D6FB8', '#12497A'];
+const RAMP = ['#B3DDFF', '#56A1FF', '#56A1FF', '#0046FF', '#0039D9'];
 
 const rampStep = (value: number, max: number) => {
   if (max <= 0) return RAMP[0];
@@ -44,12 +44,12 @@ const westernNumber = (value: number) => value.toLocaleString('en-US');
  */
 export type ChartAccent = 'blue' | 'green' | 'amber' | 'violet' | 'coral' | 'slate';
 const ACCENT: Record<ChartAccent, { tile: string; icon: string; mark: string }> = {
-  blue: { tile: 'border-blue-200 from-blue-50', icon: 'from-blue-500 to-blue-600 shadow-blue-500/30', mark: 'bg-blue-500' },
-  green: { tile: 'border-emerald-200 from-emerald-50', icon: 'from-emerald-500 to-emerald-600 shadow-emerald-500/30', mark: 'bg-emerald-500' },
-  amber: { tile: 'border-amber-200 from-amber-50', icon: 'from-amber-400 to-amber-500 shadow-amber-500/30', mark: 'bg-amber-500' },
-  violet: { tile: 'border-violet-200 from-violet-50', icon: 'from-violet-500 to-violet-600 shadow-violet-500/30', mark: 'bg-violet-500' },
-  coral: { tile: 'border-rose-200 from-rose-50', icon: 'from-rose-500 to-rose-600 shadow-rose-500/30', mark: 'bg-rose-500' },
-  slate: { tile: 'border-slate-200 from-slate-50', icon: 'from-slate-600 to-slate-700 shadow-slate-500/30', mark: 'bg-slate-500' },
+  blue: { tile: 'border-surface-line', icon: 'bg-brand-50 text-brand-600', mark: 'bg-brand-500' },
+  green: { tile: 'border-surface-line', icon: 'bg-success-50 text-success-700', mark: 'bg-success-500' },
+  amber: { tile: 'border-surface-line', icon: 'bg-warning-50 text-warning-700', mark: 'bg-warning-500' },
+  violet: { tile: 'border-surface-line', icon: 'bg-secondary-50 text-secondary-700', mark: 'bg-secondary-700' },
+  coral: { tile: 'border-surface-line', icon: 'bg-danger-50 text-danger-600', mark: 'bg-danger-500' },
+  slate: { tile: 'border-surface-line', icon: 'bg-neutral-100 text-neutral-600', mark: 'bg-neutral-500' },
 };
 
 /**
@@ -79,7 +79,7 @@ export function StatTile({
     <div
       className={
         a
-          ? cx('flex items-start gap-3 rounded-2xl border bg-gradient-to-br via-white to-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_28px_-16px_rgba(15,23,42,0.2)]', a.tile)
+          ? cx('flex items-start gap-3 rounded-2xl border bg-white p-4 shadow-[0_1px_2px_rgba(26,26,26,0.04),0_10px_28px_-16px_rgba(26,26,26,0.2)]', a.tile)
           : 'card flex items-start gap-3 p-4'
       }
     >
@@ -87,7 +87,7 @@ export function StatTile({
         <span
           className={cx(
             'grid shrink-0 place-items-center rounded-xl',
-            a ? cx('h-10 w-10 bg-gradient-to-br text-white shadow-lg', a.icon) : 'h-9 w-9',
+            a ? cx('h-10 w-10', a.icon) : 'h-9 w-9',
             !a && tone === 'good' && 'bg-status-okBg text-status-ok',
             !a && tone === 'warn' && 'bg-status-warnBg text-accent-600',
             !a && tone === 'plain' && 'bg-brand-50 text-brand-600'
@@ -110,15 +110,15 @@ export function StatTile({
               </summary>
               <div
                 role="tooltip"
-                className="pointer-events-none invisible absolute end-0 top-7 z-50 w-64 translate-y-1 rounded-xl border border-brand-100 bg-navy px-3 py-2.5 text-start text-[11.5px] font-medium leading-relaxed text-white opacity-0 shadow-xl transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-open:visible group-open:translate-y-0 group-open:opacity-100"
+                className="pointer-events-none invisible absolute end-0 top-7 z-50 w-64 translate-y-1 rounded-xl border border-brand-100 bg-ink px-3 py-2.5 text-start text-[11.5px] font-medium leading-relaxed text-white opacity-0 shadow-xl transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-open:visible group-open:translate-y-0 group-open:opacity-100"
               >
                 {explanation}
-                <span className="absolute -top-1.5 end-2.5 h-3 w-3 rotate-45 border-s border-t border-brand-100 bg-navy" />
+                <span className="absolute -top-1.5 end-2.5 h-3 w-3 rotate-45 border-s border-t border-brand-100 bg-ink" />
               </div>
             </details>
           )}
         </div>
-        <p className={cx('mt-0.5 font-extrabold leading-none tabular-nums', a ? 'text-[26px] font-black text-slate-900' : 'text-[24px] text-ink')}>
+        <p className={cx('mt-0.5 font-extrabold leading-none tabular-nums', a ? 'text-[26px] font-black text-neutral-900' : 'text-[24px] text-ink')}>
           {typeof value === 'number' ? westernNumber(value) : value}
         </p>
         {hint && <p className="mt-1 truncate text-[11.5px] text-ink-faint">{hint}</p>}
@@ -221,7 +221,7 @@ export function ColumnChart({ data, empty = 'مفيش بيانات' }: { data: B
  * blue/orange from the reference palette (adjacent CVD ΔE 24.7), and both
  * segments are labelled anyway so the colour is never the only carrier.
  */
-const SPLIT_COLORS = ['#2a78d6', '#eb6834'];
+const SPLIT_COLORS = ['#56A1FF', '#FF6600'];
 
 export function SplitBar({ parts }: { parts: { label: string; value: number }[] }) {
   const total = parts.reduce((sum, part) => sum + part.value, 0);
@@ -297,14 +297,14 @@ export function ChartCard({
   return (
     <section
       className={
-        a ? 'rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-18px_rgba(15,23,42,0.22)]' : 'card p-4'
+        a ? 'rounded-2xl border border-neutral-200 bg-white p-4 shadow-[0_1px_2px_rgba(26,26,26,0.04),0_12px_32px_-18px_rgba(26,26,26,0.22)]' : 'card p-4'
       }
     >
-      <h3 className={cx('flex items-center gap-2 font-bold', a ? 'text-[14.5px] font-extrabold text-slate-900' : 'text-[13.5px] text-ink')}>
+      <h3 className={cx('flex items-center gap-2 font-bold', a ? 'text-[14.5px] font-extrabold text-neutral-900' : 'text-[13.5px] text-ink')}>
         {a && <span aria-hidden className={cx('h-4 w-1.5 rounded-full', a.mark)} />}
         {title}
       </h3>
-      {hint && <p className={cx('mb-3 mt-0.5 text-[11.5px]', a ? 'font-medium text-slate-500' : 'text-ink-faint')}>{hint}</p>}
+      {hint && <p className={cx('mb-3 mt-0.5 text-[11.5px]', a ? 'font-medium text-neutral-500' : 'text-ink-faint')}>{hint}</p>}
       <div className={cx(!hint && 'mt-3')}>{children}</div>
     </section>
   );

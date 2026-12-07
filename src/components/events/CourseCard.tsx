@@ -21,16 +21,16 @@ import { CapacityProgress, DateSpan, DaysAndTime, NextSessionBox } from './Cours
 import { QualityMark, StatusChip } from './EventStatusBadge';
 import { STATUS_TONE, TONE, departmentTone } from './tones';
 
-export const AVATAR_TINT = '#DBEAFE';
+export const AVATAR_TINT = '#D5EDFF';
 
 export function Person({ name, empty, size = 30 }: { name: string | null; empty: string; size?: number }) {
   if (!name) {
-    return <span className="text-[13px] font-medium text-slate-500">{empty}</span>;
+    return <span className="text-[13px] font-medium text-neutral-500">{empty}</span>;
   }
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <Avatar name={name} size={size} color={AVATAR_TINT} className="shrink-0 ring-2 ring-white" />
-      <span dir="auto" className="min-w-0 truncate text-[13.5px] font-bold text-slate-800">
+      <span dir="auto" className="min-w-0 truncate text-[13.5px] font-bold text-neutral-800">
         {name}
       </span>
     </span>
@@ -39,17 +39,17 @@ export function Person({ name, empty, size = 30 }: { name: string | null; empty:
 
 export function TypeLine({ row }: { row: TrainingScheduleRow }) {
   const place = row.deliveryMode === 'offline' ? placeLabel(row) : null;
-  if (!row.trainingType && !place) return <span className="text-[13px] font-medium text-slate-500">النوع مش متسجّل</span>;
+  if (!row.trainingType && !place) return <span className="text-[13px] font-medium text-neutral-500">النوع مش متسجّل</span>;
   const online = row.deliveryMode !== 'offline';
   const Icon = online ? Video : MapPin;
   return (
-    <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-slate-800">
-      <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-lg', online ? 'bg-blue-50 text-blue-600' : 'bg-orange-50 text-orange-600')}>
+    <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-neutral-800">
+      <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-lg', online ? 'bg-brand-50 text-brand-600' : 'bg-accent-50 text-accent-600')}>
         <Icon size={14} />
       </span>
       <span className="min-w-0 truncate">
         {row.trainingType}
-        {place && <span className="font-medium text-slate-500"> · {place}</span>}
+        {place && <span className="font-medium text-neutral-500"> · {place}</span>}
       </span>
     </span>
   );
@@ -99,13 +99,13 @@ export function CourseCard({
       }}
       className={cx(
         'group relative flex min-w-0 cursor-pointer flex-col gap-4 overflow-hidden rounded-2xl border p-5 pt-6 transition-[border-color,box-shadow,transform,background-color] duration-200',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
+        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500',
         selected
-          ? 'border-blue-400 bg-gradient-to-b from-blue-50/70 to-white shadow-[0_0_0_4px_rgba(37,99,235,0.12),0_18px_40px_-12px_rgba(37,99,235,0.35)]'
-          : 'border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05),0_8px_24px_-12px_rgba(15,23,42,0.12)] hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_2px_4px_rgba(15,23,42,0.05),0_20px_40px_-16px_rgba(15,23,42,0.22)]'
+          ? 'border-brand-400 bg-brand-50/70 shadow-[0_0_0_4px_rgba(0,70,255,0.12),0_18px_40px_-12px_rgba(0,70,255,0.35)]'
+          : 'border-neutral-200/90 bg-white shadow-[0_1px_2px_rgba(26,26,26,0.05),0_8px_24px_-12px_rgba(26,26,26,0.12)] hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-[0_2px_4px_rgba(26,26,26,0.05),0_20px_40px_-16px_rgba(26,26,26,0.22)]'
       )}
     >
-      <span aria-hidden className={cx('absolute inset-x-0 top-0 h-1 bg-gradient-to-l', stripe)} />
+      <span aria-hidden className={cx('absolute inset-x-0 top-0 h-1', stripe)} />
 
       <header className="flex items-center justify-between gap-2">
         <DepartmentChip department={row.department} />
@@ -116,13 +116,13 @@ export function CourseCard({
       </header>
 
       <div className="min-w-0">
-        <h3 className="flex min-w-0 text-[18px] font-extrabold leading-snug tracking-tight text-slate-900" title={row.courseName}>
+        <h3 className="flex min-w-0 text-[18px] font-extrabold leading-snug tracking-tight text-neutral-900" title={row.courseName}>
           <span dir="auto" className="min-w-0 truncate">
             {row.courseName}
           </span>
         </h3>
         {context && (
-          <p className="mt-1 flex min-w-0 text-[12.5px] font-medium text-slate-500">
+          <p className="mt-1 flex min-w-0 text-[12.5px] font-medium text-neutral-500">
             <span dir="auto" className="min-w-0 truncate">
               {context}
             </span>
@@ -132,7 +132,7 @@ export function CourseCard({
 
       <Person name={row.instructor} empty="مفيش مدرّب متسجّل" />
 
-      <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50/80 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-4 rounded-xl bg-neutral-50/80 px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <TypeLine row={row} />
         </div>
@@ -146,15 +146,15 @@ export function CourseCard({
 
       <NextSessionBox row={row} now={now} />
 
-      <footer className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
-        <p className="min-w-0 truncate text-[12.5px] text-slate-500">
+      <footer className="mt-auto flex items-center justify-between gap-3 border-t border-neutral-100 pt-3.5">
+        <p className="min-w-0 truncate text-[12.5px] text-neutral-500">
           الكوردينيتور:{' '}
           {row.coordinator ? (
-            <span dir="auto" className="font-bold text-slate-800">
+            <span dir="auto" className="font-bold text-neutral-800">
               {row.coordinator}
             </span>
           ) : (
-            <span className="font-semibold text-slate-400">—</span>
+            <span className="font-semibold text-neutral-400">—</span>
           )}
         </p>
         <button
@@ -163,7 +163,7 @@ export function CourseCard({
             event.stopPropagation();
             onOpen(row.id);
           }}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-blue-50 px-3.5 py-1.5 text-[12.5px] font-bold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-50 px-3.5 py-1.5 text-[12.5px] font-bold text-brand-700 transition-colors hover:bg-brand-600 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
         >
           التفاصيل <ArrowLeft size={14} className="transition-transform group-hover:-translate-x-0.5" />
         </button>
@@ -174,8 +174,8 @@ export function CourseCard({
 
 export function CourseCardSkeleton() {
   return (
-    <div className="relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 pt-6 shadow-sm" aria-hidden>
-      <span className="absolute inset-x-0 top-0 h-1 bg-slate-200" />
+    <div className="relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 pt-6 shadow-sm" aria-hidden>
+      <span className="absolute inset-x-0 top-0 h-1 bg-neutral-200" />
       <div className="flex justify-between">
         <span className="skeleton h-6 w-24 rounded-full" />
         <span className="skeleton h-6 w-20 rounded-full" />

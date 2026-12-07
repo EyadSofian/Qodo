@@ -88,7 +88,7 @@ export function AnalyticsPeriodPicker({
             className={cx(
               'shrink-0 rounded-lg px-2.5 py-1.5 text-[11.5px] font-bold transition-colors',
               activePreset === 'current-month'
-                ? 'bg-navy text-white'
+                ? 'bg-brand-500 text-white'
                 : 'bg-white text-ink-muted hover:bg-surface-sunken'
             )}
           >
@@ -102,7 +102,7 @@ export function AnalyticsPeriodPicker({
               className={cx(
                 'shrink-0 rounded-lg px-2.5 py-1.5 text-[11.5px] font-bold transition-colors',
                 activePreset === String(preset.days)
-                  ? 'bg-navy text-white'
+                  ? 'bg-brand-500 text-white'
                   : 'bg-white text-ink-muted hover:bg-surface-sunken'
               )}
             >

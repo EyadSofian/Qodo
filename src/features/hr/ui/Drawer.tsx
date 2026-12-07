@@ -43,7 +43,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
       {open && (
         <div className="fixed inset-0 z-[65]">
           <motion.div
-            className="absolute inset-0 bg-navy/30"
+            className="absolute inset-0 bg-ink/30"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -63,17 +63,17 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
             exit={motionPresets.reduce ? { opacity: 0 } : { x: offscreen }}
             transition={motionPresets.reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 40 }}
           >
-            <header className="flex items-start justify-between gap-3 border-b border-[#E6ECF3] px-5 py-4">
+            <header className="flex items-start justify-between gap-3 border-b border-[#EEEEEE] px-5 py-4">
               <div className="min-w-0">
-                <h2 className="truncate text-[16px] font-bold text-navy">{title}</h2>
-                {subtitle && <p className="mt-0.5 text-[12px] text-[#5A6C82]">{subtitle}</p>}
+                <h2 className="truncate text-[16px] font-bold text-ink">{title}</h2>
+                {subtitle && <p className="mt-0.5 text-[12px] text-[#727272]">{subtitle}</p>}
               </div>
-              <button type="button" onClick={onClose} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-sunken hover:text-navy" aria-label={t('إغلاق', 'Close')}>
+              <button type="button" onClick={onClose} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-sunken hover:text-ink" aria-label={t('إغلاق', 'Close')}>
                 <X size={18} />
               </button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-            {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E6ECF3] px-5 py-3 pb-safe">{footer}</footer>}
+            {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EEEEEE] px-5 py-3 pb-safe">{footer}</footer>}
           </motion.div>
         </div>
       )}

@@ -60,7 +60,7 @@ export function nextStep(lesson: MatrixLesson, types: readonly AssetType[], peop
   const present = types.map((type) => lesson.assets[type]).filter((asset) => asset && asset.applicable !== false);
   const open = present.filter((asset) => asset && !['APPROVED', 'LOCKED'].includes(asset.status) && !asset.blocked);
   if (present.length > 0 && open.length === 0 && present.every((asset) => asset && ['APPROVED', 'LOCKED'].includes(asset.status))) {
-    return { text: t('lp.lessons.next.done'), tone: 'text-emerald-700' };
+    return { text: t('lp.lessons.next.done'), tone: 'text-success-700' };
   }
   const asset = open[0];
   if (!asset) return { text: '', tone: '' };
@@ -68,12 +68,12 @@ export function nextStep(lesson: MatrixLesson, types: readonly AssetType[], peop
   const name = (id: string | null) => (id ? people[id]?.name ?? t('common.removedUser') : null);
   if (['SUBMITTED', 'UNDER_REVIEW', 'RESUBMITTED'].includes(asset.status)) {
     const reviewer = name(asset.reviewerUserId);
-    return { text: reviewer ? t('lp.lessons.next.review', { stage, who: reviewer }) : t('lp.lessons.next.reviewAnyone', { stage }), tone: 'text-indigo-700' };
+    return { text: reviewer ? t('lp.lessons.next.review', { stage, who: reviewer }) : t('lp.lessons.next.reviewAnyone', { stage }), tone: 'text-secondary-700' };
   }
   const maker = name(asset.assigneeUserId);
-  if (!maker) return { text: t('lp.lessons.next.unassigned', { stage }), tone: 'text-amber-700' };
-  if (asset.dueState === 'OVERDUE') return { text: t('lp.lessons.next.overdue', { stage, who: maker }), tone: 'text-rose-600' };
-  if (asset.status === 'CHANGES_REQUESTED') return { text: t('lp.lessons.next.changes', { stage, who: maker }), tone: 'text-amber-700' };
+  if (!maker) return { text: t('lp.lessons.next.unassigned', { stage }), tone: 'text-warning-700' };
+  if (asset.dueState === 'OVERDUE') return { text: t('lp.lessons.next.overdue', { stage, who: maker }), tone: 'text-danger-600' };
+  if (asset.status === 'CHANGES_REQUESTED') return { text: t('lp.lessons.next.changes', { stage, who: maker }), tone: 'text-warning-700' };
   return { text: t('lp.lessons.next.work', { stage, who: maker }), tone: 'text-ink-muted' };
 }
 
@@ -331,7 +331,7 @@ export function CourseLessons() {
                                 the row on hover, so every pixel of the row
                                 itself belongs to the lesson and its stages.
                                 Narrower, they are simply the row's second line. */}
-                            <div className="col-span-2 flex flex-nowrap items-center justify-end gap-0.5 lg:absolute lg:end-2 lg:top-2 lg:z-10 lg:col-span-1 lg:rounded-xl lg:border lg:border-surface-line lg:bg-white/95 lg:px-1 lg:opacity-0 lg:shadow-sm lg:backdrop-blur-sm lg:transition-opacity lg:focus-within:opacity-100 lg:group-hover/row:opacity-100">
+                            <div className="col-span-2 flex flex-nowrap items-center justify-end gap-0.5 lg:absolute lg:end-2 lg:top-2 lg:z-10 lg:col-span-1 lg:rounded-xl lg:border lg:border-surface-line lg:bg-white lg:px-1 lg:opacity-0 lg:shadow-sm lg:backdrop-blur-sm lg:transition-opacity lg:focus-within:opacity-100 lg:group-hover/row:opacity-100">
                               <span className="me-1 hidden xl:block">
                                 <PersonChip userId={lesson.ownerUserId} people={data.people} size={20} showName={false} empty="" />
                               </span>
@@ -520,7 +520,7 @@ function ArchivedLessons({ courseId, canEdit }: { courseId: string; canEdit: boo
   const { data, loading } = useLpQuery<{ lessons: Lesson[] }>(paths.archivedLessons(courseId));
   if (loading && !data) return <SkeletonRows rows={2} />;
   return (
-    <div className="mb-3 rounded-2xl border border-dashed border-surface-line bg-white/60 p-3">
+    <div className="mb-3 rounded-2xl border border-dashed border-surface-line bg-white p-3">
       {!data?.lessons.length ? (
         <p className="text-center text-[13px] text-ink-faint">{t('lp.lessons.noArchived')}</p>
       ) : (

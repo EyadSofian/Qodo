@@ -54,8 +54,8 @@ export function RecruitmentKPI() {
               <div className="flex items-center gap-3">
                 <PersonAvatar name={name} photoUrl={row.member.photoUrl} size={44} />
                 <div className="min-w-0 flex-1">
-                  <p className="hr-bidi truncate text-[14px] font-bold text-navy">{name}</p>
-                  <p className="truncate text-[12px] text-[#5A6C82]">{row.member.title}</p>
+                  <p className="hr-bidi truncate text-[14px] font-bold text-ink">{name}</p>
+                  <p className="truncate text-[12px] text-[#727272]">{row.member.title}</p>
                 </div>
                 <div className="text-end">
                   <p className={cx('text-[26px] font-bold tabular-nums leading-7', scoreTone(row.percent))}>{row.percent === null ? '—' : `${num(row.percent, lang, 1)}%`}</p>
@@ -67,15 +67,15 @@ export function RecruitmentKPI() {
                 {row.categories.map((category) => {
                   const meta = data.categories.find((item) => item.id === category.id);
                   return (
-                    <div key={category.id} className="rounded-xl bg-[#F6F8FB] px-2.5 py-2">
-                      <dt className="truncate text-[10.5px] font-semibold text-[#5A6C82]" title={meta ? pick(meta) : category.id}>{meta ? pick(meta) : category.id}</dt>
-                      <dd className="mt-0.5 text-[14px] font-bold tabular-nums text-navy">{category.measured ? num(category.score, lang, 1) : '—'}<span className="text-[11px] font-semibold text-ink-faint"> / {category.weight}</span></dd>
-                      {category.deductions > 0 && <dd className="text-[10.5px] font-semibold text-red-700">{t(`${category.deductions} خصم`, `${category.deductions} deductions`)}</dd>}
+                    <div key={category.id} className="rounded-xl bg-[#F5F5F5] px-2.5 py-2">
+                      <dt className="truncate text-[10.5px] font-semibold text-[#727272]" title={meta ? pick(meta) : category.id}>{meta ? pick(meta) : category.id}</dt>
+                      <dd className="mt-0.5 text-[14px] font-bold tabular-nums text-ink">{category.measured ? num(category.score, lang, 1) : '—'}<span className="text-[11px] font-semibold text-ink-faint"> / {category.weight}</span></dd>
+                      {category.deductions > 0 && <dd className="text-[10.5px] font-semibold text-danger-700">{t(`${category.deductions} خصم`, `${category.deductions} deductions`)}</dd>}
                     </div>
                   );
                 })}
               </dl>
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#EEF2F7] pt-3">
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#F2F5FA] pt-3">
                 <button type="button" className="btn-ghost btn-sm" onClick={() => setParam('recruiter', row.member.employeeCode)}>{t('لماذا هذه النتيجة؟', 'Why this score?')}</button>
                 {data.canReview && <button type="button" className="btn-quiet btn-sm" onClick={() => setRecording(row.member.employeeCode)}><ClipboardList size={14} />{t('تسجيل خصم', 'Record deduction')}</button>}
               </div>

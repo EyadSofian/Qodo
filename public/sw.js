@@ -35,7 +35,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/logo.png',
+      icon: '/icon-192.png',
       dir: displayLang === 'en' ? 'ltr' : 'rtl',
       lang: displayLang,
       data: { link: payload.link || '/' },

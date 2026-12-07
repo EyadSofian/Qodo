@@ -33,7 +33,7 @@ export function Guide() {
       <Panel title={pick(GUIDE.model.title)}>
         <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {GUIDE.model.boxes.map((box, index) => (
-            <li key={index} className="relative rounded-xl border p-3" style={{ borderColor: 'var(--lps-line)', background: 'rgb(248 250 252 / 0.8)' }}>
+            <li key={index} className="relative rounded-xl border p-3" style={{ borderColor: 'var(--lps-line)', background: 'rgb(245 245 245 / 0.8)' }}>
               <span className="text-[11.5px] font-semibold lps-faint">{index + 1}</span>
               <p className="font-display text-[14.5px] font-bold">{pick(box.title)}</p>
               <p className="mt-1 text-[12.5px] leading-relaxed lps-muted">{pick(box.body)}</p>
@@ -87,7 +87,7 @@ export function Guide() {
           <ol className="flex flex-wrap items-center gap-1.5">
             {GUIDE.lessons.order.map((step, index) => (
               <li key={index} className="flex items-center gap-1.5">
-                <span className="rounded-lg border px-2.5 py-1.5 text-[12.5px] font-semibold" style={{ borderColor: 'var(--lps-line)', background: 'rgb(248 250 252 / 0.9)' }}>
+                <span className="rounded-lg border px-2.5 py-1.5 text-[12.5px] font-semibold" style={{ borderColor: 'var(--lps-line)', background: 'rgb(245 245 245 / 0.9)' }}>
                   {pick(step)}
                 </span>
                 {index < GUIDE.lessons.order.length - 1 && <ChevronLeft size={14} aria-hidden="true" className="lps-faint ltr:rotate-180" />}

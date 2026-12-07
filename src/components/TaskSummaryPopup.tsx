@@ -103,7 +103,7 @@ export function TaskSummaryPopup() {
         onMouseLeave={() => setPaused(false)}
         onFocusCapture={() => setPaused(true)}
         onBlurCapture={() => setPaused(false)}
-        className="pointer-events-auto w-full max-w-md overflow-hidden rounded-2xl bg-navy shadow-panel ring-1 ring-white/10 animate-pop-in"
+        className="pointer-events-auto w-full max-w-md overflow-hidden rounded-2xl bg-ink shadow-panel ring-1 ring-white/10 animate-pop-in"
       >
         <div className="flex items-start gap-3 p-4">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-white">
@@ -140,7 +140,7 @@ export function TaskSummaryPopup() {
                 close();
                 navigate('/tasks');
               }}
-              className="mt-3 rounded-lg bg-white px-3.5 py-2 text-[12px] font-bold text-navy transition-colors hover:bg-brand-100"
+              className="mt-3 rounded-lg bg-white px-3.5 py-2 text-[12px] font-bold text-ink transition-colors hover:bg-brand-100"
             >
               {t('summary.openBoard')}
             </button>

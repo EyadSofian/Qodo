@@ -36,27 +36,27 @@ const DAY_MS = 86_400_000;
 
 /** "النهاردة · 7:00 م", "بكرة · 8:00 م", "الخميس 24 سبتمبر · 7:00 م". */
 function nextLabel(row: PlacedRow, now: Date): { day: string; time: string; tone: string } {
-  if (row.monthBucket === 'finished' || row.statusCanonical === 'finished') return { day: 'خلصت', time: '', tone: 'text-slate-500' };
-  if (row.statusCanonical === 'canceled' || row.statusCanonical === 'refused') return { day: 'ملغية', time: '', tone: 'text-rose-700' };
+  if (row.monthBucket === 'finished' || row.statusCanonical === 'finished') return { day: 'خلصت', time: '', tone: 'text-neutral-500' };
+  if (row.statusCanonical === 'canceled' || row.statusCanonical === 'refused') return { day: 'ملغية', time: '', tone: 'text-danger-700' };
   const pick = currentOrNext(row.sessions, now);
-  if (!pick?.session.startsAt) return { day: 'مفيش محاضرة متجدولة', time: '', tone: 'text-slate-500' };
-  if (pick.live) return { day: 'شغّالة دلوقتي', time: ksaTime(pick.session.startsAt), tone: 'text-emerald-700' };
+  if (!pick?.session.startsAt) return { day: 'مفيش محاضرة متجدولة', time: '', tone: 'text-neutral-500' };
+  if (pick.live) return { day: 'شغّالة دلوقتي', time: ksaTime(pick.session.startsAt), tone: 'text-success-700' };
   const day = ksaDay(pick.session.startsAt);
-  if (day === ksaDay(now.toISOString())) return { day: 'النهاردة', time: ksaTime(pick.session.startsAt), tone: 'text-blue-700' };
-  if (day === ksaDay(new Date(now.getTime() + DAY_MS).toISOString())) return { day: 'بكرة', time: ksaTime(pick.session.startsAt), tone: 'text-violet-700' };
-  return { day: ksaDayLabel(pick.session.startsAt), time: ksaTime(pick.session.startsAt), tone: 'text-slate-900' };
+  if (day === ksaDay(now.toISOString())) return { day: 'النهاردة', time: ksaTime(pick.session.startsAt), tone: 'text-brand-700' };
+  if (day === ksaDay(new Date(now.getTime() + DAY_MS).toISOString())) return { day: 'بكرة', time: ksaTime(pick.session.startsAt), tone: 'text-secondary-700' };
+  return { day: ksaDayLabel(pick.session.startsAt), time: ksaTime(pick.session.startsAt), tone: 'text-neutral-900' };
 }
 
 function Trainees({ row }: { row: PlacedRow }) {
   const ratio = row.capacity ? Math.min(1, row.traineeCount / row.capacity) : null;
   return (
     <div className="min-w-[4.5rem]">
-      <p className="whitespace-nowrap text-[13px] font-extrabold tabular-nums text-slate-900">
+      <p className="whitespace-nowrap text-[13px] font-extrabold tabular-nums text-neutral-900">
         {row.traineeCount}
-        {row.capacity ? <span className="font-semibold text-slate-500"> / {row.capacity}</span> : null}
+        {row.capacity ? <span className="font-semibold text-neutral-500"> / {row.capacity}</span> : null}
       </p>
       {ratio !== null && (
-        <span className="mt-1 block h-1 w-16 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+        <span className="mt-1 block h-1 w-16 overflow-hidden rounded-full bg-neutral-100" aria-hidden>
           <span className={cx('block h-full rounded-full', TONE[capacityTone(row.traineeCount, row.capacity)].dot)} style={{ width: `${Math.max(6, ratio * 100)}%` }} />
         </span>
       )}
@@ -68,38 +68,38 @@ function ScheduleCell({ row, month }: { row: PlacedRow; month: string }) {
   if (startedBefore(row, month)) {
     return (
       <div className="whitespace-nowrap text-[12.5px] leading-5">
-        <p className="text-slate-500">
-          بدأت <bdi className="font-semibold text-slate-700">{ksaShortDate(row.startsAt)}</bdi>
+        <p className="text-neutral-500">
+          بدأت <bdi className="font-semibold text-neutral-700">{ksaShortDate(row.startsAt)}</bdi>
         </p>
-        <p className="text-slate-900">
+        <p className="text-neutral-900">
           بتخلص <bdi className="font-bold">{row.endsAt ? ksaShortDate(row.endsAt) : '—'}</bdi>
         </p>
       </div>
     );
   }
   return (
-    <p className="whitespace-nowrap text-[12.5px] font-semibold text-slate-900">
+    <p className="whitespace-nowrap text-[12.5px] font-semibold text-neutral-900">
       <bdi>{row.startsAt ? ksaShortDate(row.startsAt) : '—'}</bdi>
-      <span className="mx-1 text-slate-400">←</span>
+      <span className="mx-1 text-neutral-400">←</span>
       <bdi>{row.endsAt ? ksaShortDate(row.endsAt) : '—'}</bdi>
     </p>
   );
 }
 
 function PackageCell({ row }: { row: PlacedRow }) {
-  if (!row.placement) return <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11.5px] font-bold text-slate-500">مش في باقة</span>;
+  if (!row.placement) return <span className="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-[11.5px] font-bold text-neutral-500">مش في باقة</span>;
   const tone = accentTone(row.placement.packageAccent);
   return (
     <div className="min-w-0 max-w-[13rem]">
       <p className="flex min-w-0 items-center gap-1.5">
         <span aria-hidden className={cx('h-2 w-2 shrink-0 rounded-full', tone.dot)} />
-        <bdi dir="auto" className="truncate text-[12.5px] font-bold text-slate-900">
+        <bdi dir="auto" className="truncate text-[12.5px] font-bold text-neutral-900">
           {row.placement.packageLabel}
         </bdi>
       </p>
-      {row.placement.packageHiddenInSchedule && <p className="ps-3.5 text-[11px] font-semibold text-slate-400">مخفية من الجدول</p>}
+      {row.placement.packageHiddenInSchedule && <p className="ps-3.5 text-[11px] font-semibold text-neutral-400">مخفية من الجدول</p>}
       {row.placement.groupLabel && (
-        <p className="truncate ps-3.5 text-[11.5px] text-slate-500" dir="auto">
+        <p className="truncate ps-3.5 text-[11.5px] text-neutral-500" dir="auto">
           {row.placement.groupLabel}
         </p>
       )}
@@ -162,12 +162,12 @@ export function ThisMonth({
       {/* Month, and the five numbers — a strip, not KPI cards. */}
       <section className={`flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl px-4 py-3 ${GLASS}`} aria-label="الشهر">
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="الشهر اللي فات" className="grid h-9 w-9 place-items-center rounded-xl bg-white text-slate-700 shadow-sm ring-1 ring-slate-200 hover:text-slate-900">
+          <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="الشهر اللي فات" className="grid h-9 w-9 place-items-center rounded-xl bg-white text-neutral-700 shadow-sm ring-1 ring-neutral-200 hover:text-neutral-900">
             <ChevronRight size={18} />
           </button>
           <label className="relative">
             <span className="sr-only">اختار الشهر</span>
-            <span className="pointer-events-none flex h-9 min-w-[10.5rem] items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-blue-600 to-violet-600 px-3.5 text-[14px] font-black text-white shadow-lg shadow-blue-600/25">
+            <span className="pointer-events-none flex h-9 min-w-[10.5rem] items-center justify-center gap-2 rounded-xl bg-brand-600 px-3.5 text-[14px] font-black text-white shadow-lg shadow-brand-600/25">
               <CalendarDays size={16} /> {monthName(month)}
             </span>
             <input
@@ -177,11 +177,11 @@ export function ThisMonth({
               className="absolute inset-0 cursor-pointer opacity-0"
             />
           </label>
-          <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="الشهر الجاي" className="grid h-9 w-9 place-items-center rounded-xl bg-white text-slate-700 shadow-sm ring-1 ring-slate-200 hover:text-slate-900">
+          <button type="button" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="الشهر الجاي" className="grid h-9 w-9 place-items-center rounded-xl bg-white text-neutral-700 shadow-sm ring-1 ring-neutral-200 hover:text-neutral-900">
             <ChevronLeft size={18} />
           </button>
           {month !== current && (
-            <button type="button" onClick={() => setMonth(current)} className="ms-1 h-9 rounded-xl bg-white px-3 text-[12.5px] font-bold text-blue-700 shadow-sm ring-1 ring-blue-200 hover:bg-blue-50">
+            <button type="button" onClick={() => setMonth(current)} className="ms-1 h-9 rounded-xl bg-white px-3 text-[12.5px] font-bold text-brand-700 shadow-sm ring-1 ring-brand-200 hover:bg-brand-50">
               الشهر ده
             </button>
           )}
@@ -189,21 +189,21 @@ export function ThisMonth({
         <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
           {(
             [
-              [summary?.courses, 'كورس', 'text-slate-900', 'bg-slate-400'],
-              [summary?.running, 'شغّالة', 'text-emerald-700', 'bg-emerald-500'],
-              [summary?.starting, 'بتبدأ', 'text-blue-700', 'bg-blue-500'],
-              [summary?.finishing, 'بتخلص', 'text-violet-700', 'bg-violet-500'],
-              [summary?.trainees, 'متدرب', 'text-amber-700', 'bg-amber-500'],
+              [summary?.courses, 'كورس', 'text-neutral-900', 'bg-neutral-400'],
+              [summary?.running, 'شغّالة', 'text-success-700', 'bg-success-500'],
+              [summary?.starting, 'بتبدأ', 'text-brand-700', 'bg-brand-500'],
+              [summary?.finishing, 'بتخلص', 'text-secondary-700', 'bg-secondary-500'],
+              [summary?.trainees, 'متدرب', 'text-warning-700', 'bg-warning-500'],
             ] as const
           ).map(([value, label, color, dot]) => (
             <div key={label} className="flex items-center gap-1.5">
               <span aria-hidden className={cx('h-2 w-2 rounded-full', dot)} />
               <dd className={cx('text-[16px] font-black tabular-nums', color)}>{value === undefined ? '—' : value.toLocaleString('en-US')}</dd>
-              <dt className="font-semibold text-slate-600">{label}</dt>
+              <dt className="font-semibold text-neutral-600">{label}</dt>
             </div>
           ))}
         </dl>
-        {loading && rows && <RefreshCw size={15} className="ms-auto animate-spin text-slate-400" aria-label="بنحمّل" />}
+        {loading && rows && <RefreshCw size={15} className="ms-auto animate-spin text-neutral-400" aria-label="بنحمّل" />}
       </section>
 
       <section aria-label="البحث والفلاتر" className="flex min-w-0 flex-wrap items-center gap-2">
@@ -219,7 +219,7 @@ export function ThisMonth({
       </section>
 
       {error && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-[13px] font-semibold text-rose-700">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-danger-200 bg-danger-50 px-4 py-3.5 text-[13px] font-semibold text-danger-700">
           <AlertCircle size={16} />
           {error}
           <button type="button" className="btn-ghost btn-sm ms-auto" onClick={() => setAttempt((value) => value + 1)}>
@@ -228,21 +228,21 @@ export function ThisMonth({
         </div>
       )}
       {data?.stale && (
-        <p className="rounded-xl bg-amber-50 px-3.5 py-2 text-[12.5px] font-semibold text-amber-800">أودو مش متاح دلوقتي — دي آخر مزامنة ناجحة.</p>
+        <p className="rounded-xl bg-warning-50 px-3.5 py-2 text-[12.5px] font-semibold text-warning-800">أودو مش متاح دلوقتي — دي آخر مزامنة ناجحة.</p>
       )}
 
       {!rows && !error ? (
         <div className="skeleton h-[420px] rounded-3xl" aria-busy="true" />
       ) : rows && rows.length === 0 ? (
         <div className={`grid place-items-center rounded-3xl px-6 py-14 text-center ${GLASS}`}>
-          <CalendarDays size={28} className="text-blue-600" />
-          <h3 className="mt-3 text-[16px] font-extrabold text-slate-900">مفيش كورسات في {monthName(loadedMonth ?? month)}</h3>
-          <p className="mt-1 text-[13px] text-slate-600">جرّب شهر تاني أو امسح الفلاتر.</p>
+          <CalendarDays size={28} className="text-brand-600" />
+          <h3 className="mt-3 text-[16px] font-extrabold text-neutral-900">مفيش كورسات في {monthName(loadedMonth ?? month)}</h3>
+          <p className="mt-1 text-[13px] text-neutral-600">جرّب شهر تاني أو امسح الفلاتر.</p>
         </div>
       ) : rows ? (
         <>
           {/* Tablet and up: the table. */}
-          <div className={cx('hidden overflow-x-auto rounded-3xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05),0_18px_40px_-20px_rgba(15,23,42,0.25)] md:block xl:overflow-visible xl:[&_td]:overflow-hidden', loading && 'opacity-60')}>
+          <div className={cx('hidden overflow-x-auto rounded-3xl border border-neutral-200/90 bg-white shadow-[0_1px_2px_rgba(26,26,26,0.05),0_18px_40px_-20px_rgba(26,26,26,0.25)] md:block xl:overflow-visible xl:[&_td]:overflow-hidden', loading && 'opacity-60')}>
             {/* Below 1280px the table scrolls inside its own box; from there up the
                 columns are fixed shares of the width, so it never pushes the page
                 sideways and its header can stick under the app bar. */}
@@ -253,13 +253,13 @@ export function ThisMonth({
                 ))}
               </colgroup>
               <thead>
-                <tr className="text-[12px] font-extrabold text-slate-600">
+                <tr className="text-[12px] font-extrabold text-neutral-600">
                   {['الكورس', 'الباقة', 'المدرّب', 'النوع', 'المواعيد', 'الأيام', 'الوقت (KSA)', 'الحالة', 'المتدربين', 'المحاضرة الجاية'].map((label, i, all) => (
                     <th
                       key={label}
                       scope="col"
                       className={cx(
-                        'sticky top-0 z-10 border-b border-slate-200 bg-slate-50/95 px-3 py-3 text-start backdrop-blur xl:top-[var(--topbar-h)]',
+                        'sticky top-0 z-10 border-b border-neutral-200 bg-neutral-50/95 px-3 py-3 text-start backdrop-blur xl:top-[var(--topbar-h)]',
                         i === 0 && 'rounded-ss-3xl ps-5',
                         i === all.length - 1 && 'rounded-se-3xl pe-5'
                       )}
@@ -286,50 +286,50 @@ export function ThisMonth({
                       }}
                       aria-current={selected ? 'true' : undefined}
                       className={cx(
-                        'group cursor-pointer align-middle transition-colors focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-400',
-                        selected ? 'bg-blue-50/80' : 'hover:bg-slate-50/80'
+                        'group cursor-pointer align-middle transition-colors focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-400',
+                        selected ? 'bg-brand-50/80' : 'hover:bg-neutral-50/80'
                       )}
                     >
-                      <td className={cx('relative border-b border-slate-100 py-3 pe-3 ps-5', selected && 'shadow-[inset_-3px_0_0_#2563eb] ltr:shadow-[inset_3px_0_0_#2563eb]')}>
+                      <td className={cx('relative border-b border-neutral-100 py-3 pe-3 ps-5', selected && 'shadow-[inset_-3px_0_0_#0046FF] ltr:shadow-[inset_3px_0_0_#0046FF]')}>
                         <p className="flex min-w-0 max-w-[17rem]">
-                          <bdi dir="auto" className="truncate text-[14px] font-extrabold text-slate-900" title={row.courseName}>
+                          <bdi dir="auto" className="truncate text-[14px] font-extrabold text-neutral-900" title={row.courseName}>
                             {row.courseName}
                           </bdi>
                         </p>
-                        <p className="mt-0.5 text-[11.5px] font-medium text-slate-500">{row.courseCode ? `كود ${row.courseCode}` : 'من غير كود'}</p>
+                        <p className="mt-0.5 text-[11.5px] font-medium text-neutral-500">{row.courseCode ? `كود ${row.courseCode}` : 'من غير كود'}</p>
                       </td>
-                      <td className="border-b border-slate-100 px-3 py-3">
+                      <td className="border-b border-neutral-100 px-3 py-3">
                         <PackageCell row={row} />
                       </td>
-                      <td className="border-b border-slate-100 px-3 py-3">
-                        <bdi dir="auto" className="block max-w-[10rem] truncate text-[12.5px] font-semibold text-slate-800">
+                      <td className="border-b border-neutral-100 px-3 py-3">
+                        <bdi dir="auto" className="block max-w-[10rem] truncate text-[12.5px] font-semibold text-neutral-800">
                           {row.instructor ?? '—'}
                         </bdi>
                       </td>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-[12.5px] text-slate-700">{row.trainingType ?? '—'}</td>
-                      <td className="border-b border-slate-100 px-3 py-3">
+                      <td className="whitespace-nowrap border-b border-neutral-100 px-3 py-3 text-[12.5px] text-neutral-700">{row.trainingType ?? '—'}</td>
+                      <td className="border-b border-neutral-100 px-3 py-3">
                         <ScheduleCell row={row} month={loadedMonth ?? month} />
                       </td>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3 text-[12px] font-semibold text-slate-700">{days(row) || '—'}</td>
-                      <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3">
+                      <td className="whitespace-nowrap border-b border-neutral-100 px-3 py-3 text-[12px] font-semibold text-neutral-700">{days(row) || '—'}</td>
+                      <td className="whitespace-nowrap border-b border-neutral-100 px-3 py-3">
                         {ksaHours(row) ? (
                           <>
-                            <p className="text-[12.5px] font-bold text-slate-900">{ksaHours(row)}</p>
-                            <p className="text-[10.5px] font-bold tracking-wide text-slate-400">KSA</p>
+                            <p className="text-[12.5px] font-bold text-neutral-900">{ksaHours(row)}</p>
+                            <p className="text-[10.5px] font-bold tracking-wide text-neutral-400">KSA</p>
                           </>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-neutral-400">—</span>
                         )}
                       </td>
-                      <td className="border-b border-slate-100 px-3 py-3">
+                      <td className="border-b border-neutral-100 px-3 py-3">
                         <StatusChip status={row.statusCanonical} stage={row.status} />
                       </td>
-                      <td className="border-b border-slate-100 px-3 py-3">
+                      <td className="border-b border-neutral-100 px-3 py-3">
                         <Trainees row={row} />
                       </td>
-                      <td className="whitespace-nowrap border-b border-slate-100 py-3 pe-5 ps-3">
+                      <td className="whitespace-nowrap border-b border-neutral-100 py-3 pe-5 ps-3">
                         <p className={cx('text-[12.5px] font-bold', next.tone)}>{next.day}</p>
-                        {next.time && <p className="text-[12px] text-slate-600">{next.time}</p>}
+                        {next.time && <p className="text-[12px] text-neutral-600">{next.time}</p>}
                       </td>
                     </tr>
                   );
@@ -349,15 +349,15 @@ export function ThisMonth({
                     onClick={() => onOpen(row.id)}
                     className={cx(
                       'grid w-full min-w-0 gap-2 rounded-2xl border bg-white px-4 py-3 text-start shadow-sm',
-                      row.id === selectedId ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200'
+                      row.id === selectedId ? 'border-brand-400 ring-2 ring-brand-100' : 'border-neutral-200'
                     )}
                   >
                     <div className="flex min-w-0 items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <bdi dir="auto" className="block truncate text-[14.5px] font-extrabold text-slate-900">
+                        <bdi dir="auto" className="block truncate text-[14.5px] font-extrabold text-neutral-900">
                           {row.courseName}
                         </bdi>
-                        <p className="text-[11.5px] text-slate-500">{row.courseCode ? `كود ${row.courseCode}` : 'من غير كود'}</p>
+                        <p className="text-[11.5px] text-neutral-500">{row.courseCode ? `كود ${row.courseCode}` : 'من غير كود'}</p>
                       </div>
                       <StatusChip status={row.statusCanonical} stage={row.status} />
                     </div>
@@ -366,14 +366,14 @@ export function ThisMonth({
                       <ScheduleCell row={row} month={loadedMonth ?? month} />
                       <Trainees row={row} />
                     </div>
-                    <p className="flex min-w-0 flex-wrap gap-x-2 text-[12px] text-slate-600">
+                    <p className="flex min-w-0 flex-wrap gap-x-2 text-[12px] text-neutral-600">
                       {days(row) && <span>{days(row)}</span>}
-                      {ksaHours(row) && <span className="font-semibold text-slate-800">{ksaHours(row)} KSA</span>}
+                      {ksaHours(row) && <span className="font-semibold text-neutral-800">{ksaHours(row)} KSA</span>}
                     </p>
-                    <p className="rounded-xl bg-slate-50 px-3 py-1.5 text-[12.5px]">
-                      <span className="text-slate-500">المحاضرة الجاية: </span>
+                    <p className="rounded-xl bg-neutral-50 px-3 py-1.5 text-[12.5px]">
+                      <span className="text-neutral-500">المحاضرة الجاية: </span>
                       <b className={next.tone}>{next.day}</b>
-                      {next.time && <span className="text-slate-700"> · {next.time}</span>}
+                      {next.time && <span className="text-neutral-700"> · {next.time}</span>}
                     </p>
                   </button>
                 </li>

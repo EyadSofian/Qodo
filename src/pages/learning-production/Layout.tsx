@@ -115,7 +115,7 @@ export function LearningProductionLayout() {
           <span className="lps-logo shrink-0">
             <Layers size={17} aria-hidden="true" />
           </span>
-          {!compact && <span className="font-display truncate text-[15px] font-bold text-white">{t('lp.module')}</span>}
+          {!compact && <span className="font-display truncate text-[15px] font-bold text-ink">{t('lp.module')}</span>}
         </Link>
       </div>
 
@@ -150,7 +150,7 @@ export function LearningProductionLayout() {
             {recent.map((course) => (
               <li key={course.id}>
                 <NavLink to={`/learning-production/courses/${course.id}`} className="lps-rail-course">
-                  <span className="lps-rail-dot" style={{ background: course.health === 'DELAYED' ? '#fb7185' : course.health === 'AT_RISK' ? '#fbbf24' : '#34d399' }} aria-hidden="true" />
+                  <span className="lps-rail-dot" style={{ background: course.health === 'DELAYED' ? '#EC6A6E' : course.health === 'AT_RISK' ? '#FFC53D' : '#78D1A1' }} aria-hidden="true" />
                   <span className="lps-bidi min-w-0 flex-1 truncate">{course.name}</span>
                 </NavLink>
               </li>
@@ -196,7 +196,7 @@ export function LearningProductionLayout() {
               <span className="lps-logo !h-8 !w-8 shrink-0">
                 <Layers size={15} aria-hidden="true" />
               </span>
-              <span className="font-display truncate text-[14.5px] font-bold text-white">{t('lp.module')}</span>
+              <span className="font-display truncate text-[14.5px] font-bold text-ink">{t('lp.module')}</span>
             </Link>
             {waiting > 0 && (
               <Link to="/learning-production" className={cx('lps-count', Boolean(work?.counts.overdue) && 'lps-count-attention')}>
@@ -213,7 +213,7 @@ export function LearningProductionLayout() {
             <div className="fixed inset-0 z-50 lg:hidden">
               <div className="lps-scrim" onClick={() => setMobileOpen(false)} aria-hidden="true" />
               <aside className="lps-rail lps-rail-sheet" aria-label={t('lp.module')}>
-                <button type="button" className="lps-btn-quiet absolute end-2 top-3 z-10 !px-2 !text-white" onClick={() => setMobileOpen(false)} aria-label={t('common.close')}>
+                <button type="button" className="lps-btn-quiet absolute end-2 top-3 z-10 !px-2" onClick={() => setMobileOpen(false)} aria-label={t('common.close')}>
                   <X size={18} aria-hidden="true" />
                 </button>
                 {rail(false)}

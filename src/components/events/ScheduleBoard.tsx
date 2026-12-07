@@ -118,17 +118,17 @@ function ActionMenu({ items, label, tone = 'light' }: { items: MenuItem[]; label
           setOpen((value) => !value);
         }}
         className={cx(
-          'grid h-8 w-8 place-items-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500',
-          tone === 'dark' ? 'text-slate-600 hover:bg-white/80' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+          'grid h-8 w-8 place-items-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500',
+          tone === 'dark' ? 'text-neutral-600 hover:bg-white' : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900'
         )}
       >
         <MoreHorizontal size={18} />
       </button>
       {open && (
-        <div role="menu" className="absolute end-0 top-full z-40 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.35)]">
+        <div role="menu" className="absolute end-0 top-full z-40 mt-1 w-56 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-[0_18px_40px_-12px_rgba(26,26,26,0.35)]">
           {items.map((item, index) =>
             item === 'divider' ? (
-              <hr key={`d${index}`} className="my-1 border-slate-100" />
+              <hr key={`d${index}`} className="my-1 border-neutral-100" />
             ) : (
               <button
                 key={item.label}
@@ -142,7 +142,7 @@ function ActionMenu({ items, label, tone = 'light' }: { items: MenuItem[]; label
                 }}
                 className={cx(
                   'flex w-full items-center gap-2.5 px-3 py-2 text-start text-[13px] font-semibold disabled:opacity-40',
-                  item.danger ? 'text-rose-700 hover:bg-rose-50' : 'text-slate-700 hover:bg-slate-50'
+                  item.danger ? 'text-danger-700 hover:bg-danger-50' : 'text-neutral-700 hover:bg-neutral-50'
                 )}
               >
                 <span className="shrink-0 opacity-80">{item.icon}</span>
@@ -178,7 +178,7 @@ function DragHandle({ label, onArm }: { label: string; onArm: () => void }) {
       aria-label={label}
       title="اسحب"
       onPointerDown={onArm}
-      className="grid h-8 w-7 cursor-grab touch-none place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing"
+      className="grid h-8 w-7 cursor-grab touch-none place-items-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 active:cursor-grabbing"
     >
       <GripVertical size={17} />
     </span>
@@ -365,20 +365,20 @@ export function ScheduleBoard({
           <span
             aria-hidden
             className={cx(
-              'pointer-events-none absolute z-20 rounded-full bg-blue-600 shadow-[0_0_0_3px_rgba(37,99,235,0.2)]',
+              'pointer-events-none absolute z-20 rounded-full bg-brand-600 shadow-[0_0_0_3px_rgba(0,70,255,0.2)]',
               axis === 'x' ? 'inset-y-1 w-1' : 'inset-x-1 h-1',
               axis === 'x' && (hover.side === 'before' ? '-start-2.5' : '-end-2.5'),
               axis === 'y' && (hover.side === 'before' ? '-top-1' : '-bottom-1')
             )}
           />
         )}
-        <div className="mb-1.5 flex items-center gap-1 rounded-xl border border-dashed border-violet-300 bg-violet-50/80 px-1.5 py-0.5">
+        <div className="mb-1.5 flex items-center gap-1 rounded-xl border border-dashed border-secondary-300 bg-secondary-50/80 px-1.5 py-0.5">
           <DragHandle label={`اسحب ${row.courseName}`} onArm={() => setArmed(key)} />
-          <span dir="auto" className="min-w-0 flex-1 truncate text-[12px] font-bold text-violet-900">
+          <span dir="auto" className="min-w-0 flex-1 truncate text-[12px] font-bold text-secondary-900">
             {row.placement?.customLabel ? 'اسم عرض مخصّص' : row.placement?.badge ?? (container ? `#${position + 1}` : 'مش في باقة')}
           </span>
           {hidden && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-white">
+            <span className="inline-flex items-center gap-1 rounded-full bg-neutral-800 px-2 py-0.5 text-[11px] font-bold text-white">
               <EyeOff size={11} /> مخفي من الجدول
             </span>
           )}
@@ -391,7 +391,7 @@ export function ScheduleBoard({
 
   const courseGrid = (list: PlacedRow[], container: { packageId: string; groupId: string | null } | null) =>
     view === 'list' ? (
-      <div className={cx('overflow-hidden rounded-2xl border border-slate-200 bg-white', editing && 'grid gap-2 overflow-visible border-0 bg-transparent')}>
+      <div className={cx('overflow-hidden rounded-2xl border border-neutral-200 bg-white', editing && 'grid gap-2 overflow-visible border-0 bg-transparent')}>
         {list.map((row) => renderCourse(row, container))}
       </div>
     ) : (
@@ -416,7 +416,7 @@ export function ScheduleBoard({
       }}
       className={cx(
         'grid place-items-center rounded-2xl border-2 border-dashed px-4 py-6 text-[12.5px] font-semibold transition-colors',
-        hover?.key === key ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-300 bg-white/50 text-slate-500'
+        hover?.key === key ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-neutral-300 bg-white text-neutral-500'
       )}
     >
       {text}
@@ -460,15 +460,15 @@ export function ScheduleBoard({
         }}
         onDragEnd={endDrag}
         className={cx(
-          'relative min-w-0 rounded-3xl border bg-gradient-to-b p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_40px_-24px_rgba(15,23,42,0.35)] sm:p-4',
+          'relative min-w-0 rounded-3xl border p-3 shadow-[0_1px_2px_rgba(26,26,26,0.04),0_18px_40px_-24px_rgba(26,26,26,0.35)] sm:p-4',
           tone.wash,
-          editing ? 'border-violet-200' : 'border-white/80',
+          editing ? 'border-secondary-200' : 'border-surface-line',
           pkg.hiddenInSchedule && 'opacity-70',
           drag?.kind === 'package' && drag.id === pkg.id && 'opacity-40'
         )}
       >
-        <span aria-hidden className={cx('pointer-events-none absolute inset-y-6 start-0 w-1.5 rounded-e-full bg-gradient-to-b', tone.stripe)} />
-        {hover?.key === key && hover.side === 'before' && <span aria-hidden className="absolute inset-x-6 -top-2.5 h-1 rounded-full bg-blue-600" />}
+        <span aria-hidden className={cx('pointer-events-none absolute inset-y-6 start-0 w-1.5 rounded-e-full', tone.stripe)} />
+        {hover?.key === key && hover.side === 'before' && <span aria-hidden className="absolute inset-x-6 -top-2.5 h-1 rounded-full bg-brand-600" />}
         <header
           onDragOver={(event) => {
             if (!drag || (drag.kind === 'package' && drag.id === pkg.id)) return;
@@ -488,10 +488,10 @@ export function ScheduleBoard({
             endDrag();
           }}
           className={cx(
-            'flex min-w-0 items-center gap-3 rounded-2xl border bg-gradient-to-l px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]',
+            'flex min-w-0 items-center gap-3 rounded-2xl border px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]',
             tone.border,
             tone.wash,
-            hover?.key === `${key}:into` && 'bg-blue-100/70 ring-2 ring-blue-400'
+            hover?.key === `${key}:into` && 'bg-brand-100/70 ring-2 ring-brand-400'
           )}
         >
           {editing && <DragHandle label={`اسحب باقة ${pkg.label}`} onArm={() => setArmed(key)} />}
@@ -506,35 +506,35 @@ export function ScheduleBoard({
             disabled={editing}
           >
             <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-              <bdi dir="auto" className="min-w-0 truncate text-[17px] font-black tracking-tight text-slate-900 sm:text-[18px]">
+              <bdi dir="auto" className="min-w-0 truncate text-[17px] font-black tracking-tight text-neutral-900 sm:text-[18px]">
                 {pkg.label}
               </bdi>
               <span className={cx('shrink-0 rounded-full border px-2.5 py-0.5 text-[12px] font-bold tabular-nums', tone.soft, tone.border, tone.text)}>
                 {all.length} {all.length === 1 ? 'كورس' : 'كورسات'}
               </span>
               {pkg.hiddenInSchedule && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-white">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-800 px-2 py-0.5 text-[11px] font-bold text-white">
                   <EyeOff size={11} /> مخفية من الجدول
                 </span>
               )}
             </span>
-            <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-slate-600">
+            <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-neutral-600">
               <StatusSummary counts={counts} />
               {names.length > 0 && (
-                <span dir="auto" className="hidden min-w-0 truncate text-slate-500 md:inline">
+                <span dir="auto" className="hidden min-w-0 truncate text-neutral-500 md:inline">
                   {names.join(' • ')}
                   {all.length > names.length ? ' …' : ''}
                 </span>
               )}
             </span>
-            {pkg.description && <span className="mt-1 block truncate text-[12.5px] text-slate-500">{pkg.description}</span>}
+            {pkg.description && <span className="mt-1 block truncate text-[12.5px] text-neutral-500">{pkg.description}</span>}
           </button>
           {editing ? (
             <>
               <button
                 type="button"
                 onClick={() => setDialog({ kind: 'addCourse', packageId: pkg.id, groupId: null, label: pkg.label })}
-                className="hidden shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-blue-700 shadow-sm ring-1 ring-slate-200 hover:bg-blue-50 sm:inline-flex"
+                className="hidden shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-brand-700 shadow-sm ring-1 ring-neutral-200 hover:bg-brand-50 sm:inline-flex"
               >
                 <Plus size={14} /> كورس
               </button>
@@ -545,7 +545,7 @@ export function ScheduleBoard({
               type="button"
               onClick={() => toggle(pkg.id)}
               aria-label={isCollapsed ? `افتح ${pkg.label}` : `اقفل ${pkg.label}`}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/80 text-slate-600 shadow-sm ring-1 ring-slate-200 hover:text-slate-900"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-neutral-600 shadow-sm ring-1 ring-neutral-200 hover:text-neutral-900"
             >
               <ChevronDown size={18} className={cx('transition-transform', isCollapsed && 'rotate-90 rtl:-rotate-90')} />
             </button>
@@ -557,7 +557,7 @@ export function ScheduleBoard({
             {editing && stale.length > 0 && (
               <ul className="flex flex-wrap gap-2">
                 {stale.map((ref) => (
-                  <li key={ref.eventId} className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-semibold text-rose-800">
+                  <li key={ref.eventId} className="inline-flex items-center gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-1.5 text-[12px] font-semibold text-danger-800">
                     مش موجود في أودو: #{ref.eventId}
                     {ref.code ? ` (كود ${ref.code})` : ''}
                     <button
@@ -566,7 +566,7 @@ export function ScheduleBoard({
                         editor.apply((l) => Layout.removeReferences(l, [ref.eventId]));
                         editor.removeStale([ref.eventId]);
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 font-bold text-danger-700 ring-1 ring-danger-200 hover:bg-danger-100"
                     >
                       <X size={12} /> شيله
                     </button>
@@ -599,7 +599,7 @@ export function ScheduleBoard({
                   onDragEnd={endDrag}
                   className={cx('relative grid min-w-0 gap-2.5', drag?.kind === 'group' && drag.id === group.id && 'opacity-40')}
                 >
-                  {hover?.key === gKey && hover.side === 'before' && <span aria-hidden className="absolute inset-x-2 -top-2 h-1 rounded-full bg-blue-600" />}
+                  {hover?.key === gKey && hover.side === 'before' && <span aria-hidden className="absolute inset-x-2 -top-2 h-1 rounded-full bg-brand-600" />}
                   <div
                     onDragOver={(event) => {
                       if (!drag || drag.kind === 'package' || (drag.kind === 'group' && drag.id === group.id)) return;
@@ -617,7 +617,7 @@ export function ScheduleBoard({
                       } else dropCourseAt({ packageId: pkg.id, groupId: group.id }, null);
                       endDrag();
                     }}
-                    className={cx('flex min-w-0 items-center gap-2 rounded-xl px-1', hover?.key === `${gKey}:into` && 'bg-blue-100/70 ring-2 ring-blue-400')}
+                    className={cx('flex min-w-0 items-center gap-2 rounded-xl px-1', hover?.key === `${gKey}:into` && 'bg-brand-100/70 ring-2 ring-brand-400')}
                   >
                     {editing && <DragHandle label={`اسحب ${group.label}`} onArm={() => setArmed(gKey)} />}
                     <span className={cx('inline-flex min-w-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-extrabold', tone.soft, tone.border, tone.text)}>
@@ -626,15 +626,15 @@ export function ScheduleBoard({
                         {group.label}
                       </bdi>
                     </span>
-                    <span className="shrink-0 text-[12px] font-semibold tabular-nums text-slate-500">{groupRows.length}</span>
-                    <span aria-hidden className="h-px min-w-4 flex-1 bg-gradient-to-l from-slate-300/80 to-transparent" />
+                    <span className="shrink-0 text-[12px] font-semibold tabular-nums text-neutral-500">{groupRows.length}</span>
+                    <span aria-hidden className="h-px min-w-4 flex-1 bg-neutral-300/80" />
                     {editing && (
                       <>
                         <button
                           type="button"
                           onClick={() => setDialog({ kind: 'addCourse', packageId: pkg.id, groupId: group.id, label: `${pkg.label} › ${group.label}` })}
                           aria-label={`ضيف كورس في ${group.label}`}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-blue-700 hover:bg-blue-50"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold text-brand-700 hover:bg-brand-50"
                         >
                           <Plus size={13} /> <span className="hidden sm:inline">كورس</span>
                         </button>
@@ -649,7 +649,7 @@ export function ScheduleBoard({
               );
             })}
             {editing && entry.elsewhere > 0 && (
-              <p className="text-[12px] font-medium text-slate-500">+ {entry.elsewhere} كورس في الباقة دي برّه الفترة أو الفلاتر المعروضة (مكانهم محفوظ).</p>
+              <p className="text-[12px] font-medium text-neutral-500">+ {entry.elsewhere} كورس في الباقة دي برّه الفترة أو الفلاتر المعروضة (مكانهم محفوظ).</p>
             )}
           </div>
         )}
@@ -683,17 +683,17 @@ export function ScheduleBoard({
       )}
 
       {!editing && editor.canManage && unassigned.length > 0 && (
-        <p className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-violet-200 bg-violet-50/80 px-4 py-2.5 text-[13px] font-semibold text-violet-900">
-          <Sparkles size={16} className="shrink-0 text-violet-600" />
+        <p className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-secondary-200 bg-secondary-50/80 px-4 py-2.5 text-[13px] font-semibold text-secondary-900">
+          <Sparkles size={16} className="shrink-0 text-secondary-600" />
           {unassigned.length} {unassigned.length === 1 ? 'كورس محتاج' : 'كورسات محتاجة'} تترتّب في باقة.
-          <button type="button" onClick={editor.begin} className="ms-auto rounded-lg bg-violet-600 px-3 py-1 text-[12.5px] font-bold text-white hover:bg-violet-700">
+          <button type="button" onClick={editor.begin} className="ms-auto rounded-lg bg-secondary-600 px-3 py-1 text-[12.5px] font-bold text-white hover:bg-secondary-700">
             رتّبهم
           </button>
         </p>
       )}
 
       {editor.saved?.defaultPending && (
-        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] font-semibold text-amber-900">
+        <p className="rounded-2xl border border-warning-200 bg-warning-50 px-4 py-2.5 text-[13px] font-semibold text-warning-900">
           مقدرناش نجيب ترتيب الباقات من أودو دلوقتي — الكورسات ظاهرة كلها من غير تقسيم.
         </p>
       )}
@@ -719,12 +719,12 @@ export function ScheduleBoard({
                 }
                 endDrag();
               }}
-              className={cx('rounded-2xl', hover?.key === `end:${dept.department}` && 'ring-2 ring-blue-500')}
+              className={cx('rounded-2xl', hover?.key === `end:${dept.department}` && 'ring-2 ring-brand-500')}
             >
               <button
                 type="button"
                 onClick={() => setDialog({ kind: 'addPackage', department: dept.department })}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-white/40 px-4 py-3 text-[13px] font-bold text-violet-700 hover:bg-violet-50"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-secondary-300 bg-white px-4 py-3 text-[13px] font-bold text-secondary-700 hover:bg-secondary-50"
               >
                 <PackagePlus size={16} /> باقة جديدة في {departmentLabel(dept.department)}
               </button>
@@ -748,8 +748,8 @@ export function ScheduleBoard({
           }}
           className={cx(
             'min-w-0 rounded-3xl border p-3 sm:p-4',
-            editing ? 'border-2 border-dashed border-amber-300 bg-amber-50/70' : 'border-slate-200/80 bg-white/50',
-            hover?.key === 'unassigned' && 'ring-2 ring-amber-500'
+            editing ? 'border-2 border-dashed border-warning-300 bg-warning-50/70' : 'border-neutral-200/80 bg-white',
+            hover?.key === 'unassigned' && 'ring-2 ring-warning-500'
           )}
         >
           <header className="mb-3 flex min-w-0 flex-wrap items-center gap-2.5 px-1">
@@ -757,16 +757,16 @@ export function ScheduleBoard({
               <Sparkles size={18} />
             </span>
             <div className="min-w-0 flex-1">
-              <h3 className="text-[16px] font-black text-slate-900">{editing ? 'كورسات مش متسكّنة / جديدة' : 'كورسات لسه مش في باقة'}</h3>
-              <p className="text-[12.5px] text-slate-600">
+              <h3 className="text-[16px] font-black text-neutral-900">{editing ? 'كورسات مش متسكّنة / جديدة' : 'كورسات لسه مش في باقة'}</h3>
+              <p className="text-[12.5px] text-neutral-600">
                 {editing
                   ? 'كورسات موجودة في أودو ومش في أي باقة — اسحبها لباقة، أو اسحب كورس هنا علشان تشيله من باقته.'
                   : 'موجودة في أودو ولسه ماتحطّتش في باقة.'}
               </p>
             </div>
-            <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold tabular-nums text-slate-700 ring-1 ring-slate-200">{unassigned.length}</span>
+            <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold tabular-nums text-neutral-700 ring-1 ring-neutral-200">{unassigned.length}</span>
           </header>
-          {unassigned.length > 0 ? courseGrid(unassigned, null) : <p className="px-1 py-3 text-[12.5px] text-slate-500">كل الكورسات المعروضة في باقات.</p>}
+          {unassigned.length > 0 ? courseGrid(unassigned, null) : <p className="px-1 py-3 text-[12.5px] text-neutral-500">كل الكورسات المعروضة في باقات.</p>}
         </section>
       )}
 
@@ -878,7 +878,7 @@ export function ScheduleBoard({
         title="ترجع للترتيب الأصلي؟"
         body={
           <>
-            <p className="font-bold text-rose-700">ده هيمسح كل التعديلات على الباقات والترتيب ويرجّع الترتيب الأصلي (من شيت الجدول).</p>
+            <p className="font-bold text-danger-700">ده هيمسح كل التعديلات على الباقات والترتيب ويرجّع الترتيب الأصلي (من شيت الجدول).</p>
             <p className="mt-2">أودو مش هيتغيّر خالص — الكورسات زي ما هي.</p>
           </>
         }
@@ -926,7 +926,7 @@ function StatusSummary({ counts }: { counts: Partial<Record<StatusCanonical, num
       {parts.map((status) => (
         <span key={status} className="inline-flex items-center gap-1 font-semibold">
           <span aria-hidden className={cx('h-2 w-2 rounded-full', TONE[STATUS_TONE[status]].dot)} />
-          <span className="tabular-nums text-slate-800">{counts[status]}</span> {STATUS_LABELS[status]}
+          <span className="tabular-nums text-neutral-800">{counts[status]}</span> {STATUS_LABELS[status]}
         </span>
       ))}
     </span>
@@ -941,8 +941,8 @@ function DepartmentHeading({ department, count }: { department: string; count: n
         <span aria-hidden className={cx('h-2 w-2 rounded-full', tone.dot)} />
         {departmentLabel(department)}
       </span>
-      <span className="text-[12.5px] font-semibold tabular-nums text-slate-500">{count} كورس</span>
-      <span aria-hidden className="h-px flex-1 bg-gradient-to-l from-slate-300 to-transparent" />
+      <span className="text-[12.5px] font-semibold tabular-nums text-neutral-500">{count} كورس</span>
+      <span aria-hidden className="h-px flex-1 bg-neutral-300" />
     </div>
   );
 }
@@ -964,52 +964,52 @@ function EditBanner({
     <div
       role="region"
       aria-label="تعديل ترتيب الجدول"
-      className="relative z-30 sm:sticky sm:top-[calc(var(--topbar-h)+0.75rem)] overflow-hidden rounded-2xl border border-violet-300/70 bg-gradient-to-l from-violet-100/85 via-indigo-50/85 to-amber-50/85 px-4 py-3 shadow-[0_18px_40px_-18px_rgba(76,29,149,0.45),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-violet-900/5 backdrop-blur-xl"
+      className="relative z-30 sm:sticky sm:top-[calc(var(--topbar-h)+0.75rem)] overflow-hidden rounded-2xl border border-secondary-300/70 bg-secondary-100/85 px-4 py-3 shadow-[0_18px_40px_-18px_rgba(0,27,183,0.45),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-secondary-900/5"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-600/30">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-secondary-600 text-white shadow-lg shadow-secondary-600/30">
           <Pencil size={18} />
         </span>
         <div className="min-w-0 flex-1 basis-60">
-          <p className="text-[15px] font-black text-violet-950">بتعدّل ترتيب الجدول</p>
-          <p className="text-[12.5px] leading-relaxed text-violet-900/80">
+          <p className="text-[15px] font-black text-secondary-950">بتعدّل ترتيب الجدول</p>
+          <p className="text-[12.5px] leading-relaxed text-secondary-900/80">
             اسحب الباقات والكورسات من <GripVertical size={12} className="inline" /> علشان ترتّبها. التغييرات مش هتتنشر غير لما تحفظ — وأودو مش بيتغيّر.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={editor.undo} disabled={!editor.canUndo} title="تراجع (Ctrl/⌘ + Z)" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white/80 px-3 text-[12.5px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-white disabled:opacity-40">
+          <button type="button" onClick={editor.undo} disabled={!editor.canUndo} title="تراجع (Ctrl/⌘ + Z)" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-[12.5px] font-bold text-neutral-700 ring-1 ring-neutral-200 hover:bg-white disabled:opacity-40">
             <Undo2 size={15} /> تراجع
           </button>
-          <button type="button" onClick={onAddPackage} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white/80 px-3 text-[12.5px] font-bold text-violet-800 ring-1 ring-violet-200 hover:bg-white">
+          <button type="button" onClick={onAddPackage} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-[12.5px] font-bold text-secondary-800 ring-1 ring-secondary-200 hover:bg-white">
             <PackagePlus size={15} /> باقة
           </button>
-          <button type="button" onClick={onReset} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white/60 px-3 text-[12.5px] font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50">
+          <button type="button" onClick={onReset} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-[12.5px] font-bold text-danger-700 ring-1 ring-danger-200 hover:bg-danger-50">
             <RotateCcw size={15} /> الترتيب الأصلي
           </button>
-          <span aria-hidden className="mx-1 hidden h-6 w-px bg-violet-300 sm:block" />
-          <button type="button" onClick={onCancel} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-[13px] font-bold text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50">
+          <span aria-hidden className="mx-1 hidden h-6 w-px bg-secondary-300 sm:block" />
+          <button type="button" onClick={onCancel} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3.5 text-[13px] font-bold text-neutral-800 ring-1 ring-neutral-300 hover:bg-neutral-50">
             إلغاء
           </button>
           <button
             type="button"
             onClick={onSave}
             disabled={editor.saving || !editor.dirty || Boolean(editor.conflict)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-l from-violet-600 to-indigo-600 px-4 text-[13px] font-bold text-white shadow-lg shadow-violet-600/30 hover:from-violet-700 hover:to-indigo-700 disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-secondary-600 px-4 text-[13px] font-bold text-white shadow-lg shadow-secondary-600/30 hover:bg-secondary-700 disabled:opacity-50"
           >
             {editor.saving ? <Spinner size={14} /> : <Save size={15} />} احفظ الترتيب
           </button>
         </div>
       </div>
       {editor.conflict && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] font-semibold text-rose-800">
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-[12.5px] font-semibold text-danger-800">
           حد تاني عدّل ترتيب الجدول{editor.conflict.updatedBy?.name ? ` (${editor.conflict.updatedBy.name}${editor.conflict.updatedAt ? `، ${agoLabel(editor.conflict.updatedAt)}` : ''})` : ''}. حمّل آخر نسخة قبل ما تحفظ — تعديلاتك الحالية هتضيع.
-          <button type="button" onClick={() => void editor.reloadLatest()} className="ms-auto rounded-lg bg-rose-600 px-3 py-1 font-bold text-white hover:bg-rose-700">
+          <button type="button" onClick={() => void editor.reloadLatest()} className="ms-auto rounded-lg bg-danger-600 px-3 py-1 font-bold text-white hover:bg-danger-700">
             حمّل آخر نسخة
           </button>
         </div>
       )}
       {!editor.dirty && !editor.conflict && (
-        <p className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-violet-900/70">
+        <p className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-secondary-900/70">
           <Tag size={12} /> مفيش تغييرات لسه.
         </p>
       )}

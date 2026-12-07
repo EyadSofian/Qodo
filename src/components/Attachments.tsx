@@ -75,7 +75,7 @@ export function AttachmentTiles({
                   type="button"
                   onClick={() => onRemove(file)}
                   aria-label={`حذف ${file.name}`}
-                  className="absolute -top-1.5 -end-1.5 grid h-6 w-6 place-items-center rounded-full bg-white text-ink-faint shadow-card transition-colors hover:bg-rose-50 hover:text-rose-600"
+                  className="absolute -top-1.5 -end-1.5 grid h-6 w-6 place-items-center rounded-full bg-white text-ink-faint shadow-card transition-colors hover:bg-danger-50 hover:text-danger-600"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -109,7 +109,7 @@ export function AttachmentTiles({
                   type="button"
                   onClick={() => onRemove(file)}
                   aria-label={`حذف ${file.name}`}
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:bg-rose-50 hover:text-rose-600"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-faint transition-colors hover:bg-danger-50 hover:text-danger-600"
                 >
                   <Trash2 size={13} />
                 </button>
@@ -147,7 +147,7 @@ function Lightbox({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] grid place-items-center bg-navy/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] grid place-items-center bg-ink/70 p-4 backdrop-blur-sm"
       onClick={onClose}
       role="presentation"
     >

@@ -49,7 +49,7 @@ export function OdooPipeline({ pipeline, loading, canLink, onLink, onRefresh }: 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 truncate text-[14px] font-bold text-navy">{link.name}</p>
+        <p className="min-w-0 truncate text-[14px] font-bold text-ink">{link.name}</p>
         {link.confirmed ? <Badge tone="success">{t('ربط مؤكد', 'Confirmed link')}</Badge> : <Badge tone="warning">{t('مطابقة تلقائية — تحتاج تأكيداً', 'Automatic match — confirm it')}</Badge>}
         {!link.active && <Badge tone="neutral">{t('مؤرشفة في Odoo', 'Archived in Odoo')}</Badge>}
         <span className="ms-auto flex items-center gap-2">
@@ -58,7 +58,7 @@ export function OdooPipeline({ pipeline, loading, canLink, onLink, onRefresh }: 
           {link.url && <a href={link.url} target="_blank" rel="noreferrer noopener" className="btn-ghost btn-sm !min-h-8"><ExternalLink size={14} />Odoo</a>}
         </span>
       </div>
-      <p className="-mt-3 text-[12px] text-[#5A6C82]">
+      <p className="-mt-3 text-[12px] text-[#727272]">
         {t(`${num(pipeline.total, lang)} مرشح منذ ${date(pipeline.since, lang)}`, `${num(pipeline.total, lang)} applicants since ${date(pipeline.since, lang)}`)}
         {link.allTimeApplicants !== null && link.allTimeApplicants !== undefined && <> · {t(`${num(link.allTimeApplicants, lang)} على الوظيفة منذ إنشائها`, `${num(link.allTimeApplicants, lang)} on the job all time`)}</>}
         {link.recruiter && <> · {t('المسؤول في Odoo:', 'Odoo recruiter:')} {link.recruiter}</>}
@@ -66,14 +66,14 @@ export function OdooPipeline({ pipeline, loading, canLink, onLink, onRefresh }: 
 
       {funnel && (
         <section aria-label={t('دورة التوظيف', 'Recruitment funnel')}>
-          <h4 className="mb-2 text-[12.5px] font-bold text-navy">{t('دورة التوظيف', 'Recruitment funnel')}</h4>
+          <h4 className="mb-2 text-[12.5px] font-bold text-ink">{t('دورة التوظيف', 'Recruitment funnel')}</h4>
           <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3 xl:grid-cols-6">
             {STEPS.map((step, index) => (
-              <li key={step} className="rounded-xl border border-[#E6ECF3] bg-white p-3">
-                <p className="text-[11px] font-semibold leading-4 text-[#5A6C82]"><span className="tabular-nums text-ink-faint">{index + 1}. </span>{pick(FUNNEL_LABEL[step])}</p>
-                <p className="mt-1.5 text-[20px] font-bold tabular-nums text-navy">{num(funnel[step], lang)}</p>
-                <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100">
-                  <motion.span className={cx('block h-full rounded-full', step === 'hired' ? 'bg-emerald-500' : 'bg-brand-500')} initial={false} animate={{ width: `${(funnel[step] / funnelMax) * 100}%` }} transition={motionPresets.ease} />
+              <li key={step} className="rounded-xl border border-[#EEEEEE] bg-white p-3">
+                <p className="text-[11px] font-semibold leading-4 text-[#727272]"><span className="tabular-nums text-ink-faint">{index + 1}. </span>{pick(FUNNEL_LABEL[step])}</p>
+                <p className="mt-1.5 text-[20px] font-bold tabular-nums text-ink">{num(funnel[step], lang)}</p>
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-neutral-100">
+                  <motion.span className={cx('block h-full rounded-full', step === 'hired' ? 'bg-success-500' : 'bg-brand-500')} initial={false} animate={{ width: `${(funnel[step] / funnelMax) * 100}%` }} transition={motionPresets.ease} />
                 </div>
               </li>
             ))}
@@ -83,15 +83,15 @@ export function OdooPipeline({ pipeline, loading, canLink, onLink, onRefresh }: 
 
       {stages.length > 0 && (
         <section aria-label={t('مراحل Odoo', 'Odoo stages')}>
-          <h4 className="mb-2 text-[12.5px] font-bold text-navy">{t('المراحل في Odoo', 'Odoo stages')}</h4>
+          <h4 className="mb-2 text-[12.5px] font-bold text-ink">{t('المراحل في Odoo', 'Odoo stages')}</h4>
           <ul className="space-y-2">
             {stages.map((stage) => (
               <li key={stage.stage} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-[12.5px]">
-                <span className="truncate font-semibold text-[#3F5068]">{stageName(stage.stage, lang)}</span>
-                <span className="h-2 overflow-hidden rounded-full bg-slate-100">
-                  <motion.span className={cx('block h-full rounded-full', stage.stage === 'Rejected' ? 'bg-slate-400' : 'bg-brand-500')} initial={false} animate={{ width: `${(stage.count / max) * 100}%` }} transition={motionPresets.ease} />
+                <span className="truncate font-semibold text-[#5A5A5A]">{stageName(stage.stage, lang)}</span>
+                <span className="h-2 overflow-hidden rounded-full bg-neutral-100">
+                  <motion.span className={cx('block h-full rounded-full', stage.stage === 'Rejected' ? 'bg-neutral-400' : 'bg-brand-500')} initial={false} animate={{ width: `${(stage.count / max) * 100}%` }} transition={motionPresets.ease} />
                 </span>
-                <span className="font-bold tabular-nums text-navy">{num(stage.count, lang)}</span>
+                <span className="font-bold tabular-nums text-ink">{num(stage.count, lang)}</span>
               </li>
             ))}
           </ul>
@@ -100,13 +100,13 @@ export function OdooPipeline({ pipeline, loading, canLink, onLink, onRefresh }: 
 
       {(pipeline.candidates?.length ?? 0) > 0 && (
         <section aria-label={t('المرشحون', 'Candidates')}>
-          <h4 className="mb-2 text-[12.5px] font-bold text-navy">{t('المرشحون في Odoo', 'Odoo candidates')}</h4>
-          <div className="overflow-hidden rounded-xl border border-[#E6ECF3]">
-            <ul className="max-h-[420px] divide-y divide-[#EEF2F7] overflow-y-auto">
+          <h4 className="mb-2 text-[12.5px] font-bold text-ink">{t('المرشحون في Odoo', 'Odoo candidates')}</h4>
+          <div className="overflow-hidden rounded-xl border border-[#EEEEEE]">
+            <ul className="max-h-[420px] divide-y divide-[#F2F5FA] overflow-y-auto">
               {pipeline.candidates!.map((candidate) => (
                 <li key={candidate.id} className="flex items-center gap-3 px-3.5 py-2.5 text-[12.5px]">
                   <div className="min-w-0 flex-1">
-                    <p className={cx('truncate font-semibold', candidate.refused ? 'text-ink-faint line-through' : 'text-navy')}>{candidate.name}</p>
+                    <p className={cx('truncate font-semibold', candidate.refused ? 'text-ink-faint line-through' : 'text-ink')}>{candidate.name}</p>
                     <p className="truncate text-[11.5px] text-ink-faint">
                       {stageName(candidate.stage, lang)} · {t('تقدّم', 'Applied')} {date(candidate.appliedOn, lang, 'short')}
                       {candidate.expectedSalary ? <> · {t('متوقع', 'Expects')} {money(candidate.expectedSalary, lang)}</> : null}
@@ -114,7 +114,7 @@ export function OdooPipeline({ pipeline, loading, canLink, onLink, onRefresh }: 
                     </p>
                   </div>
                   {candidate.hiredOn && <Badge tone="success">{t('عُيّن', 'Hired')}</Badge>}
-                  {candidate.url && <a href={candidate.url} target="_blank" rel="noreferrer noopener" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-faint hover:bg-surface-sunken hover:text-navy" aria-label={t(`فتح ${candidate.name} في Odoo`, `Open ${candidate.name} in Odoo`)}><ExternalLink size={14} /></a>}
+                  {candidate.url && <a href={candidate.url} target="_blank" rel="noreferrer noopener" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-faint hover:bg-surface-sunken hover:text-ink" aria-label={t(`فتح ${candidate.name} في Odoo`, `Open ${candidate.name} in Odoo`)}><ExternalLink size={14} /></a>}
                 </li>
               ))}
             </ul>

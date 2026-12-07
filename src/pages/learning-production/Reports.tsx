@@ -104,7 +104,7 @@ export function Reports() {
       ) : data ? (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className={cx('rounded-2xl border px-4 py-3', data.bottleneck ? 'border-amber-200 bg-status-warnBg' : 'border-surface-line bg-white')}>
+            <div className={cx('rounded-2xl border px-4 py-3', data.bottleneck ? 'border-warning-200 bg-status-warnBg' : 'border-surface-line bg-white')}>
               <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted">
                 <Hourglass size={14} aria-hidden="true" />
                 {t('lp.reports.bottleneck')}

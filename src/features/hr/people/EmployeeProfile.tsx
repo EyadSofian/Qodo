@@ -36,7 +36,7 @@ type ProfileTab = 'overview' | 'attendance' | 'leave' | 'records' | 'payroll';
 function Section({ icon: Icon, title, action, children }: { icon: typeof IdCard; title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <Card>
-      <SectionTitle title={<span className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[linear-gradient(135deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))] text-white shadow-[0_6px_14px_-8px_rgb(var(--hr-a1)/0.9)]"><Icon size={14} aria-hidden="true" /></span>{title}</span>} action={action} />
+      <SectionTitle title={<span className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-500 text-white"><Icon size={14} aria-hidden="true" /></span>{title}</span>} action={action} />
       {children}
     </Card>
   );
@@ -45,46 +45,37 @@ function Section({ icon: Icon, title, action, children }: { icon: typeof IdCard;
 /** A figure on a soft coloured tile. */
 function Tile({ label, value, danger = false }: { label: ReactNode; value: ReactNode; danger?: boolean }) {
   return (
-    <div className="rounded-2xl bg-[linear-gradient(135deg,rgb(var(--hr-a1)/0.08),rgb(var(--hr-a2)/0.05))] p-3 ring-1 ring-white/80">
-      <dt className="text-[11.5px] font-semibold text-slate-500">{label}</dt>
-      <dd className={cx('mt-0.5 text-[20px] font-extrabold tabular-nums', danger ? 'text-red-700' : 'text-navy')}>{value}</dd>
+    <div className="rounded-2xl bg-surface-bg p-3 ring-1 ring-surface-line">
+      <dt className="text-[11.5px] font-semibold text-neutral-500">{label}</dt>
+      <dd className={cx('mt-0.5 text-[20px] font-extrabold tabular-nums', danger ? 'text-danger-700' : 'text-ink')}>{value}</dd>
     </div>
   );
 }
 
 /** The person's own photo, blurred into the hero behind them. */
-function BlurredPhoto({ src }: { src: string }) {
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    setVisible(true);
-  }, [src]);
-  if (!visible) return null;
-  return <img src={src} alt="" aria-hidden="true" className="absolute inset-0 -z-10 h-full w-full scale-125 object-cover opacity-70 blur-2xl saturate-150" onError={() => setVisible(false)} />;
-}
-
 function OdooCard({ code }: { code: string }) {
   const { t, lang } = useHRText();
   const { data, loading } = useHRQuery<EmployeeOdooData>(hrApi.employeeOdoo(code));
-  if (loading && !data) return <Card><div className="h-24 animate-pulse rounded-2xl bg-white/60" /></Card>;
+  if (loading && !data) return <Card><div className="h-24 animate-pulse rounded-2xl bg-white" /></Card>;
   if (!data?.connected) return null;
   const odoo = data.employee;
   if (!odoo) {
     return (
       <Section icon={Cloud} title={t('من Odoo', 'From Odoo')}>
-        <p className="text-[12.5px] leading-6 text-slate-500">{t('لم يُعثر على هذا الموظف في Odoo بالكود أو البريد أو الاسم.', 'This employee was not found in Odoo by code, e-mail or name.')}</p>
+        <p className="text-[12.5px] leading-6 text-neutral-500">{t('لم يُعثر على هذا الموظف في Odoo بالكود أو البريد أو الاسم.', 'This employee was not found in Odoo by code, e-mail or name.')}</p>
       </Section>
     );
   }
   const manager = data.manager;
   return (
-    <Section icon={Cloud} title={t('من Odoo', 'From Odoo')} action={odoo.url ? <a href={odoo.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[rgb(var(--hr-a1))] hover:underline">{t('فتح في Odoo', 'Open in Odoo')}<ExternalLink size={13} aria-hidden="true" /></a> : null}>
+    <Section icon={Cloud} title={t('من Odoo', 'From Odoo')} action={odoo.url ? <a href={odoo.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-500 hover:underline">{t('فتح في Odoo', 'Open in Odoo')}<ExternalLink size={13} aria-hidden="true" /></a> : null}>
       {manager && (
-        <PersonLink code={manager.code} className="mb-4 flex items-center gap-3 rounded-2xl border border-white/80 bg-white/70 p-3">
+        <PersonLink code={manager.code} className="mb-4 flex items-center gap-3 rounded-2xl border border-surface-line bg-white p-3">
           <PersonAvatar name={personName(manager, lang)} photoUrl={manager.photoUrl} size={44} ring />
           <span className="min-w-0">
-            <span className="block text-[11.5px] font-semibold text-slate-500">{t('المدير المباشر في Odoo', 'Manager in Odoo')}</span>
-            <span className="block truncate text-[14px] font-bold text-navy">{personName(manager, lang)}</span>
-            <span className="hr-bidi block truncate text-[12px] text-slate-500">{manager.title || '—'}</span>
+            <span className="block text-[11.5px] font-semibold text-neutral-500">{t('المدير المباشر في Odoo', 'Manager in Odoo')}</span>
+            <span className="block truncate text-[14px] font-bold text-ink">{personName(manager, lang)}</span>
+            <span className="hr-bidi block truncate text-[12px] text-neutral-500">{manager.title || '—'}</span>
           </span>
         </PersonLink>
       )}
@@ -99,13 +90,13 @@ function OdooCard({ code }: { code: string }) {
       </dl>
       {(data.reports?.length ?? 0) > 0 && (
         <div className="mt-5">
-          <p className="mb-2 text-[12px] font-bold text-slate-500">{t(`فريقه المباشر (${data.reports!.length})`, `Direct reports (${data.reports!.length})`)}</p>
+          <p className="mb-2 text-[12px] font-bold text-neutral-500">{t(`فريقه المباشر (${data.reports!.length})`, `Direct reports (${data.reports!.length})`)}</p>
           <ul className="hr-stagger grid grid-cols-2 gap-2 sm:grid-cols-3">
             {data.reports!.map((person) => (
               <li key={person.code ?? person.nameEnglish}>
-                <PersonLink code={person.code} className="flex items-center gap-2 rounded-2xl border border-white/80 bg-white/70 p-2">
+                <PersonLink code={person.code} className="flex items-center gap-2 rounded-2xl border border-surface-line bg-white p-2">
                   <PersonAvatar name={personName(person, lang)} photoUrl={person.photoUrl} size={32} />
-                  <span className="min-w-0"><span className="hr-bidi block truncate text-[12.5px] font-semibold text-navy">{personName(person, lang)}</span><span className="hr-bidi block truncate text-[11px] text-slate-500">{person.title || '—'}</span></span>
+                  <span className="min-w-0"><span className="hr-bidi block truncate text-[12.5px] font-semibold text-ink">{personName(person, lang)}</span><span className="hr-bidi block truncate text-[11px] text-neutral-500">{person.title || '—'}</span></span>
                 </PersonLink>
               </li>
             ))}
@@ -123,17 +114,17 @@ function OdooTimeOff({ code }: { code: string }) {
   if (!timeOff?.connected) return null;
   const requests = timeOff.requests ?? [];
   const allocations = timeOff.allocations ?? [];
-  if (!requests.length && !allocations.length) return <p className="mt-4 rounded-2xl bg-white/60 px-3 py-2.5 text-[12.5px] text-slate-500">{t('لا توجد طلبات أو أرصدة في إجازات Odoo هذا العام.', 'No requests or allocations in Odoo time off this year.')}</p>;
+  if (!requests.length && !allocations.length) return <p className="mt-4 rounded-2xl bg-white px-3 py-2.5 text-[12.5px] text-neutral-500">{t('لا توجد طلبات أو أرصدة في إجازات Odoo هذا العام.', 'No requests or allocations in Odoo time off this year.')}</p>;
   return (
     <div className="mt-5 space-y-4">
       {allocations.length > 0 && (
         <div>
-          <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-slate-500"><Cloud size={13} aria-hidden="true" />{t('أرصدة Odoo', 'Odoo allocations')}</p>
+          <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-neutral-500"><Cloud size={13} aria-hidden="true" />{t('أرصدة Odoo', 'Odoo allocations')}</p>
           <ul className="space-y-2">
             {allocations.map((allocation) => (
-              <li key={allocation.id} className="rounded-2xl bg-white/70 p-3 ring-1 ring-white/80">
-                <div className="flex items-center justify-between gap-2"><LeaveTypeChip type={allocation.type} /><span className="text-[12.5px] font-bold tabular-nums text-navy">{t(`${num(allocation.remaining, 'ar', 1)} متبقٍ من ${num(allocation.days, 'ar', 1)}`, `${num(allocation.remaining, 'en', 1)} left of ${num(allocation.days, 'en', 1)}`)}</span></div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200/70"><span className="block h-full rounded-full bg-[linear-gradient(90deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))]" style={{ width: `${allocation.days ? Math.min(100, (allocation.taken / allocation.days) * 100) : 0}%` }} /></div>
+              <li key={allocation.id} className="rounded-2xl bg-white p-3 ring-1 ring-surface-line">
+                <div className="flex items-center justify-between gap-2"><LeaveTypeChip type={allocation.type} /><span className="text-[12.5px] font-bold tabular-nums text-ink">{t(`${num(allocation.remaining, 'ar', 1)} متبقٍ من ${num(allocation.days, 'ar', 1)}`, `${num(allocation.remaining, 'en', 1)} left of ${num(allocation.days, 'en', 1)}`)}</span></div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-neutral-200/70"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${allocation.days ? Math.min(100, (allocation.taken / allocation.days) * 100) : 0}%` }} /></div>
               </li>
             ))}
           </ul>
@@ -141,7 +132,7 @@ function OdooTimeOff({ code }: { code: string }) {
       )}
       {requests.length > 0 && (
         <div>
-          <p className="mb-1 flex items-center gap-1.5 text-[12px] font-bold text-slate-500"><Cloud size={13} aria-hidden="true" />{t('طلبات الإجازة في Odoo', 'Time-off requests in Odoo')}</p>
+          <p className="mb-1 flex items-center gap-1.5 text-[12px] font-bold text-neutral-500"><Cloud size={13} aria-hidden="true" />{t('طلبات الإجازة في Odoo', 'Time-off requests in Odoo')}</p>
           <ul className="-mx-2.5">{requests.slice(0, 8).map((leave) => <li key={leave.id}><LeaveRow leave={leave} /></li>)}</ul>
         </div>
       )}
@@ -157,25 +148,25 @@ function LeaveBalances({ employee, onOpen }: { employee: HREmployeeProfile; onOp
   const pending = data?.connected ? (data.timeOff?.requests ?? []).filter((leave) => leave.state === 'confirm' || leave.state === 'validate1') : [];
   if (!employee.leave && !allocations.length) return null;
   return (
-    <Section icon={CalendarDays} title={t('رصيد الإجازات', 'Leave left')} action={<button type="button" className="text-[12.5px] font-semibold text-[rgb(var(--hr-a1))] hover:underline" onClick={onOpen}>{t('كل الإجازات', 'All leave')}</button>}>
+    <Section icon={CalendarDays} title={t('رصيد الإجازات', 'Leave left')} action={<button type="button" className="text-[12.5px] font-semibold text-brand-500 hover:underline" onClick={onOpen}>{t('كل الإجازات', 'All leave')}</button>}>
       <ul className="space-y-2.5">
         {employee.leave && employee.leave.availableNow !== null && (
-          <li className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
-            <span className="text-[12.5px] font-semibold text-slate-700">{t('المتاح الآن (ملف الإجازات)', 'Available now (leave workbook)')}</span>
-            <b className={cx('text-[18px] font-extrabold tabular-nums', Number(employee.leave.availableNow) < 0 ? 'text-rose-700' : 'text-navy')}>{num(employee.leave.availableNow, lang, 1)}</b>
+          <li className="flex items-center justify-between gap-3 rounded-2xl bg-neutral-50 px-3 py-2.5 ring-1 ring-neutral-200/70">
+            <span className="text-[12.5px] font-semibold text-neutral-700">{t('المتاح الآن (ملف الإجازات)', 'Available now (leave workbook)')}</span>
+            <b className={cx('text-[18px] font-extrabold tabular-nums', Number(employee.leave.availableNow) < 0 ? 'text-danger-700' : 'text-ink')}>{num(employee.leave.availableNow, lang, 1)}</b>
           </li>
         )}
         {allocations.map((allocation) => (
-          <li key={allocation.id} className="rounded-2xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
+          <li key={allocation.id} className="rounded-2xl bg-neutral-50 px-3 py-2.5 ring-1 ring-neutral-200/70">
             <div className="flex items-center justify-between gap-2">
               <LeaveTypeChip type={allocation.type} />
-              <span className="text-[12.5px] text-slate-600"><b className="text-[16px] font-extrabold tabular-nums text-navy">{num(allocation.remaining, lang, 1)}</b> {t(`متبقٍ من ${num(allocation.days, lang, 1)}`, `left of ${num(allocation.days, lang, 1)}`)}</span>
+              <span className="text-[12.5px] text-neutral-600"><b className="text-[16px] font-extrabold tabular-nums text-ink">{num(allocation.remaining, lang, 1)}</b> {t(`متبقٍ من ${num(allocation.days, lang, 1)}`, `left of ${num(allocation.days, lang, 1)}`)}</span>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"><span className="block h-full rounded-full bg-[rgb(var(--hr-a1))]" style={{ width: `${allocation.days ? Math.min(100, (allocation.taken / allocation.days) * 100) : 0}%` }} /></div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-200"><span className="block h-full rounded-full bg-[rgb(var(--hr-a1))]" style={{ width: `${allocation.days ? Math.min(100, (allocation.taken / allocation.days) * 100) : 0}%` }} /></div>
           </li>
         ))}
       </ul>
-      {pending.length > 0 && <p className="mt-3 text-[12px] font-semibold text-amber-800">{t(`${num(pending.length, lang)} طلب إجازة قيد الاعتماد`, `${num(pending.length, lang)} leave request(s) awaiting approval`)}</p>}
+      {pending.length > 0 && <p className="mt-3 text-[12px] font-semibold text-warning-800">{t(`${num(pending.length, lang)} طلب إجازة قيد الاعتماد`, `${num(pending.length, lang)} leave request(s) awaiting approval`)}</p>}
     </Section>
   );
 }
@@ -333,33 +324,28 @@ export function EmployeeProfile() {
 
   return (
     <div className="space-y-6">
-      <header className="relative isolate overflow-hidden rounded-[28px] text-white shadow-[0_18px_40px_-28px_rgb(15_23_42/0.6)]" style={{ backgroundImage: 'linear-gradient(135deg, rgb(var(--hr-a1)), rgb(var(--hr-a2)))' }}>
-        <BlurredPhoto src={`${photo}?size=512`} />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgb(11_37_69/0.15)_0%,rgb(11_37_69/0.55)_100%)]" aria-hidden="true" />
-        <div aria-hidden="true" className="pointer-events-none absolute -end-16 -top-20 -z-10 h-64 w-64 rounded-full bg-white/10" />
-        <div className="relative p-5 sm:p-7">
-          <button type="button" onClick={() => navigate(-1)} className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[12.5px] font-semibold text-white ring-1 ring-white/25 backdrop-blur transition-colors hover:bg-white/25"><Back size={14} aria-hidden="true" />{t('رجوع', 'Back')}</button>
-          <div className="mt-5 flex flex-col gap-5 sm:flex-row sm:items-end">
-            <PersonAvatar name={name} photoUrl={photo} size={112} ring className="shadow-[0_18px_40px_-16px_rgb(0_0_0/0.6)]" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[12px] font-semibold ring-1 ring-white/25">#{employee.employeeCode}</span>
-                <span className={cx('rounded-full px-2.5 py-0.5 text-[11.5px] font-bold', employee.status === 'active' ? 'bg-emerald-400/90 text-emerald-950' : 'bg-white/25 text-white')}>{employee.status === 'active' ? t('نشط', 'Active') : employee.status === 'inactive' ? t('غير نشط', 'Inactive') : t('غير محدد', 'Unknown')}</span>
-                {odooOnly && <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/90 px-2.5 py-0.5 text-[11.5px] font-bold"><Cloud size={12} aria-hidden="true" />{t('في Odoo فقط', 'Odoo only')}</span>}
-                {attendanceOn && <TodayChip data={attendance.data} />}
-              </div>
-              <h1 className="hr-bidi mt-2 truncate text-[28px] font-extrabold tracking-tight drop-shadow-sm sm:text-[34px]">{name}</h1>
-              <p className="mt-1 text-[14px] text-white/85">{[employee.title, employee.department || employee.sector].filter(Boolean).join(' · ') || '—'}</p>
-              {employee.directManager && <p className="mt-1 text-[12.5px] text-white/70">{t('المدير المباشر:', 'Direct manager:')} {employee.directManager}</p>}
+      <header className="hr-glass relative rounded-3xl p-5 sm:p-7">
+        <button type="button" onClick={() => navigate(-1)} className="inline-flex items-center gap-1.5 rounded-full border border-surface-line bg-white px-3 py-1 text-[12.5px] font-semibold text-ink-muted transition-colors hover:border-brand-200 hover:text-brand-600"><Back size={14} aria-hidden="true" />{t('رجوع', 'Back')}</button>
+        <div className="mt-5 flex flex-col gap-5 sm:flex-row sm:items-end">
+          <PersonAvatar name={name} photoUrl={photo} size={112} ring />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 font-mono text-[12px] font-semibold text-ink-muted">#{employee.employeeCode}</span>
+              <span className={cx('rounded-full px-2.5 py-0.5 text-[11.5px] font-bold', employee.status === 'active' ? 'bg-success-50 text-success-700' : 'bg-neutral-100 text-ink-muted')}>{employee.status === 'active' ? t('نشط', 'Active') : employee.status === 'inactive' ? t('غير نشط', 'Inactive') : t('غير محدد', 'Unknown')}</span>
+              {odooOnly && <span className="inline-flex items-center gap-1 rounded-full bg-secondary-50 px-2.5 py-0.5 text-[11.5px] font-bold text-secondary-700"><Cloud size={12} aria-hidden="true" />{t('في Odoo فقط', 'Odoo only')}</span>}
+              {attendanceOn && <TodayChip data={attendance.data} />}
             </div>
-            {canManage && !odooOnly && <div className="hr-on-color"><button type="button" className="btn-primary btn-sm" onClick={() => setEditing('master')}><Pencil size={15} />{t('تعديل الملف', 'Edit profile')}</button></div>}
+            <h1 className="hr-bidi mt-2 truncate text-[28px] font-extrabold tracking-tight text-ink sm:text-[32px]">{name}</h1>
+            <p className="mt-1 text-[14px] text-ink-muted">{[employee.title, employee.department || employee.sector].filter(Boolean).join(' · ') || '—'}</p>
+            {employee.directManager && <p className="mt-1 text-[12.5px] text-ink-faint">{t('المدير المباشر:', 'Direct manager:')} {employee.directManager}</p>}
           </div>
+          {canManage && !odooOnly && <div><button type="button" className="btn-primary btn-sm" onClick={() => setEditing('master')}><Pencil size={15} />{t('تعديل الملف', 'Edit profile')}</button></div>}
         </div>
       </header>
 
       {odooOnly && (
-        <p className="hr-glass flex items-start gap-3 rounded-3xl px-4 py-3.5 text-[13px] leading-6 text-violet-900">
-          <Cloud size={18} className="mt-0.5 shrink-0 text-violet-600" aria-hidden="true" />
+        <p className="hr-glass flex items-start gap-3 rounded-3xl px-4 py-3.5 text-[13px] leading-6 text-secondary-900">
+          <Cloud size={18} className="mt-0.5 shrink-0 text-secondary-600" aria-hidden="true" />
           {t('هذا الموظف يعمل في Odoo لكنه غير موجود في ملف الموظفين (Excel) بعد، فبيانات الهوية والراتب والمستندات فارغة. أضفه لملف HR برقم التسجيل نفسه وسيرتبط تلقائياً.', 'This employee works in Odoo but is not in the HR employee file (Excel) yet, so identity, payroll and documents are empty. Add them to the HR file with the same registration number and they link automatically.')}
         </p>
       )}
@@ -394,14 +380,14 @@ export function EmployeeProfile() {
           <aside className="hr-stagger min-w-0 space-y-5">
             <LeaveBalances employee={employee} onOpen={() => setTab('leave')} />
           {!odooOnly && <Section icon={FileCheck2} title={t('اكتمال المستندات', 'Documents')}>
-            <div className="flex items-end justify-between"><span className="text-[12px] font-semibold text-slate-500">{t('مكتمل', 'Complete')}</span><b className="text-[24px] font-extrabold tabular-nums text-navy">{docsRate}%</b></div>
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-200/70"><span className={cx('block h-full rounded-full transition-[width] duration-700', docsRate >= 100 ? 'bg-gradient-to-r from-emerald-400 to-green-600' : 'bg-gradient-to-r from-amber-400 to-orange-500')} style={{ width: `${Math.min(100, docsRate)}%` }} /></div>
+            <div className="flex items-end justify-between"><span className="text-[12px] font-semibold text-neutral-500">{t('مكتمل', 'Complete')}</span><b className="text-[24px] font-extrabold tabular-nums text-ink">{docsRate}%</b></div>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-neutral-200/70"><span className={cx('block h-full rounded-full transition-[width] duration-700', docsRate >= 100 ? 'bg-success-400' : 'bg-warning-400')} style={{ width: `${Math.min(100, docsRate)}%` }} /></div>
             <ul className="mt-3 grid grid-cols-2 gap-1.5">
-              {documents.map(([key, value]) => <li key={key} className={cx('flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-[11.5px] font-semibold', value ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100' : 'bg-white/60 text-slate-400 ring-1 ring-white/80')}>{value ? <Check size={12} aria-hidden="true" /> : <span aria-hidden="true">—</span>}<span className="truncate">{DOCUMENT_LABEL[key] ? pick(DOCUMENT_LABEL[key]) : key}</span><span className="sr-only">{value ? t('موجود', 'on file') : t('ناقص', 'missing')}</span></li>)}
+              {documents.map(([key, value]) => <li key={key} className={cx('flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-[11.5px] font-semibold', value ? 'bg-success-50 text-success-700 ring-1 ring-success-100' : 'bg-white text-neutral-400 ring-1 ring-surface-line')}>{value ? <Check size={12} aria-hidden="true" /> : <span aria-hidden="true">—</span>}<span className="truncate">{DOCUMENT_LABEL[key] ? pick(DOCUMENT_LABEL[key]) : key}</span><span className="sr-only">{value ? t('موجود', 'on file') : t('ناقص', 'missing')}</span></li>)}
             </ul>
           </Section>}
           {!odooOnly && <Section icon={Link2} title={t('حساب Qodo', 'Qodo account')}>
-            {canManage && dashboard.data ? <AccountLink employee={employee} accounts={dashboard.data.accounts} onSaved={() => void reload()} /> : <p className="text-[12.5px] text-slate-500">{employee.linkedUserId ? t('مربوط بحساب دخول.', 'Linked to a sign-in account.') : t('غير مربوط بحساب دخول.', 'Not linked to a sign-in account.')}</p>}
+            {canManage && dashboard.data ? <AccountLink employee={employee} accounts={dashboard.data.accounts} onSaved={() => void reload()} /> : <p className="text-[12.5px] text-neutral-500">{employee.linkedUserId ? t('مربوط بحساب دخول.', 'Linked to a sign-in account.') : t('غير مربوط بحساب دخول.', 'Not linked to a sign-in account.')}</p>}
           </Section>}
           </aside>
         </div>
@@ -414,19 +400,19 @@ export function EmployeeProfile() {
           <Section icon={CalendarDays} title={t('الإجازات والأرصدة', 'Leave & balances')} action={access?.personnel ? <LinkArrow to="/hr/personnel/leave">{t('كل الإجازات', 'All leave')}</LinkArrow> : null}>
             {employee.leave ? (
               <div className="space-y-4">
-                <p className="text-[12px] font-bold text-slate-500">{t('من ملف الإجازات', 'From the leave workbook')}</p>
+                <p className="text-[12px] font-bold text-neutral-500">{t('من ملف الإجازات', 'From the leave workbook')}</p>
                 <dl className="grid grid-cols-3 gap-3">
                   <Tile label={t('المتاح الآن', 'Available now')} value={employee.leave.availableNow === null ? '—' : num(employee.leave.availableNow, lang, 1)} danger={Number(employee.leave.availableNow) < 0} />
                   <Tile label={t('سنوي مستخدم', 'Annual used')} value={employee.leave.annualUsed === null ? '—' : num(employee.leave.annualUsed, lang, 1)} />
                   <Tile label={t('مرضي متبقٍ', 'Sick remaining')} value={employee.leave.sickRemaining === null ? '—' : num(employee.leave.sickRemaining, lang, 1)} />
                 </dl>
                 {(employee.leave.records?.length ?? 0) > 0 && (
-                  <ul className="divide-y divide-slate-200/60 rounded-2xl bg-white/60 ring-1 ring-white/80">
-                    {employee.leave.records!.slice(0, 8).map((record) => <li key={record.id} className="flex items-center justify-between gap-3 px-3 py-2 text-[12.5px]"><span className="font-semibold text-navy">{record.code}</span><span className="text-slate-500">{num(record.days, lang, 1)} · {date(record.date, lang)}</span></li>)}
+                  <ul className="divide-y divide-neutral-200/60 rounded-2xl bg-white ring-1 ring-surface-line">
+                    {employee.leave.records!.slice(0, 8).map((record) => <li key={record.id} className="flex items-center justify-between gap-3 px-3 py-2 text-[12.5px]"><span className="font-semibold text-ink">{record.code}</span><span className="text-neutral-500">{num(record.days, lang, 1)} · {date(record.date, lang)}</span></li>)}
                   </ul>
                 )}
               </div>
-            ) : !odooOnly ? <p className="rounded-2xl bg-white/60 px-3 py-2.5 text-[12.5px] text-slate-500">{t('لا يوجد رصيد في ملف الإجازات لهذا الكود.', 'The leave workbook has no balance for this code.')}</p> : null}
+            ) : !odooOnly ? <p className="rounded-2xl bg-white px-3 py-2.5 text-[12.5px] text-neutral-500">{t('لا يوجد رصيد في ملف الإجازات لهذا الكود.', 'The leave workbook has no balance for this code.')}</p> : null}
             <OdooTimeOff code={employee.employeeCode} />
           </Section>
         </div>
@@ -464,7 +450,7 @@ export function EmployeeProfile() {
               {cases.length ? (
                 <ul className="space-y-2">
                   {cases.map((item) => (
-                    <li key={item.id}><Link to={`/hr/personnel/${item.type === 'onboarding' ? 'onboarding' : item.type === 'clearance' ? 'clearance' : item.type === 'leave' ? 'leave' : 'requests'}?case=${encodeURIComponent(item.id)}`} className="hr-lift flex items-center justify-between gap-3 rounded-2xl border border-white/80 bg-white/60 px-3 py-2.5"><span className="text-[13px] font-semibold text-navy">{pick(PERSONNEL_TYPE_LABEL[item.type])}</span><Badge tone={item.status === 'done' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'info'}>{pick(PERSONNEL_STATUS_LABEL[item.status])}</Badge></Link></li>
+                    <li key={item.id}><Link to={`/hr/personnel/${item.type === 'onboarding' ? 'onboarding' : item.type === 'clearance' ? 'clearance' : item.type === 'leave' ? 'leave' : 'requests'}?case=${encodeURIComponent(item.id)}`} className="hr-lift flex items-center justify-between gap-3 rounded-2xl border border-surface-line bg-white px-3 py-2.5"><span className="text-[13px] font-semibold text-ink">{pick(PERSONNEL_TYPE_LABEL[item.type])}</span><Badge tone={item.status === 'done' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'info'}>{pick(PERSONNEL_STATUS_LABEL[item.status])}</Badge></Link></li>
                   ))}
                 </ul>
               ) : <p className="text-[12.5px] text-ink-faint">{t('لا توجد طلبات.', 'No cases.')}</p>}
@@ -480,15 +466,15 @@ export function EmployeeProfile() {
             </dl>
           </Section>}
           {!odooOnly && <Section icon={FileCheck2} title={t('اكتمال المستندات', 'Documents')}>
-            <div className="flex items-end justify-between"><span className="text-[12px] font-semibold text-slate-500">{t('مكتمل', 'Complete')}</span><b className="text-[24px] font-extrabold tabular-nums text-navy">{docsRate}%</b></div>
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-200/70"><span className={cx('block h-full rounded-full transition-[width] duration-700', docsRate >= 100 ? 'bg-gradient-to-r from-emerald-400 to-green-600' : 'bg-gradient-to-r from-amber-400 to-orange-500')} style={{ width: `${Math.min(100, docsRate)}%` }} /></div>
+            <div className="flex items-end justify-between"><span className="text-[12px] font-semibold text-neutral-500">{t('مكتمل', 'Complete')}</span><b className="text-[24px] font-extrabold tabular-nums text-ink">{docsRate}%</b></div>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-neutral-200/70"><span className={cx('block h-full rounded-full transition-[width] duration-700', docsRate >= 100 ? 'bg-success-400' : 'bg-warning-400')} style={{ width: `${Math.min(100, docsRate)}%` }} /></div>
             <ul className="mt-3 grid grid-cols-2 gap-1.5">
-              {documents.map(([key, value]) => <li key={key} className={cx('flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-[11.5px] font-semibold', value ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100' : 'bg-white/60 text-slate-400 ring-1 ring-white/80')}>{value ? <Check size={12} aria-hidden="true" /> : <span aria-hidden="true">—</span>}<span className="truncate">{DOCUMENT_LABEL[key] ? pick(DOCUMENT_LABEL[key]) : key}</span><span className="sr-only">{value ? t('موجود', 'on file') : t('ناقص', 'missing')}</span></li>)}
+              {documents.map(([key, value]) => <li key={key} className={cx('flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-[11.5px] font-semibold', value ? 'bg-success-50 text-success-700 ring-1 ring-success-100' : 'bg-white text-neutral-400 ring-1 ring-surface-line')}>{value ? <Check size={12} aria-hidden="true" /> : <span aria-hidden="true">—</span>}<span className="truncate">{DOCUMENT_LABEL[key] ? pick(DOCUMENT_LABEL[key]) : key}</span><span className="sr-only">{value ? t('موجود', 'on file') : t('ناقص', 'missing')}</span></li>)}
             </ul>
           </Section>}
           <Section icon={Database} title={t('مصادر الملف', 'Sources')}>
             <ul className="grid grid-cols-2 gap-1.5">
-              {Object.entries(employee.sources).map(([source, present]) => <li key={source} className={cx('rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold ring-1', present ? 'bg-[rgb(var(--hr-a1)/0.1)] text-[rgb(var(--hr-a1))] ring-[rgb(var(--hr-a1)/0.2)]' : 'bg-white/60 text-slate-400 ring-white/80')}>{present ? '✓' : '—'} {source}</li>)}
+              {Object.entries(employee.sources).map(([source, present]) => <li key={source} className={cx('rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold ring-1', present ? 'bg-brand-50 text-brand-500 ring-brand-200' : 'bg-white text-neutral-400 ring-surface-line')}>{present ? '✓' : '—'} {source}</li>)}
             </ul>
           </Section>
           </aside>

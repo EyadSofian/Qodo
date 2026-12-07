@@ -39,7 +39,7 @@ function Score({ value, hint }: { value: number | null | undefined; hint?: strin
   const tone = scoreTone(value);
   return (
     <span className="inline-flex flex-col">
-      <span className={cx('font-bold tabular-nums', tone === 'critical' ? 'text-red-700' : tone === 'warning' ? 'text-amber-700' : tone === 'success' ? 'text-emerald-700' : 'text-navy')}>{pct(value, lang)}</span>
+      <span className={cx('font-bold tabular-nums', tone === 'critical' ? 'text-danger-700' : tone === 'warning' ? 'text-warning-700' : tone === 'success' ? 'text-success-700' : 'text-ink')}>{pct(value, lang)}</span>
       {hint && <span className="text-[11px] text-ink-faint">{hint}</span>}
     </span>
   );
@@ -95,7 +95,7 @@ function ReviewDialog({ code, quarter, onClose }: { code: string; quarter: strin
       title={t(`تقييم ${quarterLabel(quarter, 'ar')} — ${name}`, `${quarterLabel(quarter, 'en')} review — ${name}`)}
       footer={editable ? (
         <>
-          <span className="me-auto text-[12.5px] font-semibold text-[#5A6C82]">{t(`${answered}/${criteria.length} معايير · ${num(got, lang)} من ${num(total, lang)}`, `${answered}/${criteria.length} criteria · ${num(got, lang)} of ${num(total, lang)}`)}</span>
+          <span className="me-auto text-[12.5px] font-semibold text-[#727272]">{t(`${answered}/${criteria.length} معايير · ${num(got, lang)} من ${num(total, lang)}`, `${answered}/${criteria.length} criteria · ${num(got, lang)} of ${num(total, lang)}`)}</span>
           <button type="button" className="btn-ghost" disabled={Boolean(saving)} onClick={() => void save(false)}>{saving === 'draft' ? <Spinner size={16} /> : null}{t('حفظ مسودة', 'Save draft')}</button>
           <button type="button" className="btn-primary" disabled={Boolean(saving) || answered !== criteria.length} onClick={() => void save(true)}>{saving === 'final' ? <Spinner size={16} /> : <Check size={16} />}{t('اعتماد نهائي', 'Finalise')}</button>
         </>
@@ -104,18 +104,18 @@ function ReviewDialog({ code, quarter, onClose }: { code: string; quarter: strin
       {error && !data ? <ErrorBlock error={error} /> : loading && !data ? <div className="grid place-items-center py-10"><Spinner /></div> : data ? (
         <div className="space-y-4">
           {!editable && (
-            <p className="flex items-center gap-2 rounded-xl bg-[#F6F8FB] px-3 py-2.5 text-[12.5px] text-[#5A6C82]">
+            <p className="flex items-center gap-2 rounded-xl bg-[#F5F5F5] px-3 py-2.5 text-[12.5px] text-[#727272]">
               <Lock size={14} aria-hidden="true" />
               {data.review.status === 'final' ? t(`معتمد ${data.review.finalizedAt ? dateTime(data.review.finalizedAt, lang) : ''} — لا يُعدَّل.`, `Final ${data.review.finalizedAt ? dateTime(data.review.finalizedAt, lang) : ''} — it cannot change.`) : t('للعرض فقط.', 'Read only.')}
             </p>
           )}
-          <p className="text-[12.5px] leading-6 text-[#5A6C82]">{t('المعايير محفوظة مع التقييم نفسه، فتغيير المعايير في الإعدادات لا يعيد حساب ربع سابق.', 'The criteria are stored with the review itself, so changing them in settings never rescores a past quarter.')}</p>
+          <p className="text-[12.5px] leading-6 text-[#727272]">{t('المعايير محفوظة مع التقييم نفسه، فتغيير المعايير في الإعدادات لا يعيد حساب ربع سابق.', 'The criteria are stored with the review itself, so changing them in settings never rescores a past quarter.')}</p>
           <ul className="space-y-3">
             {criteria.map((criterion) => (
-              <li key={criterion.id} className="rounded-xl border border-[#EEF2F7] p-3">
+              <li key={criterion.id} className="rounded-xl border border-[#F2F5FA] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor={`score-${criterion.id}`} className="text-[13px] font-bold text-navy">{pick(criterion)}</label>
-                  <span className="flex items-center gap-1.5 text-[12px] text-[#5A6C82]">
+                  <label htmlFor={`score-${criterion.id}`} className="text-[13px] font-bold text-ink">{pick(criterion)}</label>
+                  <span className="flex items-center gap-1.5 text-[12px] text-[#727272]">
                     <input id={`score-${criterion.id}`} className="field !w-20 !py-1.5 text-center" type="number" min={0} max={criterion.max} step="any" inputMode="decimal" disabled={!editable} value={scores[criterion.id] ?? ''} onChange={(event) => setScores((current) => ({ ...current, [criterion.id]: event.target.value }))} />
                     / {num(criterion.max, lang)}
                   </span>
@@ -160,7 +160,7 @@ function Overview({ data, onReview }: { data: PerformanceData; onReview: (code: 
   const average = generals.length ? generals.reduce((sum, value) => sum + value, 0) / generals.length : null;
 
   const columns: Array<Column<PerformanceRow & { id: string }>> = [
-    { key: 'name', header: t('الموظف', 'Employee'), sort: (row) => pick(row.name), cell: (row) => access?.performanceOnly ? <span><span className="block truncate font-semibold text-navy">{pick(row.name)}</span><span className="block truncate text-[11.5px] text-[#5A6C82]">{[row.title, row.department].filter(Boolean).join(' · ')}</span></span> : <Link to={`/hr/people/${encodeURIComponent(row.employeeCode)}`} onClick={(event) => event.stopPropagation()} className="min-w-0"><span className="block truncate font-semibold text-navy hover:text-brand-700">{pick(row.name)}</span><span className="block truncate text-[11.5px] text-[#5A6C82]">{[row.title, row.department].filter(Boolean).join(' · ') || `#${row.employeeCode}`}</span></Link> },
+    { key: 'name', header: t('الموظف', 'Employee'), sort: (row) => pick(row.name), cell: (row) => access?.performanceOnly ? <span><span className="block truncate font-semibold text-ink">{pick(row.name)}</span><span className="block truncate text-[11.5px] text-[#727272]">{[row.title, row.department].filter(Boolean).join(' · ')}</span></span> : <Link to={`/hr/people/${encodeURIComponent(row.employeeCode)}`} onClick={(event) => event.stopPropagation()} className="min-w-0"><span className="block truncate font-semibold text-ink hover:text-brand-700">{pick(row.name)}</span><span className="block truncate text-[11.5px] text-[#727272]">{[row.title, row.department].filter(Boolean).join(' · ') || `#${row.employeeCode}`}</span></Link> },
     { key: 'general', header: t('KPI العام', 'General KPI'), sort: (row) => row.general?.percent ?? null, cell: (row) => <Score value={row.general?.percent} hint={row.general ? monthLabel(row.general.period, lang) : undefined} /> },
     { key: 'recruitment', header: t('KPI التوظيف', 'Recruitment KPI'), sort: (row) => row.recruitment?.percent ?? null, cell: (row) => (row.recruitment ? access?.performanceOnly ? <Score value={row.recruitment.percent} /> : <Link to={`/hr/recruitment/kpi?recruiter=${encodeURIComponent(row.employeeCode)}&period=${data.period}`} onClick={(event) => event.stopPropagation()} className="hover:underline"><Score value={row.recruitment.percent} /></Link> : <span className="text-ink-faint">—</span>) },
     { key: 'tasks', header: t('تقييم المهام', 'Task scores'), sort: (row) => row.tasks.average, cell: (row) => <Score value={row.tasks.average} hint={row.tasks.count ? t(`${row.tasks.count} مهمة`, `${row.tasks.count} tasks`) : undefined} /> },
@@ -191,7 +191,7 @@ function Overview({ data, onReview }: { data: PerformanceData; onReview: (code: 
           <option value="">{t('كل الأقسام', 'All departments')}</option>
           {departments.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
         </select>
-        {lowOnly && <button type="button" className="chip self-start bg-amber-50 text-amber-800 sm:self-auto" onClick={() => set('filter', '')}>{t(`أقل من ${LOW}% ✕`, `Below ${LOW}% ✕`)}</button>}
+        {lowOnly && <button type="button" className="chip self-start bg-warning-50 text-warning-800 sm:self-auto" onClick={() => set('filter', '')}>{t(`أقل من ${LOW}% ✕`, `Below ${LOW}% ✕`)}</button>}
       </div>
       <DataTable
         rows={rows}
@@ -215,7 +215,7 @@ function Reviews({ data, onReview }: { data: PerformanceData; onReview: (code: s
     .map((row) => ({ ...row, id: row.employeeCode }));
   const final = data.rows.filter((row) => row.review?.status === 'final').length;
   const columns: Array<Column<PerformanceRow & { id: string }>> = [
-    { key: 'name', header: t('الموظف', 'Employee'), sort: (row) => pick(row.name), cell: (row) => <span className="min-w-0"><span className="block truncate font-semibold text-navy">{pick(row.name)}</span><span className="block truncate text-[11.5px] text-[#5A6C82]">{[row.title, row.department].filter(Boolean).join(' · ')}</span></span> },
+    { key: 'name', header: t('الموظف', 'Employee'), sort: (row) => pick(row.name), cell: (row) => <span className="min-w-0"><span className="block truncate font-semibold text-ink">{pick(row.name)}</span><span className="block truncate text-[11.5px] text-[#727272]">{[row.title, row.department].filter(Boolean).join(' · ')}</span></span> },
     { key: 'status', header: t('الحالة', 'Status'), sort: (row) => row.review?.status ?? '', cell: (row) => (row.review ? <Badge tone={row.review.status === 'final' ? 'success' : 'warning'}>{row.review.status === 'final' ? t('معتمد', 'Final') : t(`مسودة ${row.review.answered}/${row.review.total}`, `Draft ${row.review.answered}/${row.review.total}`)}</Badge> : <Badge tone="neutral">{t('لم يبدأ', 'Not started')}</Badge>) },
     { key: 'score', header: t('النتيجة', 'Score'), sort: (row) => row.review?.percent ?? null, cell: (row) => <Score value={row.review?.percent} /> },
     { key: 'action', header: '', align: 'end', cell: (row) => <span className="text-[12.5px] font-semibold text-brand-700">{row.review?.status === 'final' ? t('عرض', 'View') : data.canReview ? t('تقييم', 'Review') : t('عرض', 'View')}</span> },
@@ -223,10 +223,10 @@ function Reviews({ data, onReview }: { data: PerformanceData; onReview: (code: s
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-[#5A6C82]">{t(`${num(final, lang)} من ${num(data.rows.length, lang)} تقييماً معتمداً في ${quarterLabel(data.quarter, 'ar')}.`, `${num(final, lang)} of ${num(data.rows.length, lang)} reviews final for ${quarterLabel(data.quarter, 'en')}.`)}</p>
-        <div className="flex gap-1 rounded-xl border border-[#E6ECF3] bg-white p-1" role="group" aria-label={t('عرض', 'Show')}>
+        <p className="text-[13px] text-[#727272]">{t(`${num(final, lang)} من ${num(data.rows.length, lang)} تقييماً معتمداً في ${quarterLabel(data.quarter, 'ar')}.`, `${num(final, lang)} of ${num(data.rows.length, lang)} reviews final for ${quarterLabel(data.quarter, 'en')}.`)}</p>
+        <div className="flex gap-1 rounded-xl border border-[#EEEEEE] bg-white p-1" role="group" aria-label={t('عرض', 'Show')}>
           {([['pending', t('لم تُعتمد', 'Not final')], ['final', t('معتمدة', 'Final')], ['all', t('الكل', 'All')]] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)} className={cx('rounded-lg px-3 py-1.5 text-[12.5px] font-semibold', show === id ? 'bg-navy text-white' : 'text-[#5A6C82] hover:bg-[#F6F8FB]')}>{label}</button>
+            <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)} className={cx('rounded-lg px-3 py-1.5 text-[12.5px] font-semibold', show === id ? 'bg-brand-500 text-white' : 'text-[#727272] hover:bg-[#F5F5F5]')}>{label}</button>
           ))}
         </div>
       </div>

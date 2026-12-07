@@ -159,8 +159,8 @@ export function ProjectsPortfolio() {
                           <span
                             className="chip"
                             style={{
-                              backgroundColor: `${project.statusColor ?? '#64748B'}1A`,
-                              color: project.statusColor ?? '#64748B',
+                              backgroundColor: `${project.statusColor ?? '#727272'}1A`,
+                              color: project.statusColor ?? '#727272',
                             }}
                           >
                             {project.statusLabel ? pick(project.statusLabel) : project.status}

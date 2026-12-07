@@ -32,9 +32,9 @@ interface Board {
 function JobRow({ job, canAssign, onAssign, odooConnected }: { job: BoardJob; canAssign: boolean; onAssign: () => void; odooConnected: boolean }) {
   const { t } = useHRText();
   return (
-    <li className="grid grid-cols-1 items-center gap-3 rounded-xl border border-[#EEF2F7] px-3.5 py-2.5 sm:grid-cols-[minmax(0,1.3fr)_auto_minmax(0,1fr)_auto]">
+    <li className="grid grid-cols-1 items-center gap-3 rounded-xl border border-[#F2F5FA] px-3.5 py-2.5 sm:grid-cols-[minmax(0,1.3fr)_auto_minmax(0,1fr)_auto]">
       <Link to={`/hr/recruitment/requests/${encodeURIComponent(job.id)}`} className="min-w-0 hover:underline">
-        <p className="hr-bidi truncate text-[13px] font-bold text-navy">{job.title}</p>
+        <p className="hr-bidi truncate text-[13px] font-bold text-ink">{job.title}</p>
         <p className="truncate text-[11.5px] text-ink-faint">{job.reference} · {job.department || '—'}</p>
       </Link>
       <div className="flex flex-wrap gap-1.5"><PriorityBadge priority={job.priority} />{job.status !== 'hiring' && <StatusBadge status={job.status} />}<JobOrigin job={job} odooConnected={odooConnected} /></div>
@@ -92,22 +92,22 @@ export function RecruitmentCapacity() {
               key={code}
               id={`recruiter-${code}`}
               layout={!motionPresets.reduce}
-              className={cx('rounded-2xl border bg-white shadow-[0_1px_2px_rgba(11,37,69,0.04)] transition-shadow', focus === code ? 'ring-2 ring-brand-300' : '', over ? 'border-red-200' : full ? 'border-amber-200' : 'border-[#E6ECF3]')}
+              className={cx('rounded-2xl border bg-white shadow-[0_1px_2px_rgba(39,39,39,0.04)] transition-shadow', focus === code ? 'ring-2 ring-brand-300' : '', over ? 'border-danger-200' : full ? 'border-warning-200' : 'border-[#EEEEEE]')}
             >
               <button type="button" onClick={() => toggle(code)} aria-expanded={expanded} className="grid grid-cols-1 w-full items-center gap-4 p-4 text-start sm:grid-cols-[minmax(0,15rem)_1fr_auto]">
                 <span className="flex min-w-0 items-center gap-3">
                   <PersonAvatar name={name} photoUrl={card.member.photoUrl} size={44} />
                   <span className="min-w-0">
-                    <span className="hr-bidi block truncate text-[14px] font-bold text-navy">{name}</span>
-                    <span className="hr-bidi block truncate text-[12px] text-[#5A6C82]">{card.member.title}</span>
+                    <span className="hr-bidi block truncate text-[14px] font-bold text-ink">{name}</span>
+                    <span className="hr-bidi block truncate text-[12px] text-[#727272]">{card.member.title}</span>
                   </span>
                 </span>
                 <span className="grid grid-cols-3 gap-4">
                   {(['critical', 'required', 'planned'] as const).map((key) => (
                     <span key={key} className="min-w-0">
-                      <span className="flex items-baseline justify-between gap-1 text-[11.5px] font-semibold text-[#5A6C82]">
+                      <span className="flex items-baseline justify-between gap-1 text-[11.5px] font-semibold text-[#727272]">
                         {pick(PRIORITY_LABEL[key])}
-                        <span className={cx('text-[13px] font-bold tabular-nums', card.level[key] === 'over' ? TONE.critical.text : card.level[key] === 'full' ? TONE.warning.text : 'text-navy')}>
+                        <span className={cx('text-[13px] font-bold tabular-nums', card.level[key] === 'over' ? TONE.critical.text : card.level[key] === 'full' ? TONE.warning.text : 'text-ink')}>
                           {card.workload[key]}{card.limits[key] !== null ? ` / ${card.limits[key]}` : ''}
                         </span>
                       </span>
@@ -116,20 +116,20 @@ export function RecruitmentCapacity() {
                   ))}
                 </span>
                 <span className="flex flex-wrap items-center justify-end gap-2 justify-self-end">
-                  {card.odoo && card.odoo.jobs > 0 && <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-violet-700"><Globe2 size={12} aria-hidden="true" />{t(`${num(card.odoo.jobs, lang)} في Odoo`, `${num(card.odoo.jobs, lang)} in Odoo`)}</span>}
+                  {card.odoo && card.odoo.jobs > 0 && <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-secondary-200 bg-secondary-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-secondary-700"><Globe2 size={12} aria-hidden="true" />{t(`${num(card.odoo.jobs, lang)} في Odoo`, `${num(card.odoo.jobs, lang)} in Odoo`)}</span>}
                   {card.pipeline > 0 && <Badge tone="neutral">{t(`${card.pipeline} قيد الاعتماد`, `${card.pipeline} pending approval`)}</Badge>}
                   {card.overdue > 0 && <Badge tone="critical">{t(`${card.overdue} متأخرة`, `${card.overdue} overdue`)}</Badge>}
                   <ChevronDown size={18} className={cx('text-ink-faint transition-transform duration-200', expanded && 'rotate-180')} aria-hidden="true" />
                 </span>
               </button>
               {expanded && (
-                <div className="border-t border-[#EEF2F7] p-4 pt-3">
+                <div className="border-t border-[#F2F5FA] p-4 pt-3">
                   {card.jobs.length ? (
                     <ul className="space-y-2">{card.jobs.map((job) => <JobRow key={job.id} job={job} canAssign={canAssign} onAssign={() => setAssigning(job)} odooConnected={Boolean(data.odooConnected)} />)}</ul>
                   ) : <p className="text-[12.5px] text-ink-faint">{t('لا توجد وظائف مسندة.', 'No jobs assigned.')}</p>}
                   {card.odooJobs.length > 0 && data.context.jobSource !== 'odoo' && (
                     <div className="mt-4">
-                      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-navy"><Globe2 size={13} className="text-violet-600" aria-hidden="true" />{t('منشور في Odoo', 'Published in Odoo')}</p>
+                      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-ink"><Globe2 size={13} className="text-secondary-600" aria-hidden="true" />{t('منشور في Odoo', 'Published in Odoo')}</p>
                       <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">{card.odooJobs.map((job) => <OdooJobRow key={job.id} job={job} />)}</ul>
                     </div>
                   )}
@@ -145,7 +145,7 @@ export function RecruitmentCapacity() {
         <SectionTitle title={t('وظائف بلا مسؤول', 'Jobs without a recruiter')} hint={data.context.jobSource === 'odoo' ? t('وظائف منشورة في Odoo بلا مسؤول، أو مسؤولها ليس موظفاً نشطاً في ملف HR. المسؤول يتغيّر من Odoo.', 'Published in Odoo with no owner, or an owner who is not an active employee in the HR file. The owner is changed in Odoo.') : t('الوظائف الحرجة بلا مسؤول تظهر كتنبيه حرج.', 'A Critical job without a recruiter raises a critical alert.')} />
         {data.unassigned.length ? (
           <ul className="space-y-2">{data.unassigned.map((job) => <JobRow key={job.id} job={job} canAssign={canAssign} onAssign={() => setAssigning(job)} odooConnected={Boolean(data.odooConnected)} />)}</ul>
-        ) : <p className="text-[12.5px] text-emerald-700">{t('كل الوظائف لها مسؤول.', 'Every job has a recruiter.')}</p>}
+        ) : <p className="text-[12.5px] text-success-700">{t('كل الوظائف لها مسؤول.', 'Every job has a recruiter.')}</p>}
       </Card>
 
       {assigning && (

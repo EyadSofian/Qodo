@@ -115,7 +115,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-start justify-center p-0 sm:p-6 sm:pt-[12vh]">
-      <div className="absolute inset-0 bg-navy/40 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-ink/40 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
@@ -188,7 +188,7 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 
 function ResultIcon({ result }: { result: SearchResult }) {
   if (result.type === 'app') {
-    return <ModuleIcon name={result.icon ?? 'grid'} color={result.color ?? '#1D6FB8'} size={34} />;
+    return <ModuleIcon name={result.icon ?? 'grid'} color={result.color ?? '#0046FF'} size={34} />;
   }
   if (result.type === 'user') {
     return <Avatar name={result.title} color={result.color} size={34} />;

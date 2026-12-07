@@ -72,7 +72,7 @@ export function ScriptEditor() {
           {editable ? (
             <div className="flex rounded-lg border border-surface-line p-0.5">
               {(['SLIDE', 'SCENE'] as const).map((mode) => (
-                <button key={mode} type="button" aria-pressed={content.mode === mode} onClick={() => setContent({ ...content, mode })} className={cx('rounded-md px-2 py-0.5 text-[12px] font-semibold', content.mode === mode ? 'bg-navy text-white' : 'text-ink-muted')}>
+                <button key={mode} type="button" aria-pressed={content.mode === mode} onClick={() => setContent({ ...content, mode })} className={cx('rounded-md px-2 py-0.5 text-[12px] font-semibold', content.mode === mode ? 'bg-brand-500 text-white' : 'text-ink-muted')}>
                   {t(`lp.script.mode.${mode}` as never)}
                 </button>
               ))}

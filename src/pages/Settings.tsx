@@ -23,8 +23,8 @@ import type { ActivityEntry, ActorMap, EmbedMode, WorkspaceApp } from '../lib/ty
 import { McpKeys } from './McpKeys';
 
 const TILE_COLORS = [
-  '#1D6FB8', '#0B2545', '#F5821F', '#0EA5A5',
-  '#6366F1', '#16A34A', '#7C3AED', '#DC2626',
+  '#0046FF', '#272727', '#FF6600', '#2EA3FF',
+  '#3F74FF', '#27975C', '#1444FF', '#CF3036',
 ];
 
 export function Settings() {
@@ -405,7 +405,7 @@ function AppDialog({
                 aria-pressed={color === value}
                 className={cx(
                   'h-8 w-8 rounded-full transition-transform',
-                  color === value ? 'scale-110 ring-2 ring-navy ring-offset-2' : 'hover:scale-105'
+                  color === value ? 'scale-110 ring-2 ring-ink ring-offset-2' : 'hover:scale-105'
                 )}
                 style={{ background: value }}
               />

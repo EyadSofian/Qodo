@@ -77,7 +77,7 @@ export function NotificationsMenu({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-navy/30 sm:hidden"
+        className="fixed inset-0 z-40 bg-ink/30 sm:hidden"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -166,7 +166,7 @@ export function NotificationsMenu({
                   navigate(item.link);
                 }}
                 className={cx(
-                  "group relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border border-surface-line bg-white p-3 text-start shadow-[0_1px_2px_rgba(11,37,69,0.04)] transition hover:-translate-y-px hover:border-brand-200 hover:shadow-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500",
+                  "group relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border border-surface-line bg-white p-3 text-start shadow-[0_1px_2px_rgba(39,39,39,0.04)] transition hover:-translate-y-px hover:border-brand-200 hover:shadow-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500",
                   !item.read && presentation.unread,
                 )}
                 dir={forceArabic ? "rtl" : dir}

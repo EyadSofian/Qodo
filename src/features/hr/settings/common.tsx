@@ -69,11 +69,11 @@ export function SaveBar({ dirty, saving, onSave, onReset, disabled = false, prob
           animate={{ opacity: 1, y: 0 }}
           exit={motionPresets.reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
           transition={motionPresets.ease}
-          className="sticky bottom-20 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-white/95 px-4 py-3 shadow-[0_12px_30px_-18px_rgba(11,37,69,0.45)] backdrop-blur md:bottom-4"
+          className="sticky bottom-20 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-white px-4 py-3 shadow-[0_12px_30px_-18px_rgba(39,39,39,0.45)] backdrop-blur md:bottom-4"
           role="region"
           aria-label={t('تغييرات غير محفوظة', 'Unsaved changes')}
         >
-          <span className={cx('text-[12.5px] font-semibold', problem ? 'text-red-700' : 'text-[#5A6C82]')}>{problem ?? t('تغييرات غير محفوظة', 'Unsaved changes')}</span>
+          <span className={cx('text-[12.5px] font-semibold', problem ? 'text-danger-700' : 'text-[#727272]')}>{problem ?? t('تغييرات غير محفوظة', 'Unsaved changes')}</span>
           <span className="flex gap-2">
             <button type="button" className="btn-ghost btn-sm" onClick={onReset} disabled={saving}><RotateCcw size={14} />{t('تراجع', 'Discard')}</button>
             <button type="button" className="btn-primary btn-sm" onClick={onSave} disabled={saving || disabled || Boolean(problem)}>{saving ? <Spinner size={15} /> : <Check size={15} />}{t('حفظ', 'Save')}</button>
@@ -86,14 +86,14 @@ export function SaveBar({ dirty, saving, onSave, onReset, disabled = false, prob
 
 export function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (value: boolean) => void; label: ReactNode; hint?: ReactNode; disabled?: boolean }) {
   return (
-    <label className={cx('flex items-start justify-between gap-4 rounded-xl border border-[#EEF2F7] px-3.5 py-3', disabled ? 'opacity-70' : 'cursor-pointer hover:bg-[#F9FBFD]')}>
+    <label className={cx('flex items-start justify-between gap-4 rounded-xl border border-[#F2F5FA] px-3.5 py-3', disabled ? 'opacity-70' : 'cursor-pointer hover:bg-[#FFFFFF]')}>
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold text-navy">{label}</span>
-        {hint && <span className="mt-0.5 block text-[12px] leading-5 text-[#5A6C82]">{hint}</span>}
+        <span className="block text-[13px] font-semibold text-ink">{label}</span>
+        {hint && <span className="mt-0.5 block text-[12px] leading-5 text-[#727272]">{hint}</span>}
       </span>
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-        <span className="h-6 w-10 rounded-full bg-slate-300 transition-colors peer-checked:bg-brand-500 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300" aria-hidden="true" />
+        <span className="h-6 w-10 rounded-full bg-neutral-300 transition-colors peer-checked:bg-brand-500 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300" aria-hidden="true" />
         <span className="absolute start-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4 rtl:peer-checked:-translate-x-4" aria-hidden="true" />
       </span>
     </label>
@@ -118,7 +118,7 @@ export function NumberInput({ value, onChange, min, max, disabled, label, suffix
           else onChange(Number(text));
         }}
       />
-      {suffix && <span className="text-[12px] text-[#5A6C82]">{suffix}</span>}
+      {suffix && <span className="text-[12px] text-[#727272]">{suffix}</span>}
     </span>
   );
 }

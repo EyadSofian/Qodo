@@ -76,7 +76,7 @@ function Toast({ alert, onDone }: { alert: Alert; onDone: () => void }) {
       layout={!motionPresets.reduce}
       {...motionPresets.pop}
       role={alert.severity === 'critical' ? 'alert' : 'status'}
-      className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-[#E6ECF3] bg-white shadow-[0_18px_44px_-18px_rgba(11,37,69,0.45)]"
+      className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-[#EEEEEE] bg-white shadow-[0_18px_44px_-18px_rgba(39,39,39,0.45)]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -88,19 +88,19 @@ function Toast({ alert, onDone }: { alert: Alert; onDone: () => void }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-[13.5px] font-bold text-navy">{pick(alert.title)}</p>
-            <button type="button" onClick={onDone} className="-me-1 -mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink-faint hover:bg-surface-sunken hover:text-navy" aria-label={t('إغلاق التنبيه', 'Dismiss alert')}>
+            <p className="text-[13.5px] font-bold text-ink">{pick(alert.title)}</p>
+            <button type="button" onClick={onDone} className="-me-1 -mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink-faint hover:bg-surface-sunken hover:text-ink" aria-label={t('إغلاق التنبيه', 'Dismiss alert')}>
               <X size={15} />
             </button>
           </div>
-          <p className="mt-1 text-[12.5px] leading-5 text-[#5A6C82]">{pick(alert.body)}</p>
+          <p className="mt-1 text-[12.5px] leading-5 text-[#727272]">{pick(alert.body)}</p>
           {alert.actions.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
               {alert.actions.slice(0, 2).map((action, index) => (
                 <button
                   key={action}
                   type="button"
-                  className={cx('rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors', index === 0 ? 'bg-navy text-white hover:bg-brand-800' : 'border border-[#E6ECF3] text-navy hover:bg-surface-sunken')}
+                  className={cx('rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors', index === 0 ? 'bg-brand-500 text-white hover:bg-brand-800' : 'border border-[#EEEEEE] text-ink hover:bg-surface-sunken')}
                   onClick={() => {
                     navigate(alertActionTarget(alert, action));
                     onDone();

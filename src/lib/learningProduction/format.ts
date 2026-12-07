@@ -33,7 +33,7 @@ export type Tone = 'neutral' | 'info' | 'review' | 'warn' | 'ok' | 'bad';
 export const TONE_CHIP: Record<Tone, string> = {
   neutral: 'bg-surface-sunken text-ink-muted',
   info: 'bg-status-infoBg text-brand-600',
-  review: 'bg-indigo-50 text-indigo-700',
+  review: 'bg-secondary-50 text-secondary-700',
   warn: 'bg-status-warnBg text-accent-700',
   ok: 'bg-status-okBg text-status-ok',
   bad: 'bg-status-badBg text-status-bad',
@@ -42,10 +42,10 @@ export const TONE_CHIP: Record<Tone, string> = {
 export const TONE_CELL: Record<Tone, string> = {
   neutral: 'bg-white text-ink-muted border-surface-line',
   info: 'bg-status-infoBg text-brand-700 border-brand-100',
-  review: 'bg-indigo-50 text-indigo-700 border-indigo-100',
-  warn: 'bg-status-warnBg text-accent-700 border-amber-200',
-  ok: 'bg-status-okBg text-green-700 border-green-200',
-  bad: 'bg-status-badBg text-status-bad border-red-200',
+  review: 'bg-secondary-50 text-secondary-700 border-secondary-100',
+  warn: 'bg-status-warnBg text-accent-700 border-warning-200',
+  ok: 'bg-status-okBg text-success-700 border-success-200',
+  bad: 'bg-status-badBg text-status-bad border-danger-200',
 };
 
 export const STATUS_META: Record<AssetStatus, { tone: Tone; icon: LucideIcon }> = {
@@ -91,11 +91,11 @@ export const STAGE_COLOR: Record<AssetType, string> = {
  * property it's given.
  */
 export const STAGE_HEX: Record<AssetType, string> = {
-  OUTLINE: '#7C3AED',
-  PPT: '#B45309',
-  SCRIPT: '#2563EB',
-  VOICE_OVER: '#0284C7',
-  VIDEO: '#F43F5E',
+  OUTLINE: '#1444FF',
+  PPT: '#B34400',
+  SCRIPT: '#0046FF',
+  VOICE_OVER: '#56A1FF',
+  VIDEO: '#E5484D',
 };
 
 /**
@@ -115,11 +115,11 @@ export const STAGE_TAG: Record<AssetType, string> = {
 
 /** Hex twins of the tag backgrounds, for the canvases an inline style paints. */
 export const STAGE_TINT_HEX: Record<AssetType, string> = {
-  OUTLINE: '#F5F3FF',
-  PPT: '#FFFBEB',
-  SCRIPT: '#EFF6FF',
-  VOICE_OVER: '#F0F9FF',
-  VIDEO: '#FFF1F2',
+  OUTLINE: '#F2F5FA',
+  PPT: '#FFFAEB',
+  SCRIPT: '#F2F5FA',
+  VOICE_OVER: '#F2F5FA',
+  VIDEO: '#F5F5F5',
 };
 
 export const STAGES = ASSET_TYPES as readonly AssetType[];

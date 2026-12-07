@@ -116,7 +116,7 @@ export function AssetHeader() {
             <Dot tone={tone} className="text-[13px]">
               {evaluation.blocked ? t('lp.lessonPage.notYet') : t(statusKey(asset.status))}
             </Dot>
-            {detail.openComments > 0 && <span className="text-[12.5px] font-semibold text-amber-700">{t('lp.work.openComments', { n: detail.openComments })}</span>}
+            {detail.openComments > 0 && <span className="text-[12.5px] font-semibold text-warning-700">{t('lp.work.openComments', { n: detail.openComments })}</span>}
             {(asset.priority === 'HIGH' || asset.priority === 'URGENT') && <PriorityChip priority={asset.priority} />}
           </h2>
           <p className="mt-1 text-[13px] lps-muted">
@@ -189,8 +189,8 @@ export function AssetHeader() {
         </p>
       )}
       {asset.status === 'CHANGES_REQUESTED' && latestDecision?.decision === 'CHANGES_REQUESTED' && (
-        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13.5px]">
-          <p className="flex items-center gap-2 font-semibold text-amber-800">
+        <div className="mt-3 rounded-xl border border-warning-200 bg-warning-50 px-3.5 py-2.5 text-[13.5px]">
+          <p className="flex items-center gap-2 font-semibold text-warning-800">
             <RotateCcw size={14} aria-hidden="true" />
             {t('lp.changesBanner', { n: detail.openComments, name: people[latestDecision.reviewedBy ?? '']?.name ?? '' })}
           </p>
@@ -198,7 +198,7 @@ export function AssetHeader() {
         </div>
       )}
       {asset.status === 'LOCKED' && (
-        <p className="mt-3 flex items-center gap-2 text-[13px] text-emerald-800">
+        <p className="mt-3 flex items-center gap-2 text-[13px] text-success-800">
           <Lock size={14} aria-hidden="true" />
           {t('lp.lockedBanner')}
         </p>
@@ -343,7 +343,7 @@ function PrimaryButton({
           </button>
         )}
         {evaluation.actions.APPROVE.allowed && (
-          <button type="button" className="lps-btn !border-transparent !bg-emerald-600 !text-white hover:!bg-emerald-700" onClick={() => onReview('approve')} disabled={busy}>
+          <button type="button" className="lps-btn !border-transparent !bg-success-600 !text-white hover:!bg-success-700" onClick={() => onReview('approve')} disabled={busy}>
             <Check size={14} />
             {t('lp.action.approve')}
           </button>
@@ -353,7 +353,7 @@ function PrimaryButton({
   }
   if (primary.kind === 'waiting') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-xl bg-violet-50 px-3 py-2 text-[13px] font-semibold text-violet-700">
+      <span className="inline-flex items-center gap-1.5 rounded-xl bg-secondary-50 px-3 py-2 text-[13px] font-semibold text-secondary-700">
         <Send size={14} aria-hidden="true" />
         {t('lp.waitingForReview')}
       </span>

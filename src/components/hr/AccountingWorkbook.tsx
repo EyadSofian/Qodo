@@ -16,8 +16,8 @@ export function AccountingRatingGuide({ lang }: { lang: 'ar' | 'en' }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-surface-line">
       <table className="w-full min-w-[32rem] text-start text-sm">
-        <caption className="p-4 text-start font-bold text-navy">{l('نظام التقييم والدرجات', 'Rating system')}</caption>
-        <thead className="bg-navy text-white">
+        <caption className="p-4 text-start font-bold text-ink">{l('نظام التقييم والدرجات', 'Rating system')}</caption>
+        <thead className="border-b border-surface-line bg-surface-bg text-ink-muted">
           <tr>{[l('المستوى', 'Level'), l('النسبة المئوية', 'Percentage'), l('التقدير', 'Grade'), l('الإجراء المقترح', 'Suggested action')].map(x => <th key={x} className="p-3 text-start">{x}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-surface-line">
@@ -64,7 +64,7 @@ export function AccountingWorkbookTable({ template, card, lang, editable = false
       <div className="overflow-x-auto rounded-xl border border-surface-line">
         <table className="w-full min-w-[64rem] border-collapse text-sm">
           <caption className="sr-only">{l(template.ar, template.en)}</caption>
-          <thead className="bg-[#103D5D] text-white">
+          <thead className="bg-[#00168F] text-white">
             <tr>{['#', l('اسم المعيار / المؤشر', 'Criterion / indicator'), l('الهدف المستهدف', 'Target'), l('الإنجاز الفعلي', 'Actual achievement'), l('نسبة التحقق %', 'Achievement %'), l('الحالة', 'Status'), l('طريقة التحقق من المعيار', 'Verification method')].map(label => <th key={label} className="border-e border-white/15 p-3 text-start">{label}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-surface-line">
@@ -72,15 +72,15 @@ export function AccountingWorkbookTable({ template, card, lang, editable = false
               const current = scored.find(item => item.id === row.id);
               const status = accountingStatus(current?.ratio === null || current?.ratio === undefined ? null : current.ratio * 100);
               return (
-                <tr key={row.id} className="even:bg-slate-50">
+                <tr key={row.id} className="even:bg-neutral-50">
                   <td className="p-3 tabular-nums">{index + 1}</td>
                   <th scope="row" className="min-w-64 p-3 text-start font-semibold">{l(row.ar, row.en ?? row.ar)}</th>
                   {(['target', 'actual'] as const).map(key => (
-                    <td key={key} className={cx('w-28 p-2', key === 'actual' && 'bg-amber-50')}>
+                    <td key={key} className={cx('w-28 p-2', key === 'actual' && 'bg-warning-50')}>
                       {card ? (
                         <input
                           key={key + row.id + String(current?.[key])}
-                          className={cx('field min-w-24 text-center tabular-nums', key === 'actual' && 'border-amber-200 bg-amber-50')}
+                          className={cx('field min-w-24 text-center tabular-nums', key === 'actual' && 'border-warning-200 bg-warning-50')}
                           type="number" step="any" min={key === 'target' ? '0.01' : '0'}
                           aria-label={l(row.ar, row.en ?? row.ar) + ' ' + l(key === 'target' ? 'المستهدف' : 'الفعلي', key === 'target' ? 'Target' : 'Actual')}
                           aria-describedby={invalid ? errorId : undefined}
@@ -98,7 +98,7 @@ export function AccountingWorkbookTable({ template, card, lang, editable = false
               );
             })}
           </tbody>
-          <tfoot className="border-t-2 border-[#103D5D] bg-sky-50 font-bold text-navy">
+          <tfoot className="border-t-2 border-[#00168F] bg-info-50 font-bold text-ink">
             <tr>
               <th colSpan={2} className="p-3 text-start">{l('الإجمالي', 'Total')}</th>
               <td className="p-3 text-center">{formatScore(total?.totalTarget ?? rows.reduce((s, row) => s + (row.target ?? 0), 0))}</td>
@@ -135,7 +135,7 @@ export function AccountingWorkbookDesk({ templates, scorecards, lang, canCreate,
   const retiredCards = scorecards.filter(card => !templates.some(template => template.id === card.templateId));
   return (
     <section className="hr-panel overflow-hidden">
-      <div role="tablist" aria-label={l('بطاقات قسم المحاسبة', 'Accounting scorecards')} className="flex gap-1 overflow-x-auto border-b border-surface-line bg-slate-50 px-3 pt-3">
+      <div role="tablist" aria-label={l('بطاقات قسم المحاسبة', 'Accounting scorecards')} className="flex gap-1 overflow-x-auto border-b border-surface-line bg-neutral-50 px-3 pt-3">
         {tabs.map((tab, index) => (
           <button
             key={tab.id} id={prefix + tab.id} type="button" role="tab" aria-selected={active === tab.id}
@@ -151,7 +151,7 @@ export function AccountingWorkbookDesk({ templates, scorecards, lang, canCreate,
               else return;
               event.preventDefault(); setSelected(tabs[next].id); document.getElementById(prefix + tabs[next].id)?.focus();
             }}
-            className={cx('shrink-0 rounded-t-xl px-4 py-3 text-sm font-bold', active === tab.id ? 'bg-[#103D5D] text-white' : 'text-ink-muted hover:bg-white')}
+            className={cx('shrink-0 rounded-t-xl px-4 py-3 text-sm font-bold', active === tab.id ? 'bg-[#00168F] text-white' : 'text-ink-muted hover:bg-white')}
           >{tab.label}</button>
         ))}
       </div>
@@ -159,12 +159,12 @@ export function AccountingWorkbookDesk({ templates, scorecards, lang, canCreate,
         {template ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-navy">{l('بطاقة مؤشرات الأداء – ', 'KPI scorecard – ') + l(template.ar, template.en)}</h2>
+              <h2 className="text-lg font-bold text-ink">{l('بطاقة مؤشرات الأداء – ', 'KPI scorecard – ') + l(template.ar, template.en)}</h2>
               {canCreate && <button type="button" className="btn-primary btn-sm" onClick={() => onCreate(template.id)}><Plus size={15} />{l('تقييم موظف', 'Evaluate an employee')}</button>}
             </div>
             {cards.length > 0 && <div className="grid gap-2 sm:grid-cols-2">
               {cards.map(card => (
-                <button key={card.id} type="button" onClick={() => onOpen(card.id)} className="rounded-xl border border-surface-line p-3 text-start hover:bg-sky-50">
+                <button key={card.id} type="button" onClick={() => onOpen(card.id)} className="rounded-xl border border-surface-line p-3 text-start hover:bg-info-50">
                   <span className="block font-bold">{card.subjectName}</span>
                   <span className="mt-1 flex justify-between gap-2 text-sm text-ink-muted"><span>{formatPeriod(card.period, lang)} · {card.status === 'final' ? l('معتمدة', 'Final') : l('مسودة', 'Draft')}</span><b>{formatPercent(card.result.approved.percent)}</b></span>
                 </button>

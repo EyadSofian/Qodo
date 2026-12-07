@@ -83,7 +83,7 @@ export function DataTable<T extends { id: string }>({
         <table className="w-full text-[13px]" style={{ minWidth }}>
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>
-            <tr className="border-b border-white/80 bg-[linear-gradient(90deg,rgb(var(--hr-a1)/0.09),rgb(var(--hr-a2)/0.05))] text-[11.5px] font-bold text-slate-600">
+            <tr className="border-b border-surface-line bg-surface-bg text-[11.5px] font-bold text-neutral-600">
               {columns.map((column) => {
                 const active = sort?.key === column.key;
                 return (
@@ -91,7 +91,7 @@ export function DataTable<T extends { id: string }>({
                     {column.sort ? (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 rounded hover:text-navy"
+                        className="inline-flex items-center gap-1 rounded hover:text-ink"
                         onClick={() => setSort(active && sort!.direction === 'desc' ? { key: column.key, direction: 'asc' } : { key: column.key, direction: 'desc' })}
                       >
                         {column.header}
@@ -103,11 +103,11 @@ export function DataTable<T extends { id: string }>({
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200/60">
+          <tbody className="divide-y divide-neutral-200/60">
             {sorted.map((row) => (
               <tr
                 key={row.id}
-                className={cx('transition-[background-color,box-shadow] duration-200', clickable(row) && 'cursor-pointer hover:bg-[rgb(var(--hr-a1)/0.06)] hover:shadow-[inset_3px_0_0_rgb(var(--hr-a1))] rtl:hover:shadow-[inset_-3px_0_0_rgb(var(--hr-a1))]', rowClassName?.(row))}
+                className={cx('transition-[background-color,box-shadow] duration-200', clickable(row) && 'cursor-pointer hover:bg-brand-50 hover: rtl:hover:', rowClassName?.(row))}
                 onClick={clickable(row) ? () => activate(row) : undefined}
                 onKeyDown={clickable(row) ? (event) => { if (event.key === 'Enter') activate(row); } : undefined}
                 tabIndex={clickable(row) ? 0 : undefined}
@@ -136,8 +136,8 @@ export function DataTable<T extends { id: string }>({
               <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
                 {columns.filter((column) => !column.hideOnCard).map((column) => (
                   <div key={column.key} className="min-w-0">
-                    <dt className="text-[11px] font-semibold text-[#5A6C82]">{column.header}</dt>
-                    <dd className="mt-0.5 min-w-0 text-[13px] text-navy">{column.cell(row)}</dd>
+                    <dt className="text-[11px] font-semibold text-[#727272]">{column.header}</dt>
+                    <dd className="mt-0.5 min-w-0 text-[13px] text-ink">{column.cell(row)}</dd>
                   </div>
                 ))}
               </dl>

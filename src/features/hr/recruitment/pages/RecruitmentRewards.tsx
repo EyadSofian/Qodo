@@ -56,17 +56,17 @@ function DecisionModal({ batch, decision, onClose, onDone }: { batch: RewardBatc
     <Modal open onClose={onClose} title={titles[decision]} footer={<><button type="button" className="btn-ghost" onClick={onClose}>{t('رجوع', 'Back')}</button><button type="button" className={decision === 'reject' || decision === 'cancel' ? 'btn-danger' : 'btn-primary'} disabled={saving || (needsNote && note.trim().length < 5) || (decision === 'approve' && !inRange)} onClick={() => void submit()}>{saving ? <Spinner size={16} /> : null}{titles[decision]}</button></>}>
       <div className="space-y-4">
         <ul className="space-y-1.5">
-          {batch.jobs.map((job) => <li key={job.id} className="rounded-xl bg-[#F6F8FB] px-3 py-2 text-[12.5px]"><b className="text-navy">{job.reference}</b> · {job.title} · {date(job.completedAt, lang)}</li>)}
+          {batch.jobs.map((job) => <li key={job.id} className="rounded-xl bg-[#F5F5F5] px-3 py-2 text-[12.5px]"><b className="text-ink">{job.reference}</b> · {job.title} · {date(job.completedAt, lang)}</li>)}
         </ul>
         {decision === 'approve' && (
           <label className="block">
             <span className="label">{t(`المبلغ المعتمد (${batch.amountMin}–${batch.amountMax} ${batch.currency})`, `Approved amount (${batch.amountMin}–${batch.amountMax} ${batch.currency})`)}</span>
             <input className="field" type="number" min={batch.amountMin} max={batch.amountMax} value={amount} onChange={(event) => setAmount(event.target.value)} />
-            {!inRange && <span className="mt-1 block text-[12px] font-semibold text-red-700">{t('خارج نطاق القاعدة', 'Outside the rule\'s range')}</span>}
+            {!inRange && <span className="mt-1 block text-[12px] font-semibold text-danger-700">{t('خارج نطاق القاعدة', 'Outside the rule\'s range')}</span>}
           </label>
         )}
         <label className="block">
-          <span className="label">{t('ملاحظة', 'Note')}{needsNote && <span className="text-red-600"> *</span>}</span>
+          <span className="label">{t('ملاحظة', 'Note')}{needsNote && <span className="text-danger-600"> *</span>}</span>
           <textarea className="field min-h-20" value={note} onChange={(event) => setNote(event.target.value)} />
         </label>
       </div>
@@ -107,9 +107,9 @@ export function RecruitmentRewards() {
         <SectionTitle title={t(`القاعدة الحالية — الإصدار ${rules.version}`, `Current rules — version ${rules.version}`)} hint={t('شروط الأهلية: مكتملة، داخل الـSLA، بلا خصم جودة، وليست ضمن دفعة أخرى.', 'Eligibility: completed, within SLA, no quality deduction, not already in a batch.')} />
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {rules.categories.map((category) => (
-            <li key={category.id} className="rounded-xl border border-[#EEF2F7] px-3 py-2.5">
-              <p className="text-[12px] font-semibold text-[#5A6C82]">{pick(category)}</p>
-              <p className="mt-0.5 text-[15px] font-bold text-navy">{category.amountMin === category.amountMax ? money(category.amountMin, lang, rules.currency) : `${money(category.amountMin, lang, rules.currency)} – ${money(category.amountMax, lang, rules.currency)}`}</p>
+            <li key={category.id} className="rounded-xl border border-[#F2F5FA] px-3 py-2.5">
+              <p className="text-[12px] font-semibold text-[#727272]">{pick(category)}</p>
+              <p className="mt-0.5 text-[15px] font-bold text-ink">{category.amountMin === category.amountMax ? money(category.amountMin, lang, rules.currency) : `${money(category.amountMin, lang, rules.currency)} – ${money(category.amountMax, lang, rules.currency)}`}</p>
             </li>
           ))}
         </ul>
@@ -125,19 +125,19 @@ export function RecruitmentRewards() {
               <Card key={row.member.employeeCode} className={cx(focus === row.member.employeeCode && 'ring-2 ring-brand-300')}>
                 <div id={`reward-${row.member.employeeCode}`} className="flex items-center gap-3">
                   <PersonAvatar name={name} photoUrl={row.member.photoUrl} size={42} />
-                  <div className="min-w-0 flex-1"><p className="hr-bidi truncate text-[14px] font-bold text-navy">{name}</p><p className="hr-bidi truncate text-[12px] text-[#5A6C82]">{row.member.title}</p></div>
+                  <div className="min-w-0 flex-1"><p className="hr-bidi truncate text-[14px] font-bold text-ink">{name}</p><p className="hr-bidi truncate text-[12px] text-[#727272]">{row.member.title}</p></div>
                 </div>
                 <AnimatePresence initial={false}>
                   {ready > 0 && (
-                    <motion.p {...motionPresets.pop} className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-[12.5px] font-bold text-emerald-700"><Gift size={15} aria-hidden="true" />{t('دفعة مكافأة جاهزة', 'Reward batch ready')}</motion.p>
+                    <motion.p {...motionPresets.pop} className="mt-3 flex items-center gap-2 rounded-xl bg-success-50 px-3 py-2 text-[12.5px] font-bold text-success-700"><Gift size={15} aria-hidden="true" />{t('دفعة مكافأة جاهزة', 'Reward batch ready')}</motion.p>
                   )}
                 </AnimatePresence>
                 <ul className="mt-3 space-y-2">
                   {row.progress.length ? row.progress.map((pool) => (
-                    <li key={pool.categoryId} className="rounded-xl bg-[#F6F8FB] px-3 py-2.5">
+                    <li key={pool.categoryId} className="rounded-xl bg-[#F5F5F5] px-3 py-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[12.5px] font-semibold text-navy">{pool.category ? pick(pool.category) : t('مختلطة', 'Mixed')}</span>
-                        <span className="flex items-center gap-2"><ProgressDots done={pool.done} of={pool.of} /><span className="text-[12px] font-bold tabular-nums text-navy">{pool.done} / {pool.of}</span></span>
+                        <span className="truncate text-[12.5px] font-semibold text-ink">{pool.category ? pick(pool.category) : t('مختلطة', 'Mixed')}</span>
+                        <span className="flex items-center gap-2"><ProgressDots done={pool.done} of={pool.of} /><span className="text-[12px] font-bold tabular-nums text-ink">{pool.done} / {pool.of}</span></span>
                       </div>
                       {pool.jobs.length > 0 && <p className="mt-1 truncate text-[11.5px] text-ink-faint">{pool.jobs.map((job) => job.reference).join(' · ')}</p>}
                     </li>
@@ -145,9 +145,9 @@ export function RecruitmentRewards() {
                 </ul>
                 {row.ineligible.length > 0 && (
                   <details className="mt-3 text-[12px]">
-                    <summary className="cursor-pointer font-semibold text-[#5A6C82]">{t(`${row.ineligible.length} وظيفة مكتملة لا تُحسب`, `${row.ineligible.length} completed jobs do not count`)}</summary>
+                    <summary className="cursor-pointer font-semibold text-[#727272]">{t(`${row.ineligible.length} وظيفة مكتملة لا تُحسب`, `${row.ineligible.length} completed jobs do not count`)}</summary>
                     <ul className="mt-2 space-y-1">
-                      {row.ineligible.map((item) => <li key={item.requestId} className="text-[#5A6C82]"><b className="text-navy">{item.job?.reference}</b> · {item.reasons.map((reason) => pick(REWARD_REASON_LABEL[reason] ?? { ar: reason, en: reason })).join('، ')}</li>)}
+                      {row.ineligible.map((item) => <li key={item.requestId} className="text-[#727272]"><b className="text-ink">{item.job?.reference}</b> · {item.reasons.map((reason) => pick(REWARD_REASON_LABEL[reason] ?? { ar: reason, en: reason })).join('، ')}</li>)}
                     </ul>
                   </details>
                 )}
@@ -166,12 +166,12 @@ export function RecruitmentRewards() {
               const name = batch.member ? shortName(batch.member.shortName, lang) : `#${batch.employeeCode}`;
               const category = rules.categories.find((item) => item.id === batch.categoryId);
               return (
-                <li key={batch.id} className="rounded-2xl border border-[#E6ECF3] p-4">
+                <li key={batch.id} className="rounded-2xl border border-[#EEEEEE] p-4">
                   <div className="flex flex-wrap items-center gap-3">
                     <PersonAvatar name={name} photoUrl={batch.member?.photoUrl} size={34} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13.5px] font-bold text-navy">{name} · {category ? pick(category) : batch.categoryId}</p>
-                      <p className="text-[12px] text-[#5A6C82]">
+                      <p className="truncate text-[13.5px] font-bold text-ink">{name} · {category ? pick(category) : batch.categoryId}</p>
+                      <p className="text-[12px] text-[#727272]">
                         {batch.amountApproved !== null ? money(batch.amountApproved, lang, batch.currency) : batch.amountMin === batch.amountMax ? money(batch.amountMin, lang, batch.currency) : `${money(batch.amountMin, lang, batch.currency)} – ${money(batch.amountMax, lang, batch.currency)}`}
                         {' · '}v{batch.ruleVersion} · {date(batch.createdAt, lang)}
                         {batch.approverName && <> · {t('اعتمدها', 'by')} {batch.approverName}</>}
@@ -180,7 +180,7 @@ export function RecruitmentRewards() {
                     <Badge tone={BATCH_TONE[batch.status]}>{pick(BATCH_LABEL[batch.status])}</Badge>
                   </div>
                   <p className="mt-2 text-[12px] text-ink-faint">{batch.jobs.map((job) => `${job.reference} ${job.title}`).join(' · ')}</p>
-                  {batch.decisionNote && <p className="mt-1 text-[12px] text-[#3F5068]">{batch.decisionNote}</p>}
+                  {batch.decisionNote && <p className="mt-1 text-[12px] text-[#5A5A5A]">{batch.decisionNote}</p>}
                   {data.canManage && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {batch.status === 'ready' && <button type="button" className="btn-primary btn-sm !min-h-8" onClick={() => setDeciding({ batch, decision: 'approve' })}>{t('اعتماد', 'Approve')}</button>}

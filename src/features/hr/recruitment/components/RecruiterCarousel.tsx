@@ -145,10 +145,10 @@ export function RecruiterCarousel<T>({ cards, onOpen, keyOf, labelOf, renderCard
         <span className="me-auto text-[12px] tabular-nums text-ink-faint" aria-live="polite">
           {t(`${active + 1} من ${cards.length}`, `${active + 1} of ${cards.length}`)}
         </span>
-        <button type="button" onClick={() => step(-1)} disabled={!canPrev} className="grid h-8 w-8 place-items-center rounded-lg border border-[#E6ECF3] bg-white text-navy transition-opacity hover:bg-surface-sunken disabled:opacity-40" aria-label={t('السابق', 'Previous')}>
+        <button type="button" onClick={() => step(-1)} disabled={!canPrev} className="grid h-8 w-8 place-items-center rounded-lg border border-[#EEEEEE] bg-white text-ink transition-opacity hover:bg-surface-sunken disabled:opacity-40" aria-label={t('السابق', 'Previous')}>
           <Prev size={16} />
         </button>
-        <button type="button" onClick={() => step(1)} disabled={!canNext} className="grid h-8 w-8 place-items-center rounded-lg border border-[#E6ECF3] bg-white text-navy transition-opacity hover:bg-surface-sunken disabled:opacity-40" aria-label={t('التالي', 'Next')}>
+        <button type="button" onClick={() => step(1)} disabled={!canNext} className="grid h-8 w-8 place-items-center rounded-lg border border-[#EEEEEE] bg-white text-ink transition-opacity hover:bg-surface-sunken disabled:opacity-40" aria-label={t('التالي', 'Next')}>
           <Next size={16} />
         </button>
       </div>
@@ -169,7 +169,7 @@ export function RecruiterCarousel<T>({ cards, onOpen, keyOf, labelOf, renderCard
         }}
         className={cx(
           'no-scrollbar -mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-1 pb-3 pt-2 outline-none',
-          'cursor-grab select-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#F6F8FB] rounded-2xl'
+          'cursor-grab select-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F5F5] rounded-2xl'
         )}
         aria-label={t('استخدم الأسهم للتنقل بين أعضاء الفريق', 'Use the arrow keys to move between team members')}
       >
@@ -195,7 +195,7 @@ export function RecruiterCarousel<T>({ cards, onOpen, keyOf, labelOf, renderCard
               type="button"
               tabIndex={-1}
               onClick={() => goTo(index)}
-              className={cx('h-1.5 rounded-full transition-all duration-200', index === active ? 'w-5 bg-navy' : 'w-1.5 bg-slate-300 hover:bg-slate-400')}
+              className={cx('h-1.5 rounded-full transition-all duration-200', index === active ? 'w-5 bg-ink' : 'w-1.5 bg-neutral-300 hover:bg-neutral-400')}
             />
           ))}
         </div>

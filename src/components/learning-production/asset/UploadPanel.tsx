@@ -114,11 +114,11 @@ export function UploadPanel({ onClose }: { onClose?: () => void }) {
         <div className="flex items-center gap-1">
           {upload.allowsLink && (
             <div className="flex rounded-lg border border-surface-line p-0.5 text-[12px]">
-              <button type="button" className={cx('rounded-md px-2 py-1 font-semibold', mode === 'file' ? 'bg-navy text-white' : 'text-ink-muted')} onClick={() => setMode('file')}>
+              <button type="button" className={cx('rounded-md px-2 py-1 font-semibold', mode === 'file' ? 'bg-brand-500 text-white' : 'text-ink-muted')} onClick={() => setMode('file')}>
                 <FileUp size={12} className="me-1 inline" />
                 {t('lp.upload.file')}
               </button>
-              <button type="button" className={cx('rounded-md px-2 py-1 font-semibold', mode === 'link' ? 'bg-navy text-white' : 'text-ink-muted')} onClick={() => setMode('link')}>
+              <button type="button" className={cx('rounded-md px-2 py-1 font-semibold', mode === 'link' ? 'bg-brand-500 text-white' : 'text-ink-muted')} onClick={() => setMode('link')}>
                 <Link2 size={12} className="me-1 inline" />
                 {t('lp.upload.link')}
               </button>

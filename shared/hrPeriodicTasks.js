@@ -9,11 +9,11 @@
  */
 
 export const HR_TASK_FREQUENCIES = [
-  { id: 'daily', ar: 'يومي', en: 'Daily', color: '#0F766E' },
-  { id: 'weekly', ar: 'أسبوعي', en: 'Weekly', color: '#2563EB' },
-  { id: 'semi_monthly', ar: 'نصف شهري', en: 'Twice monthly', color: '#7C3AED' },
-  { id: 'monthly', ar: 'شهري', en: 'Monthly', color: '#D97706' },
-  { id: 'quarterly', ar: 'ربع سنوي', en: 'Quarterly', color: '#BE123C' },
+  { id: 'daily', ar: 'يومي', en: 'Daily', color: '#005AA6' },
+  { id: 'weekly', ar: 'أسبوعي', en: 'Weekly', color: '#0046FF' },
+  { id: 'semi_monthly', ar: 'نصف شهري', en: 'Twice monthly', color: '#1444FF' },
+  { id: 'monthly', ar: 'شهري', en: 'Monthly', color: '#FF6600' },
+  { id: 'quarterly', ar: 'ربع سنوي', en: 'Quarterly', color: '#AB252A' },
 ];
 
 export const HR_TASK_CATEGORIES = [

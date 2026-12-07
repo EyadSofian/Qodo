@@ -79,7 +79,7 @@ export function ActiveHiring() {
       sort: (row) => row.title,
       cell: (row) => (
         <div className="min-w-0 max-w-[16rem]">
-          <p className="hr-bidi truncate font-bold text-navy">{row.title}</p>
+          <p className="hr-bidi truncate font-bold text-ink">{row.title}</p>
           <p className="truncate text-[11.5px] text-ink-faint">{row.reference} · {row.department || '—'}</p>
         </div>
       ),
@@ -90,15 +90,15 @@ export function ActiveHiring() {
       key: 'recruiter',
       header: t('المسؤول', 'Recruiter'),
       sort: (row) => row.recruiterCode,
-      cell: (row) => row.recruiter ? <span className="flex items-center gap-2"><PersonAvatar name={shortName(row.recruiter.name, lang)} photoUrl={row.recruiter.photoUrl} size={26} /><span className="truncate text-[12.5px]">{shortName(row.recruiter.name, lang)}</span></span> : <span className={cx('text-[12px] font-semibold', row.priority === 'critical' ? 'text-red-700' : 'text-ink-faint')}>{t('غير مُسند', 'Unassigned')}</span>,
+      cell: (row) => row.recruiter ? <span className="flex items-center gap-2"><PersonAvatar name={shortName(row.recruiter.name, lang)} photoUrl={row.recruiter.photoUrl} size={26} /><span className="truncate text-[12.5px]">{shortName(row.recruiter.name, lang)}</span></span> : <span className={cx('text-[12px] font-semibold', row.priority === 'critical' ? 'text-danger-700' : 'text-ink-faint')}>{t('غير مُسند', 'Unassigned')}</span>,
     },
     { key: 'headcount', header: t('المطلوب', 'Headcount'), align: 'center', sort: (row) => row.headcount, cell: (row) => <span className="tabular-nums">{num(row.headcount, lang)}</span>, hideOnCard: true },
     { key: 'hired', header: t('مقبول', 'Hired'), align: 'center', sort: (row) => row.accepted, cell: (row) => <span className="font-semibold tabular-nums">{num(row.accepted, lang)}</span> },
     { key: 'sla', header: 'SLA', sort: (row) => urgency(row) * 1000 + (row.slaSnapshot.remainingWorkingDays ?? 0), cell: (row) => <SlaMeter sla={row.slaSnapshot} source={row.source} compact /> },
-    { key: 'stage', header: t('المرحلة الحالية', 'Current stage'), cell: (row) => <span className="text-[12px] text-[#3F5068]">{row.status === 'on_hold' ? pick(SLA_LABEL.paused) : odoo[row.id]?.furthestStage ? stageName(odoo[row.id]!.furthestStage!, lang) : row.odooLink ? '…' : '—'}</span>, hideOnCard: true },
+    { key: 'stage', header: t('المرحلة الحالية', 'Current stage'), cell: (row) => <span className="text-[12px] text-[#5A5A5A]">{row.status === 'on_hold' ? pick(SLA_LABEL.paused) : odoo[row.id]?.furthestStage ? stageName(odoo[row.id]!.furthestStage!, lang) : row.odooLink ? '…' : '—'}</span>, hideOnCard: true },
     { key: 'odoo', header: t('مرشحو Odoo', 'Odoo candidates'), align: 'center', sort: (row) => odoo[row.id]?.total ?? -1, cell: (row) => <span className="tabular-nums">{odoo[row.id] ? num(odoo[row.id]!.total, lang) : row.odooLink ? '…' : '—'}</span>, hideOnCard: true },
     // Start and due in one cell: two more columns pushed Status off the table.
-    { key: 'due', header: t('البداية ← الاستحقاق', 'Start → due'), sort: (row) => row.slaSnapshot.dueDate ?? '', cell: (row) => row.slaSnapshot.started ? <span className="block whitespace-nowrap text-[12px] leading-5"><span className="block text-ink-faint">{date(row.slaSnapshot.startDate, lang)}</span><span className="block font-semibold text-navy">{date(row.slaSnapshot.dueDate, lang)}</span></span> : <span className="text-[12px] text-ink-faint">—</span> },
+    { key: 'due', header: t('البداية ← الاستحقاق', 'Start → due'), sort: (row) => row.slaSnapshot.dueDate ?? '', cell: (row) => row.slaSnapshot.started ? <span className="block whitespace-nowrap text-[12px] leading-5"><span className="block text-ink-faint">{date(row.slaSnapshot.startDate, lang)}</span><span className="block font-semibold text-ink">{date(row.slaSnapshot.dueDate, lang)}</span></span> : <span className="text-[12px] text-ink-faint">—</span> },
     { key: 'status', header: t('الحالة', 'Status'), sort: (row) => row.status, cell: (row) => <StatusBadge status={row.status} />, hideOnCard: true },
   ];
 
@@ -109,9 +109,9 @@ export function ActiveHiring() {
         title={t('التوظيف النشط', 'Active hiring')}
         description={t('الأكثر احتياجاً للتدخل أولاً: المتأخرة، ثم الحرجة، ثم القريبة الاستحقاق، ثم المطلوبة، ثم المخطط لها.', 'Most urgent first: overdue, then Critical, then due soon, then Required, then Planned.')}
         actions={
-          <div className="flex rounded-2xl border border-white/70 bg-white/90 p-1 shadow-[0_12px_26px_-16px_rgb(15_23_42/0.55)] backdrop-blur" role="group" aria-label={t('طريقة العرض', 'View')}>
+          <div className="flex rounded-2xl border border-surface-line bg-white p-1 shadow-[0_12px_26px_-16px_rgb(26_26_26/0.55)] backdrop-blur" role="group" aria-label={t('طريقة العرض', 'View')}>
             {([['table', Rows3, t('جدول', 'Table')], ['cards', LayoutGrid, t('بطاقات', 'Cards')]] as const).map(([id, Icon, label]) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => set('view', id === 'table' ? '' : id)} className={cx('flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-200', view === id ? 'bg-[linear-gradient(135deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))] text-white shadow-[0_8px_16px_-8px_rgb(var(--hr-a1)/0.9)]' : 'text-slate-600 hover:text-navy')}><Icon size={14} aria-hidden="true" />{label}</button>
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => set('view', id === 'table' ? '' : id)} className={cx('flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-200', view === id ? 'bg-brand-500 text-white' : 'text-neutral-600 hover:text-ink')}><Icon size={14} aria-hidden="true" />{label}</button>
             ))}
           </div>
         }
@@ -143,7 +143,7 @@ export function ActiveHiring() {
         {active.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {active.map(([key]) => (
-              <button key={key} type="button" onClick={() => set(key, '')} className="inline-flex items-center gap-1 rounded-full bg-[#EAF1F9] px-2.5 py-1 text-[11.5px] font-semibold text-brand-700 hover:bg-brand-100">
+              <button key={key} type="button" onClick={() => set(key, '')} className="inline-flex items-center gap-1 rounded-full bg-[#EEEEEE] px-2.5 py-1 text-[11.5px] font-semibold text-brand-700 hover:bg-brand-100">
                 {key === 'priority' ? pick(PRIORITY_LABEL[filters.priority as 'critical']) : key === 'sla' ? pick(SLA_LABEL[filters.sla as 'overdue']) : key === 'recruiter' ? shortName(context.team.find((member) => member.employeeCode === filters.recruiter)?.shortName, lang) || filters.recruiter : key === 'status' ? t('معلّقة', 'On hold') : pick(classificationOf(filters.classification) ?? { ar: filters.classification, en: filters.classification })}
                 <X size={12} aria-hidden="true" />
               </button>
@@ -159,21 +159,21 @@ export function ActiveHiring() {
           columns={columns}
           rowHref={(row) => `/hr/recruitment/requests/${encodeURIComponent(row.id)}`}
           caption={t('التوظيف النشط', 'Active hiring')}
-          rowClassName={(row) => (row.slaSnapshot.state === 'overdue' ? 'border-s-2 border-s-red-400' : undefined)}
+          rowClassName={(row) => (row.slaSnapshot.state === 'overdue' ? 'border-s-2 border-s-danger-400' : undefined)}
           empty={<EmptyBlock title={t('لا توجد وظائف تطابق الفلاتر', 'No jobs match these filters')} />}
         />
       ) : rows.length ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((row) => (
-            <Link key={row.id} to={`/hr/recruitment/requests/${encodeURIComponent(row.id)}`} className={cx('block rounded-2xl border bg-white p-4 transition-shadow hover:shadow-[0_12px_28px_-20px_rgba(11,37,69,0.4)]', row.slaSnapshot.state === 'overdue' ? 'border-red-200' : 'border-[#E6ECF3]')}>
+            <Link key={row.id} to={`/hr/recruitment/requests/${encodeURIComponent(row.id)}`} className={cx('block rounded-2xl border bg-white p-4 transition-shadow hover:shadow-[0_12px_28px_-20px_rgba(39,39,39,0.4)]', row.slaSnapshot.state === 'overdue' ? 'border-danger-200' : 'border-[#EEEEEE]')}>
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0"><p className="hr-bidi truncate text-[14px] font-bold text-navy">{row.title}</p><p className="truncate text-[11.5px] text-ink-faint">{row.reference} · {row.department || '—'}</p></div>
+                <div className="min-w-0"><p className="hr-bidi truncate text-[14px] font-bold text-ink">{row.title}</p><p className="truncate text-[11.5px] text-ink-faint">{row.reference} · {row.department || '—'}</p></div>
                 <PriorityBadge priority={row.priority} />
               </div>
               <div className="mt-3"><SlaMeter sla={row.slaSnapshot} source={row.source} /></div>
-              <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#EEF2F7] pt-3 text-[12px]">
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#F2F5FA] pt-3 text-[12px]">
                 {row.recruiter ? <span className="flex min-w-0 items-center gap-2"><PersonAvatar name={shortName(row.recruiter.name, lang)} photoUrl={row.recruiter.photoUrl} size={24} /><span className="truncate">{shortName(row.recruiter.name, lang)}</span></span> : <Badge tone={row.priority === 'critical' ? 'critical' : 'neutral'}>{t('غير مُسند', 'Unassigned')}</Badge>}
-                <span className="shrink-0 font-semibold tabular-nums text-navy">{num(row.accepted, lang)} / {num(row.headcount, lang)}</span>
+                <span className="shrink-0 font-semibold tabular-nums text-ink">{num(row.accepted, lang)} / {num(row.headcount, lang)}</span>
               </div>
             </Link>
           ))}

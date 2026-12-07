@@ -223,7 +223,7 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
               onClick={() => setFilter(entry.value)}
               className={cx(
                 'h-8 shrink-0 rounded-full px-3.5 text-[12.5px] font-medium transition-colors',
-                filter === entry.value ? 'bg-qc-text text-qc-panel' : 'bg-qc-hover/70 text-qc-muted hover:bg-qc-hover hover:text-qc-text'
+                filter === entry.value ? 'bg-qc-primary text-qc-on-primary' : 'bg-qc-hover/70 text-qc-muted hover:bg-qc-hover hover:text-qc-text'
               )}
             >
               {entry.label}

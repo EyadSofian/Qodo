@@ -20,8 +20,8 @@ const BARS = 480;
 
 // Mirrors tailwind.config.js `colors.stage.voice`/`voiceBg` — canvas drawing
 // can't reach a Tailwind class, so the two literal hex values live here.
-const PLAYED_COLOR = '#0284C7';
-const UNPLAYED_COLOR = '#BAE6FD';
+const PLAYED_COLOR = '#56A1FF';
+const UNPLAYED_COLOR = '#B3DDFF';
 
 /** Peaks for the waveform. Decoding a very long file in the browser is refused, and the plain timeline is shown instead. */
 async function peaksFor(url: string): Promise<number[] | null> {
@@ -172,7 +172,7 @@ export function AudioReviewer() {
           )}
           <MarkerTrack comments={markers} duration={media.duration} kind="audio" activeId={focus?.comment.id} onPick={focusComment} />
           {range.start !== null && media.duration > 0 && (
-            <span className="pointer-events-none absolute top-0 h-full bg-navy/10" style={{ left: `${(range.start / media.duration) * 100}%`, width: `${(((range.end ?? media.time) - range.start) / media.duration) * 100}%` }} />
+            <span className="pointer-events-none absolute top-0 h-full bg-ink/10" style={{ left: `${(range.start / media.duration) * 100}%`, width: `${(((range.end ?? media.time) - range.start) / media.duration) * 100}%` }} />
           )}
         </div>
 

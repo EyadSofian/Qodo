@@ -187,6 +187,14 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
 
 /* ── avatar and badges ─────────────────────────────────────────────── */
 
+/** Brand tones for initials; white passes AA on each. Same set as the workspace. */
+const AVATAR_TONES = ['#0046FF', '#001BB7', '#0074D4', '#404040', '#0039D9', '#5A5A5A', '#00168F', '#272727'];
+function brandTone(name: string) {
+  let hash = 0;
+  for (const char of String(name || '')) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
+  return AVATAR_TONES[hash % AVATAR_TONES.length];
+}
+
 export function Avatar({
   person,
   name,
@@ -205,7 +213,9 @@ export function Avatar({
   square?: boolean;
 }) {
   const label = person?.name ?? name ?? '?';
-  const background = person?.avatarColor ?? color ?? '#475569';
+  // An explicit colour (the assistant's) wins; a person's own avatarColor is
+  // ignored for a brand tone picked from the name (docs/DESIGN_SYSTEM.md).
+  const background = color ?? brandTone(label);
   const [broken, setBroken] = useState(false);
   return (
     <span className="relative inline-block shrink-0" style={{ width: size, height: size }} aria-hidden="true">
@@ -338,7 +348,7 @@ export function Modal({
   }, [open, onClose]);
   if (!open || !root) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-[rgb(9_14_22/0.45)] p-0 sm:items-center sm:p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-[rgb(17_17_17/0.45)] p-0 sm:items-center sm:p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
         ref={panel}
         role="dialog"

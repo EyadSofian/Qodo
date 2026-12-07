@@ -1,15 +1,19 @@
 /**
  * The module icon set.
  *
- * One geometric glyph per module, drawn in two tones of the module's own colour
- * — solid for the main shape, 40% for the supporting one. Because every glyph
- * sits on the same rounded tile with the same padding and stroke weight, a grid
- * of them reads as one family the way a good launcher should, without borrowing
- * anyone's artwork.
+ * One geometric glyph per module, drawn in two tones — solid for the main
+ * shape, 40% for the supporting one. Every glyph sits on the same rounded tile
+ * with the same padding and stroke weight, so a grid of them reads as one
+ * family without borrowing anyone's artwork.
+ *
+ * Design system (docs/DESIGN_SYSTEM.md): a module is told apart by its glyph
+ * and its name, never by a colour of its own. Every icon is drawn in Brand
+ * Blue whatever colour the app record carries, so the launcher is one calm
+ * shelf instead of a rainbow. `color` is still accepted so callers that pass
+ * a record's colour keep compiling; it no longer changes the drawing.
  */
 
 import type { ReactElement } from 'react';
-import { hexWithAlpha, shadeHex } from '../lib/utils';
 
 export const ICON_KEYS = [
   'gauge', 'funnel', 'people', 'chat', 'headset', 'mail', 'kanban',
@@ -20,59 +24,36 @@ export type IconKey = (typeof ICON_KEYS)[number];
 
 interface Props {
   name: string;
-  color: string;
+  /** Ignored: modules are drawn in Brand Blue (see above). */
+  color?: string;
   size?: number;
   /**
    * `plain` drops the tile — for dense lists where the glyph alone is enough.
-   * `solid` is the lit squircle of the home screen: the module's colour as a
-   * gradient fill, the glyph in white, and a glow underneath.
+   * `solid` is a filled Brand Blue tile with a white glyph, for the one place
+   * a module needs to stand out (the home screen card).
    */
   variant?: 'tile' | 'plain' | 'solid';
   className?: string;
 }
 
-export function ModuleIcon({ name, color, size = 56, variant = 'tile', className }: Props) {
-  const glyph = GLYPHS[name as IconKey] ?? GLYPHS.grid;
-  const soft = hexWithAlpha(color, 0.4);
-  const inner = Math.round(size * (variant === 'plain' ? 1 : variant === 'solid' ? 0.54 : 0.58));
+const BLUE = '#0046FF'; // brand-500
+const BLUE_SOFT = '#85C5FF'; // brand-300
+const TILE = '#E8F5FF'; // brand-50
+const TILE_EDGE = '#D5EDFF'; // brand-100
 
-  if (variant === 'solid') {
-    return (
-      <span
-        className={className}
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size * 0.3,
-          display: 'inline-grid',
-          placeItems: 'center',
-          background: `radial-gradient(120% 90% at 20% 0%, rgba(255,255,255,0.38), transparent 55%), linear-gradient(145deg, ${color}, ${shadeHex(color, 0.62)})`,
-          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), inset 0 -2px 0 rgba(0,0,0,0.12), 0 10px 20px -10px ${hexWithAlpha(color, 0.85)}`,
-          flexShrink: 0,
-        }}
-      >
-        <svg width={inner} height={inner} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          {glyph('#FFFFFF', 'rgba(255,255,255,0.55)')}
-        </svg>
-      </span>
-    );
-  }
+export function ModuleIcon({ name, size = 56, variant = 'tile', className }: Props) {
+  const glyph = GLYPHS[name as IconKey] ?? GLYPHS.grid;
+  const inner = Math.round(size * (variant === 'plain' ? 1 : variant === 'solid' ? 0.54 : 0.58));
 
   if (variant === 'plain') {
     return (
-      <svg
-        width={inner}
-        height={inner}
-        viewBox="0 0 24 24"
-        fill="none"
-        className={className}
-        aria-hidden="true"
-      >
-        {glyph(color, soft)}
+      <svg width={inner} height={inner} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+        {glyph(BLUE, BLUE_SOFT)}
       </svg>
     );
   }
 
+  const solid = variant === 'solid';
   return (
     <span
       className={className}
@@ -82,13 +63,13 @@ export function ModuleIcon({ name, color, size = 56, variant = 'tile', className
         borderRadius: size * 0.28,
         display: 'inline-grid',
         placeItems: 'center',
-        background: `linear-gradient(150deg, ${hexWithAlpha(color, 0.16)}, ${hexWithAlpha(color, 0.08)})`,
-        boxShadow: `inset 0 0 0 1px ${hexWithAlpha(color, 0.16)}`,
+        background: solid ? BLUE : TILE,
+        boxShadow: solid ? undefined : `inset 0 0 0 1px ${TILE_EDGE}`,
         flexShrink: 0,
       }}
     >
       <svg width={inner} height={inner} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        {glyph(color, soft)}
+        {solid ? glyph('#FFFFFF', 'rgba(255,255,255,0.55)') : glyph(BLUE, BLUE_SOFT)}
       </svg>
     </span>
   );

@@ -126,12 +126,12 @@ function CaseBoard({ types, emptyTitle, emptyBody }: { types: PersonnelType[]; e
       sort: (item) => caseName(item, t),
       cell: (item) => (
         <div className="min-w-0">
-          <p className="truncate font-semibold text-navy">{caseName(item, t)}</p>
-          <p className="truncate text-[11.5px] text-[#5A6C82]">{[pick(PERSONNEL_TYPE_LABEL[item.type]), item.employeeCode ? `#${item.employeeCode}` : null, item.recruitmentReference].filter(Boolean).join(' · ')}</p>
+          <p className="truncate font-semibold text-ink">{caseName(item, t)}</p>
+          <p className="truncate text-[11.5px] text-[#727272]">{[pick(PERSONNEL_TYPE_LABEL[item.type]), item.employeeCode ? `#${item.employeeCode}` : null, item.recruitmentReference].filter(Boolean).join(' · ')}</p>
         </div>
       ),
     },
-    { key: 'job', header: t('الوظيفة والقسم', 'Job & department'), sort: (item) => item.department, cell: (item) => <span className="text-[12.5px] text-navy">{[item.jobTitle, item.department].filter(Boolean).join(' · ') || '—'}</span> },
+    { key: 'job', header: t('الوظيفة والقسم', 'Job & department'), sort: (item) => item.department, cell: (item) => <span className="text-[12.5px] text-ink">{[item.jobTitle, item.department].filter(Boolean).join(' · ') || '—'}</span> },
     {
       key: 'progress',
       header: t('التنفيذ', 'Progress'),
@@ -144,26 +144,26 @@ function CaseBoard({ types, emptyTitle, emptyBody }: { types: PersonnelType[]; e
         if (!progress.total) return formPending(item) ? <Badge tone="warning">{t('بانتظار النموذج', 'Awaiting form')}</Badge> : <span className="text-ink-faint">—</span>;
         return (
           <span className="flex items-center gap-2">
-            <span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100"><span className={cx('block h-full rounded-full', progress.done === progress.total ? 'bg-emerald-500' : 'bg-brand-500')} style={{ width: `${(progress.done / progress.total) * 100}%` }} /></span>
-            <span className="text-[12px] font-semibold tabular-nums text-navy">{progress.done}/{progress.total}</span>
+            <span className="h-1.5 w-20 overflow-hidden rounded-full bg-neutral-100"><span className={cx('block h-full rounded-full', progress.done === progress.total ? 'bg-success-500' : 'bg-brand-500')} style={{ width: `${(progress.done / progress.total) * 100}%` }} /></span>
+            <span className="text-[12px] font-semibold tabular-nums text-ink">{progress.done}/{progress.total}</span>
           </span>
         );
       },
     },
     { key: 'status', header: t('الحالة', 'Status'), sort: (item) => item.status, cell: (item) => <Badge tone={CASE_STATUS_TONE[item.status]} dot>{pick(PERSONNEL_STATUS_LABEL[item.status])}</Badge> },
-    { key: 'updated', header: t('آخر تحديث', 'Updated'), sort: (item) => item.updatedAt, cell: (item) => <span className="whitespace-nowrap text-[12px] text-[#5A6C82]">{date(item.updatedAt, lang)}</span> },
+    { key: 'updated', header: t('آخر تحديث', 'Updated'), sort: (item) => item.updatedAt, cell: (item) => <span className="whitespace-nowrap text-[12px] text-[#727272]">{date(item.updatedAt, lang)}</span> },
   ];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-[#E6ECF3] bg-white p-1" role="group" aria-label={t('الحالة', 'Status')}>
+        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-[#EEEEEE] bg-white p-1" role="group" aria-label={t('الحالة', 'Status')}>
           {STATUS_FILTERS.map((entry) => {
             const count = inScope.filter(entry.test).length;
             return (
-              <button key={entry.id} type="button" aria-pressed={status.id === entry.id} onClick={() => set('status', entry.id === 'open' ? '' : entry.id)} className={cx('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors', status.id === entry.id ? 'bg-navy text-white' : 'text-[#5A6C82] hover:bg-[#F6F8FB] hover:text-navy')}>
+              <button key={entry.id} type="button" aria-pressed={status.id === entry.id} onClick={() => set('status', entry.id === 'open' ? '' : entry.id)} className={cx('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors', status.id === entry.id ? 'bg-brand-500 text-white' : 'text-[#727272] hover:bg-[#F5F5F5] hover:text-ink')}>
                 {pick(entry.label)}
-                <span className={cx('rounded-full px-1.5 text-[11px] tabular-nums', status.id === entry.id ? 'bg-white/20' : 'bg-[#F1F5FA] text-ink-faint')}>{count}</span>
+                <span className={cx('rounded-full px-1.5 text-[11px] tabular-nums', status.id === entry.id ? 'bg-white/20' : 'bg-[#F2F5FA] text-ink-faint')}>{count}</span>
               </button>
             );
           })}
@@ -225,18 +225,18 @@ export function PersonnelOverview() {
       <Card>
         <SectionTitle title={t('الأقدم بلا تحديث', 'Longest without an update')} hint={t('الطلبات المفتوحة مرتبة من الأقدم تحديثاً.', 'Open cases, least recently updated first.')} />
         {oldest.length ? (
-          <ul className="divide-y divide-[#EEF2F7]">
+          <ul className="divide-y divide-[#F2F5FA]">
             {oldest.map((item) => {
               const progress = checklistProgress(item);
               return (
                 <li key={item.id}>
-                  <button type="button" onClick={() => open(item.id)} className="flex w-full items-center justify-between gap-3 px-1 py-2.5 text-start hover:bg-[#F7FAFD]">
+                  <button type="button" onClick={() => open(item.id)} className="flex w-full items-center justify-between gap-3 px-1 py-2.5 text-start hover:bg-[#F5F5F5]">
                     <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-semibold text-navy">{caseName(item, t)}</span>
-                      <span className="block truncate text-[11.5px] text-[#5A6C82]">{pick(PERSONNEL_TYPE_LABEL[item.type])} · {t('آخر تحديث', 'Updated')} {date(item.updatedAt, lang)}</span>
+                      <span className="block truncate text-[13px] font-semibold text-ink">{caseName(item, t)}</span>
+                      <span className="block truncate text-[11.5px] text-[#727272]">{pick(PERSONNEL_TYPE_LABEL[item.type])} · {t('آخر تحديث', 'Updated')} {date(item.updatedAt, lang)}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
-                      {progress.total > 0 && <span className="text-[12px] font-semibold tabular-nums text-[#5A6C82]">{progress.done}/{progress.total}</span>}
+                      {progress.total > 0 && <span className="text-[12px] font-semibold tabular-nums text-[#727272]">{progress.done}/{progress.total}</span>}
                       <Badge tone={CASE_STATUS_TONE[item.status]} dot>{pick(PERSONNEL_STATUS_LABEL[item.status])}</Badge>
                     </span>
                   </button>
@@ -274,9 +274,9 @@ export function PersonnelOnboarding() {
         description={{ ar: 'تُفتح تلقائياً لكل مقبول عند اكتمال وظيفة في التوظيف، ويُبلَّغ شئون العاملين والمدير وIT. أرسل للموظف الجديد رابط نموذج البيانات الآمن من داخل الطلب.', en: 'Opened automatically for every accepted hire when a recruitment job completes; Personnel, the manager and IT are told. Send the new hire the secure form link from inside the case.' }}
         newType="onboarding"
       />
-      <div className="flex flex-wrap gap-2 text-[12px] text-[#5A6C82]">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 ring-1 ring-[#E6ECF3]"><UserPlus size={14} className="text-brand-600" aria-hidden="true" />{t('تسليم من التوظيف', 'Handover from recruitment')}</span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 ring-1 ring-[#E6ECF3]"><KeyRound size={14} className="text-brand-600" aria-hidden="true" />{t('رابط نموذج لمرة واحدة، 14 يوماً', 'One-time form link, 14 days')}</span>
+      <div className="flex flex-wrap gap-2 text-[12px] text-[#727272]">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 ring-1 ring-[#EEEEEE]"><UserPlus size={14} className="text-brand-600" aria-hidden="true" />{t('تسليم من التوظيف', 'Handover from recruitment')}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 ring-1 ring-[#EEEEEE]"><KeyRound size={14} className="text-brand-600" aria-hidden="true" />{t('رابط نموذج لمرة واحدة، 14 يوماً', 'One-time form link, 14 days')}</span>
       </div>
       <CaseBoard types={['onboarding']} emptyTitle={t('لا توجد تهيئة', 'No onboarding yet')} emptyBody={t('عندما تكتمل وظيفة في التوظيف تُفتح هنا تهيئة لكل موظف مقبول.', 'When a recruitment job completes, an onboarding case opens here for every accepted hire.')} />
     </div>
@@ -327,7 +327,7 @@ function OdooTimeOffPanel({ odoo, onRefresh, refreshing }: { odoo: TimeOffView; 
         <Metric icon={CalendarRange} tone="success" label={t('إجازات الأسبوع القادم', 'Leave in the next week')} value={num(odoo.upcoming?.length ?? 0, lang)} />
       </div>
       {odoo.dataScope?.coverageConcern && (
-        <div role="status" className="flex gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[13px] leading-6 text-amber-950">
+        <div role="status" className="flex gap-3 rounded-2xl border border-warning-300 bg-warning-50 p-4 text-[13px] leading-6 text-warning-950">
           <AlertTriangle size={18} className="mt-1 shrink-0" />
           <p>{t(
             `بيانات الإجازات والأرصدة القادمة من Odoo تغطي ${num(odoo.dataScope.employeesWithTimeOffRecords, lang)} من ${num(odoo.dataScope.activeEmployees, lang)} موظفًا نشطًا فقط. هذا قد يعني أن حساب التكامل أو قواعد الوصول في Odoo لا تسمح بقراءة كل السجلات؛ راجع صلاحية قراءة طلبات الإجازة والتخصيصات لكل الموظفين.`,
@@ -344,30 +344,30 @@ function OdooTimeOffPanel({ odoo, onRefresh, refreshing }: { odoo: TimeOffView; 
           ) : t('مباشر من Odoo.', 'Live from Odoo.')}
           action={<button type="button" className="btn-ghost btn-sm" onClick={onRefresh} disabled={refreshing}><RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />{refreshing ? t('جارٍ التحديث…', 'Refreshing…') : t('تحديث من Odoo', 'Refresh from Odoo')}</button>}
         />
-        {odoo.freshness?.refreshError && <p role="status" className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-900">{t('تعذر تحديث Odoo؛ المعروض آخر بيانات محفوظة.', 'Odoo refresh failed; showing the last saved data.')}</p>}
+        {odoo.freshness?.refreshError && <p role="status" className="mb-3 rounded-xl bg-warning-50 px-3 py-2 text-[12px] text-warning-900">{t('تعذر تحديث Odoo؛ المعروض آخر بيانات محفوظة.', 'Odoo refresh failed; showing the last saved data.')}</p>}
         <OutTodayStrip absent={odoo.onLeaveToday ?? []} away={odoo.awayToday ?? []} empty={t('لا توجد إجازات معتمدة لليوم في Odoo.', 'Odoo has no approved leave for today.')} />
       </Card>
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
           <SectionTitle title={t(`طلبات الإجازة في Odoo — ${odoo.year ?? ''}`, `Time-off requests in Odoo — ${odoo.year ?? ''}`)} hint={t('النوع والتاريخ والحالة كما في Odoo؛ الموافقة تتم من Odoo نفسه.', 'Type, dates and state as Odoo has them; approval happens in Odoo itself.')} />
           <PillTabs value={filter} onChange={setFilter} options={ODOO_FILTERS.map((entry) => ({ id: entry.id, label: lang === 'en' ? entry.label.en : entry.label.ar }))} label={t('حالة الطلب', 'Request state')} layoutId="odoo-leave-filter" className="mb-3" />
-          {requests.length ? <ul className="-mx-2.5 divide-y divide-slate-200/50">{requests.map((leave) => <li key={leave.id}><LeaveRow leave={leave} /></li>)}</ul> : <EmptyBlock icon={<Cloud size={24} />} title={t('لا توجد طلبات بهذه الحالة', 'No requests in this state')} />}
+          {requests.length ? <ul className="-mx-2.5 divide-y divide-neutral-200/50">{requests.map((leave) => <li key={leave.id}><LeaveRow leave={leave} /></li>)}</ul> : <EmptyBlock icon={<Cloud size={24} />} title={t('لا توجد طلبات بهذه الحالة', 'No requests in this state')} />}
         </Card>
         <Card>
           <SectionTitle title={t('أرصدة Odoo', 'Odoo allocations')} hint={t('المخصص والمستخدم لكل نوع إجازة.', 'Allocated and taken per leave type.')} />
           {allocations.length ? (
             <ul className="space-y-2.5">
               {allocations.map((allocation) => (
-                <li key={allocation.id} className="rounded-2xl bg-white/70 p-3 ring-1 ring-white/80">
+                <li key={allocation.id} className="rounded-2xl bg-white p-3 ring-1 ring-surface-line">
                   <div className="flex items-center gap-2.5">
                     <PersonAvatar name={personName(allocation.employee, lang)} photoUrl={allocation.employee.photoUrl} size={32} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-bold text-navy">{personName(allocation.employee, lang)}</p>
+                      <p className="truncate text-[13px] font-bold text-ink">{personName(allocation.employee, lang)}</p>
                       <LeaveTypeChip type={allocation.type} />
                     </div>
-                    <span className="text-end text-[12.5px] font-bold tabular-nums text-navy">{num(allocation.remaining, lang, 1)}<span className="block text-[11px] font-semibold text-slate-400">{t(`من ${num(allocation.days, 'ar', 1)}`, `of ${num(allocation.days, 'en', 1)}`)}</span></span>
+                    <span className="text-end text-[12.5px] font-bold tabular-nums text-ink">{num(allocation.remaining, lang, 1)}<span className="block text-[11px] font-semibold text-neutral-400">{t(`من ${num(allocation.days, 'ar', 1)}`, `of ${num(allocation.days, 'en', 1)}`)}</span></span>
                   </div>
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200/70"><span className="block h-full rounded-full bg-[linear-gradient(90deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))]" style={{ width: `${allocation.days ? Math.min(100, (allocation.taken / allocation.days) * 100) : 0}%` }} /></div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-neutral-200/70"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${allocation.days ? Math.min(100, (allocation.taken / allocation.days) * 100) : 0}%` }} /></div>
                 </li>
               ))}
             </ul>
@@ -399,9 +399,9 @@ export function PersonnelLeave() {
     else next.set('negative', '1');
     setParams(next, { replace: true });
   };
-  const figure = (value: number | null) => <span className={cx('font-semibold tabular-nums', Number(value) < 0 ? 'text-red-700' : 'text-navy')}>{value === null || value === undefined ? '—' : num(value, lang, 1)}</span>;
+  const figure = (value: number | null) => <span className={cx('font-semibold tabular-nums', Number(value) < 0 ? 'text-danger-700' : 'text-ink')}>{value === null || value === undefined ? '—' : num(value, lang, 1)}</span>;
   const columns: Array<Column<(typeof rows)[number]>> = [
-    { key: 'name', header: t('الموظف', 'Employee'), sort: (row) => row.employeeName, cell: (row) => <Link to={`/hr/people/${encodeURIComponent(row.employeeCode)}`} onClick={(event) => event.stopPropagation()} className="min-w-0"><span className="hr-bidi block truncate font-semibold text-navy hover:text-brand-700">{row.employeeName || `#${row.employeeCode}`}</span><span className="block truncate text-[11.5px] text-[#5A6C82]">#{row.employeeCode} · {row.title || '—'}</span></Link> },
+    { key: 'name', header: t('الموظف', 'Employee'), sort: (row) => row.employeeName, cell: (row) => <Link to={`/hr/people/${encodeURIComponent(row.employeeCode)}`} onClick={(event) => event.stopPropagation()} className="min-w-0"><span className="hr-bidi block truncate font-semibold text-ink hover:text-brand-700">{row.employeeName || `#${row.employeeCode}`}</span><span className="block truncate text-[11.5px] text-[#727272]">#{row.employeeCode} · {row.title || '—'}</span></Link> },
     { key: 'available', header: t('المتاح الآن', 'Available now'), align: 'end', sort: (row) => row.availableNow, cell: (row) => figure(row.availableNow) },
     { key: 'entitlement', header: t('الاستحقاق السنوي', 'Annual entitlement'), align: 'end', sort: (row) => row.annualEntitlement, cell: (row) => figure(row.annualEntitlement) },
     { key: 'used', header: t('سنوي مستخدم', 'Annual used'), align: 'end', sort: (row) => row.annualUsed, cell: (row) => figure(row.annualUsed) },
@@ -432,7 +432,7 @@ export function PersonnelLeave() {
               hint={data.source?.importedAt ? t(`من ${data.source.fileName ?? 'ملف الإجازات'} · ${date(data.source.importedAt, lang)}`, `From ${data.source.fileName ?? 'the leave workbook'} · ${date(data.source.importedAt, lang)}`) : t('لم يُرفع ملف الإجازات بعد — ارفعه من إعدادات HR.', 'No leave workbook yet — upload it from HR Settings.')}
               action={
                 <div className="flex items-center gap-2">
-                  {negativeOnly && <button type="button" className="chip bg-red-50 text-red-700" onClick={toggleNegative}>{t('السالبة فقط ✕', 'Negative only ✕')}</button>}
+                  {negativeOnly && <button type="button" className="chip bg-danger-50 text-danger-700" onClick={toggleNegative}>{t('السالبة فقط ✕', 'Negative only ✕')}</button>}
                   {!data.selfOnly && <input className="field !w-44 !py-1.5 !text-[12.5px]" value={q} onChange={(event) => setQ(event.target.value)} placeholder={t('بحث…', 'Search…')} aria-label={t('بحث في الأرصدة', 'Search balances')} />}
                 </div>
               }

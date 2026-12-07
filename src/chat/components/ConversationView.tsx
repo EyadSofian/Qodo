@@ -31,7 +31,7 @@ export function ConversationHeaderAvatar({ id, size = 36 }: { id: string; size?:
   const people = useChat((state) => state.people);
   const meId = useChat((state) => state.me?.id ?? '');
   if (!conversation) return null;
-  if (conversation.kind === 'assistant') return <Avatar name="Qodo" color="#1D4878" size={size} icon={<Bot size={size * 0.5} />} />;
+  if (conversation.kind === 'assistant') return <Avatar name="Qodo" color="#00168F" size={size} icon={<Bot size={size * 0.5} />} />;
   if (conversation.kind === 'direct') {
     const peer = conversation.peerId ? people[conversation.peerId] : people[meId];
     return <Avatar person={peer} size={size} online={conversation.peerId && conversation.peerId !== meId ? peer?.online : undefined} />;
@@ -64,7 +64,7 @@ function AssistantIntro() {
   ];
   return (
     <div className="flex items-end gap-2 px-3 pt-5 sm:px-6">
-      <Avatar name="Qodo" color="#1D4878" size={32} icon={<Bot size={16} />} />
+      <Avatar name="Qodo" color="#00168F" size={32} icon={<Bot size={16} />} />
       <div className="flex min-w-0 max-w-[min(400px,88%)] flex-col items-start">
         <p className="mb-1 px-1 text-[11.5px] font-medium text-qc-muted">{t('assistant')}</p>
         <div className="qc-float w-full rounded-[18px] rounded-es-md bg-qc-panel px-3.5 pb-3 pt-2.5">

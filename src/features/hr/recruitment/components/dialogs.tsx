@@ -21,7 +21,7 @@ import { PRIORITY_TONE, TONE } from '../../ui/tones';
 type Done = (detail: RequestDetailData) => void;
 
 function Label({ children, required }: { children: ReactNode; required?: boolean }) {
-  return <span className="label">{children}{required && <span className="text-red-600"> *</span>}</span>;
+  return <span className="label">{children}{required && <span className="text-danger-600"> *</span>}</span>;
 }
 
 /** The capacity picture a 409 carries, and — for those allowed — the override. */
@@ -29,17 +29,17 @@ export function CapacityWarning({ capacity, canOverride, reason, onReason }: { c
   const { t, lang, pick } = useHRText();
   const name = shortName(capacity.recruiterName, lang) || `#${capacity.recruiterCode}`;
   return (
-    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4" role="alert">
+    <div className="rounded-2xl border border-warning-200 bg-warning-50/70 p-4" role="alert">
       <div className="flex items-start gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-amber-700"><AlertTriangle size={18} aria-hidden="true" /></span>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-warning-700"><AlertTriangle size={18} aria-hidden="true" /></span>
         <div className="min-w-0">
-          <p className="text-[14px] font-bold text-navy">{t('تجاوز السعة', 'Capacity exceeded')}</p>
-          <p className="mt-1 text-[12.5px] leading-6 text-[#5A6C82]">
+          <p className="text-[14px] font-bold text-ink">{t('تجاوز السعة', 'Capacity exceeded')}</p>
+          <p className="mt-1 text-[12.5px] leading-6 text-[#727272]">
             {t(`${name} يحمل حالياً:`, `${name} already owns:`)}
           </p>
           <ul className="mt-1 flex flex-wrap gap-2 text-[12.5px] font-semibold">
             {(['critical', 'required', 'planned'] as const).map((key) => (
-              <li key={key} className={cx('rounded-lg bg-white px-2.5 py-1', capacity.exceeded.includes(key) ? TONE.critical.text : 'text-navy')}>
+              <li key={key} className={cx('rounded-lg bg-white px-2.5 py-1', capacity.exceeded.includes(key) ? TONE.critical.text : 'text-ink')}>
                 {num(capacity.current[key], lang)}{capacity.limits[key] !== null ? ` / ${capacity.limits[key]}` : ''} {pick(PRIORITY_LABEL[key])}
               </li>
             ))}
@@ -52,7 +52,7 @@ export function CapacityWarning({ capacity, canOverride, reason, onReason }: { c
           <textarea className="field min-h-20" value={reason} onChange={(event) => onReason(event.target.value)} placeholder={t('لماذا يجب إسنادها رغم امتلاء السعة؟', 'Why must this go ahead despite the limit?')} />
         </label>
       ) : (
-        <p className="mt-3 flex items-center gap-2 text-[12px] font-semibold text-amber-800"><ShieldAlert size={14} aria-hidden="true" />{t('تجاوز السعة يحتاج صلاحية مخصصة. اختر مسؤولاً آخر أو اطلب ذلك من صاحب الصلاحية.', 'Overriding needs a dedicated permission. Choose another recruiter or ask someone who holds it.')}</p>
+        <p className="mt-3 flex items-center gap-2 text-[12px] font-semibold text-warning-800"><ShieldAlert size={14} aria-hidden="true" />{t('تجاوز السعة يحتاج صلاحية مخصصة. اختر مسؤولاً آخر أو اطلب ذلك من صاحب الصلاحية.', 'Overriding needs a dedicated permission. Choose another recruiter or ask someone who holds it.')}</p>
       )}
     </div>
   );
@@ -109,15 +109,15 @@ function MemberOption({ member, priority, requestId, selected, onSelect }: { mem
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      className={cx('flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors', selected ? 'border-brand-300 bg-brand-50/60' : 'border-[#E6ECF3] hover:bg-[#F7FAFD]')}
+      className={cx('flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-colors', selected ? 'border-brand-300 bg-brand-50/60' : 'border-[#EEEEEE] hover:bg-[#F5F5F5]')}
     >
       <PersonAvatar name={name} photoUrl={member.photoUrl} size={36} />
       <span className="min-w-0 flex-1">
-        <span className="hr-bidi block truncate text-[13px] font-bold text-navy">{shortName(member.shortName, lang)}</span>
+        <span className="hr-bidi block truncate text-[13px] font-bold text-ink">{shortName(member.shortName, lang)}</span>
         <span className="hr-bidi block truncate text-[11.5px] text-ink-faint">{member.title}</span>
       </span>
       {check && (
-        <span className={cx('shrink-0 text-end text-[11.5px] font-semibold', check.ok ? 'text-[#5A6C82]' : TONE.critical.text)}>
+        <span className={cx('shrink-0 text-end text-[11.5px] font-semibold', check.ok ? 'text-[#727272]' : TONE.critical.text)}>
           {priority && check.limits[priority] !== null
             ? `${check.current[priority]} / ${check.limits[priority]} ${pick(PRIORITY_LABEL[priority])}`
             : priority ? `${check.current[priority]} ${pick(PRIORITY_LABEL[priority])}` : ''}
@@ -161,7 +161,7 @@ export function AssignDialog({ request, context, onClose, onDone }: { request: J
         <CapacityWarning capacity={capacity.capacity} canOverride={capacity.canOverride} reason={overrideReason} onReason={setOverrideReason} />
       ) : (
         <div className="space-y-3">
-          <p className="text-[12.5px] leading-6 text-[#5A6C82]">{t('يُعرض بجانب كل اسم حمله الحالي من نفس الأولوية. السعة تُراجع على الخادم قبل الحفظ.', 'Each name shows their current load at this priority. Capacity is re-checked on the server before saving.')}</p>
+          <p className="text-[12.5px] leading-6 text-[#727272]">{t('يُعرض بجانب كل اسم حمله الحالي من نفس الأولوية. السعة تُراجع على الخادم قبل الحفظ.', 'Each name shows their current load at this priority. Capacity is re-checked on the server before saving.')}</p>
           <div className="space-y-2">
             {context.team.map((member) => (
               <MemberOption key={member.employeeCode} member={member} priority={request.priority} requestId={request.id} selected={recruiterCode === member.employeeCode} onSelect={() => setRecruiterCode(member.employeeCode)} />
@@ -221,7 +221,7 @@ export function PriorityDialog({ request, context, onClose, onDone }: { request:
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('الأولوية', 'Priority')}>
             {PRIORITY_ORDER.map((key) => (
-              <button key={key} type="button" role="radio" aria-checked={priority === key} onClick={() => setPriority(key)} className={cx('rounded-xl border px-3 py-2.5 text-[13px] font-bold transition-colors', priority === key ? `${TONE[PRIORITY_TONE[key]].border} ${TONE[PRIORITY_TONE[key]].bg} ${TONE[PRIORITY_TONE[key]].text}` : 'border-[#E6ECF3] text-navy hover:bg-surface-sunken')}>
+              <button key={key} type="button" role="radio" aria-checked={priority === key} onClick={() => setPriority(key)} className={cx('rounded-xl border px-3 py-2.5 text-[13px] font-bold transition-colors', priority === key ? `${TONE[PRIORITY_TONE[key]].border} ${TONE[PRIORITY_TONE[key]].bg} ${TONE[PRIORITY_TONE[key]].text}` : 'border-[#EEEEEE] text-ink hover:bg-surface-sunken')}>
                 {pick(PRIORITY_LABEL[key])}
                 <span className="mt-0.5 block text-[11px] font-semibold opacity-80">{context.policy.bands[key].min === context.policy.bands[key].max ? num(context.policy.bands[key].max, lang) : `${num(context.policy.bands[key].min, lang)}–${num(context.policy.bands[key].max, lang)}`} {t('يوم عمل', 'WD')}</span>
               </button>
@@ -233,7 +233,7 @@ export function PriorityDialog({ request, context, onClose, onDone }: { request:
           </label>
           {live && (
             <>
-              {newDue && <p className="rounded-xl bg-[#F6F8FB] px-3 py-2 text-[12.5px] text-[#5A6C82]">{t('الموعد الجديد بعد التغيير:', 'New due date after the change:')} <b className="text-navy">{date(newDue, lang)}</b></p>}
+              {newDue && <p className="rounded-xl bg-[#F5F5F5] px-3 py-2 text-[12.5px] text-[#727272]">{t('الموعد الجديد بعد التغيير:', 'New due date after the change:')} <b className="text-ink">{date(newDue, lang)}</b></p>}
               <label className="block">
                 <Label required>{t('سبب التغيير', 'Reason for the change')}</Label>
                 <textarea className="field min-h-20" value={reason} onChange={(event) => setReason(event.target.value)} />
@@ -272,13 +272,13 @@ export function ExtendDialog({ request, context, onClose, onDone }: { request: J
     <Modal open onClose={onClose} title={t('مد المهلة', 'Extend deadline')} footer={<DialogFooter saving={saving} onClose={onClose} onConfirm={() => void submit()} label={t('تأكيد المد', 'Confirm extension')} disabled={reason.trim().length < 5 || !newDue} tone="navy" />}>
       <div className="space-y-4">
         <dl className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-[#F6F8FB] p-3">
-            <dt className="text-[11.5px] font-semibold text-[#5A6C82]">{t('الموعد الأصلي', 'Original due date')}</dt>
-            <dd className="mt-0.5 text-[14px] font-bold text-navy">{date(snapshot.originalDueDate, lang)}</dd>
+          <div className="rounded-xl bg-[#F5F5F5] p-3">
+            <dt className="text-[11.5px] font-semibold text-[#727272]">{t('الموعد الأصلي', 'Original due date')}</dt>
+            <dd className="mt-0.5 text-[14px] font-bold text-ink">{date(snapshot.originalDueDate, lang)}</dd>
           </div>
-          <div className="rounded-xl bg-[#F6F8FB] p-3">
-            <dt className="text-[11.5px] font-semibold text-[#5A6C82]">{t('الموعد الحالي', 'Current due date')}</dt>
-            <dd className="mt-0.5 text-[14px] font-bold text-navy">{date(snapshot.dueDate, lang)}</dd>
+          <div className="rounded-xl bg-[#F5F5F5] p-3">
+            <dt className="text-[11.5px] font-semibold text-[#727272]">{t('الموعد الحالي', 'Current due date')}</dt>
+            <dd className="mt-0.5 text-[14px] font-bold text-ink">{date(snapshot.dueDate, lang)}</dd>
           </div>
         </dl>
         <label className="block">
@@ -288,8 +288,8 @@ export function ExtendDialog({ request, context, onClose, onDone }: { request: J
         <div className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-3">
           <CalendarPlus size={18} className="text-brand-600" aria-hidden="true" />
           <div>
-            <p className="text-[11.5px] font-semibold text-[#5A6C82]">{t('الموعد الجديد', 'New due date')}</p>
-            <p className="text-[15px] font-bold text-navy">{newDue ? date(newDue, lang) : '—'}</p>
+            <p className="text-[11.5px] font-semibold text-[#727272]">{t('الموعد الجديد', 'New due date')}</p>
+            <p className="text-[15px] font-bold text-ink">{newDue ? date(newDue, lang) : '—'}</p>
           </div>
           <span className="ms-auto text-[12px] font-semibold text-brand-700">+{workingDays(Number.isInteger(days) ? days : 0, lang)}</span>
         </div>
@@ -333,14 +333,14 @@ export function CorrectScheduleDialog({ request, onClose, onDone }: { request: J
   return (
     <Modal open onClose={onClose} title={t('تصحيح موعد التوظيف', 'Correct hiring schedule')} footer={<DialogFooter saving={saving} onClose={onClose} onConfirm={() => void submit()} label={t('حفظ التصحيح', 'Save correction')} disabled={!changed || !dueDate || !validPeriod || (periodChanged && dueDate === originalDue) || reason.trim().length < 5} />}>
       <div className="space-y-4">
-        <p className="text-[12.5px] leading-6 text-[#5A6C82]">{t('عدّل مدة التعيين والموعد الفعلي للوظيفة. يحسب Qodo التأخر من الموعد الجديد، ويحفظ السبب باسمك.', 'Set the hiring period and actual deadline. Qodo recalculates overdue days from the new date and records your reason.')}</p>
+        <p className="text-[12.5px] leading-6 text-[#727272]">{t('عدّل مدة التعيين والموعد الفعلي للوظيفة. يحسب Qodo التأخر من الموعد الجديد، ويحفظ السبب باسمك.', 'Set the hiring period and actual deadline. Qodo recalculates overdue days from the new date and records your reason.')}</p>
         <dl className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-[#F6F8FB] p-3"><dt className="text-[11.5px] font-semibold text-[#5A6C82]">{t('بدأت', 'Started')}</dt><dd className="mt-0.5 text-[14px] font-bold text-navy">{date(request.sla?.startDate, lang)}</dd></div>
-          <div className="rounded-xl bg-[#F6F8FB] p-3"><dt className="text-[11.5px] font-semibold text-[#5A6C82]">{t('الموعد الحالي', 'Current due')}</dt><dd className="mt-0.5 text-[14px] font-bold text-navy">{date(originalDue, lang)}</dd></div>
+          <div className="rounded-xl bg-[#F5F5F5] p-3"><dt className="text-[11.5px] font-semibold text-[#727272]">{t('بدأت', 'Started')}</dt><dd className="mt-0.5 text-[14px] font-bold text-ink">{date(request.sla?.startDate, lang)}</dd></div>
+          <div className="rounded-xl bg-[#F5F5F5] p-3"><dt className="text-[11.5px] font-semibold text-[#727272]">{t('الموعد الحالي', 'Current due')}</dt><dd className="mt-0.5 text-[14px] font-bold text-ink">{date(originalDue, lang)}</dd></div>
         </dl>
         <label className="block"><Label>{t('مدة التعيين بالأيام', 'Hiring period in days')}</Label><input className="field ltr" type="number" min={1} max={60} value={period} onChange={(event) => setPeriod(event.target.value)} /></label>
         <label className="block"><Label required>{t('موعد الاستحقاق الجديد', 'New due date')}</Label><input className="field ltr" type="date" min={request.sla?.startDate} value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
-        {periodChanged && dueDate === originalDue && <p className="text-[12px] font-semibold text-amber-700">{t('غيّرت مدة التعيين؛ حدّد الموعد الجديد أيضاً.', 'The hiring period changed; set the new due date too.')}</p>}
+        {periodChanged && dueDate === originalDue && <p className="text-[12px] font-semibold text-warning-700">{t('غيّرت مدة التعيين؛ حدّد الموعد الجديد أيضاً.', 'The hiring period changed; set the new due date too.')}</p>}
         <label className="block"><Label required>{t('سبب التعديل', 'Reason for correction')}</Label><textarea className="field min-h-20" value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t('مثلاً: المدة الرسمية لهذه الوظيفة 45 يوماً', 'For example: the official hiring period is 45 days')} /></label>
         <p className="text-[11.5px] leading-5 text-ink-faint">{t('اختر يوم عمل للموعد الجديد. يظل تاريخ الملف الأصلي محفوظاً للمراجعة.', 'Choose a working day for the new due date. The original workbook date remains available for review.')}</p>
       </div>
@@ -389,13 +389,13 @@ export function DecisionDialog({ request, stage, onClose, onDone }: { request: J
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={t('القرار', 'Decision')}>
             {options.map((option) => (
-              <button key={option.id} type="button" role="radio" aria-checked={decision === option.id} onClick={() => setDecision(option.id)} className={cx('rounded-xl border px-3 py-2.5 text-[12.5px] font-bold transition-colors', decision === option.id ? `${TONE[option.tone as 'success'].border} ${TONE[option.tone as 'success'].bg} ${TONE[option.tone as 'success'].text}` : 'border-[#E6ECF3] text-navy hover:bg-surface-sunken')}>
+              <button key={option.id} type="button" role="radio" aria-checked={decision === option.id} onClick={() => setDecision(option.id)} className={cx('rounded-xl border px-3 py-2.5 text-[12.5px] font-bold transition-colors', decision === option.id ? `${TONE[option.tone as 'success'].border} ${TONE[option.tone as 'success'].bg} ${TONE[option.tone as 'success'].text}` : 'border-[#EEEEEE] text-ink hover:bg-surface-sunken')}>
                 {option.label}
               </button>
             ))}
           </div>
           {stage === 'approve' && decision === 'approve' && (
-            <p className="rounded-xl bg-[#F6F8FB] px-3 py-2 text-[12.5px] leading-6 text-[#5A6C82]">{t(`الـSLA يبدأ اليوم: ${request.targetWorkingDays ?? '—'} يوم عمل.`, `The SLA starts today: ${request.targetWorkingDays ?? '—'} working days.`)}</p>
+            <p className="rounded-xl bg-[#F5F5F5] px-3 py-2 text-[12.5px] leading-6 text-[#727272]">{t(`الـSLA يبدأ اليوم: ${request.targetWorkingDays ?? '—'} يوم عمل.`, `The SLA starts today: ${request.targetWorkingDays ?? '—'} working days.`)}</p>
           )}
           <label className="block">
             <Label required={needsReason}>{t('التعليق', 'Comment')}</Label>
@@ -429,8 +429,8 @@ export function AcceptedDialog({ request, odooAccepted, onClose, onDone }: { req
         <div className="flex items-center justify-center gap-4">
           <button type="button" className="btn-ghost h-11 w-11 !px-0 text-lg" onClick={() => setAccepted((value) => Math.max(0, value - 1))} aria-label={t('إنقاص', 'Decrease')}>−</button>
           <div className="text-center">
-            <p className="text-[34px] font-bold tabular-nums text-navy">{num(accepted, lang)}<span className="text-[18px] text-ink-faint"> / {num(request.headcount, lang)}</span></p>
-            <p className="text-[12px] text-[#5A6C82]">{t('مقبولون من العدد المطلوب', 'accepted of the headcount')}</p>
+            <p className="text-[34px] font-bold tabular-nums text-ink">{num(accepted, lang)}<span className="text-[18px] text-ink-faint"> / {num(request.headcount, lang)}</span></p>
+            <p className="text-[12px] text-[#727272]">{t('مقبولون من العدد المطلوب', 'accepted of the headcount')}</p>
           </div>
           <button type="button" className="btn-ghost h-11 w-11 !px-0 text-lg" onClick={() => setAccepted((value) => Math.min(500, value + 1))} aria-label={t('زيادة', 'Increase')}>+</button>
         </div>
@@ -449,7 +449,7 @@ export function AcceptedDialog({ request, odooAccepted, onClose, onDone }: { req
           <Label>{t('ملاحظة', 'Note')}</Label>
           <input className="field" value={note} onChange={(event) => setNote(event.target.value)} />
         </label>
-        {closing && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[12.5px] font-semibold text-emerald-700">{t('بالوصول للعدد المطلوب تُغلق الوظيفة تلقائياً، ويُحسب الـSLA، وتُفتح تهيئة الموظفين الجدد، وتُراجع المكافآت.', 'Reaching the headcount closes the job, settles its SLA, opens onboarding for the new hires and updates rewards.')}</p>}
+        {closing && <p className="rounded-xl bg-success-50 px-3 py-2 text-[12.5px] font-semibold text-success-700">{t('بالوصول للعدد المطلوب تُغلق الوظيفة تلقائياً، ويُحسب الـSLA، وتُفتح تهيئة الموظفين الجدد، وتُراجع المكافآت.', 'Reaching the headcount closes the job, settles its SLA, opens onboarding for the new hires and updates rewards.')}</p>}
       </div>
     </Modal>
   );
@@ -477,25 +477,25 @@ export function OdooLinkDialog({ request, onClose, onDone }: { request: JobReque
   return (
     <Modal open onClose={onClose} title={t('ربط وظيفة Odoo', 'Link an Odoo job')} width="lg" footer={<button type="button" className="btn-primary" onClick={onClose}>{t('تم', 'Done')}</button>}>
       {loading && !data ? <div className="grid place-items-center py-10"><Spinner /></div> : !data?.configured ? (
-        <p className="text-[13px] text-[#5A6C82]">{t('Odoo غير مُعد على هذا الخادم.', 'Odoo is not configured on this server.')}</p>
+        <p className="text-[13px] text-[#727272]">{t('Odoo غير مُعد على هذا الخادم.', 'Odoo is not configured on this server.')}</p>
       ) : !data.connected ? (
-        <p className="text-[13px] text-amber-700">{t('تعذّر الوصول إلى Odoo الآن. حاول بعد قليل.', 'Odoo is unreachable right now. Try again shortly.')}</p>
+        <p className="text-[13px] text-warning-700">{t('تعذّر الوصول إلى Odoo الآن. حاول بعد قليل.', 'Odoo is unreachable right now. Try again shortly.')}</p>
       ) : (
         <div className="space-y-3">
           {current ? (
-            <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-3">
-              <Link2 size={16} className="text-emerald-700" aria-hidden="true" />
+            <div className="flex items-center gap-3 rounded-xl border border-success-200 bg-success-50/60 px-3.5 py-3">
+              <Link2 size={16} className="text-success-700" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-bold text-navy">{current.name || `#${current.jobId}`}</p>
-                <p className="text-[11.5px] text-[#5A6C82]">{t('ربط مؤكد', 'Confirmed link')} · #{current.jobId}</p>
+                <p className="truncate text-[13px] font-bold text-ink">{current.name || `#${current.jobId}`}</p>
+                <p className="text-[11.5px] text-[#727272]">{t('ربط مؤكد', 'Confirmed link')} · #{current.jobId}</p>
               </div>
-              <button type="button" className="btn-quiet btn-sm !min-h-8 text-red-700" disabled={saving} onClick={() => void save(null)}><Unlink size={14} />{t('فك الربط', 'Unlink')}</button>
+              <button type="button" className="btn-quiet btn-sm !min-h-8 text-danger-700" disabled={saving} onClick={() => void save(null)}><Unlink size={14} />{t('فك الربط', 'Unlink')}</button>
             </div>
           ) : suggestion && !suggestion.stale && (
             <div className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-3">
               <div className="min-w-0 flex-1">
                 <p className="text-[11.5px] font-semibold text-brand-700">{t('مطابقة تلقائية مؤكدة الاسم — تحتاج تأكيدك', 'Confident automatic match — needs your confirmation')}</p>
-                <p className="truncate text-[13px] font-bold text-navy">{suggestion.name} · #{suggestion.jobId}</p>
+                <p className="truncate text-[13px] font-bold text-ink">{suggestion.name} · #{suggestion.jobId}</p>
               </div>
               <button type="button" className="btn-primary btn-sm !min-h-8" disabled={saving} onClick={() => void save(suggestion.jobId)}>{t('تأكيد', 'Confirm')}</button>
             </div>
@@ -511,10 +511,10 @@ export function OdooLinkDialog({ request, onClose, onDone }: { request: JobReque
           <ul className="max-h-[45dvh] space-y-1.5 overflow-y-auto">
             {options.map((job) => (
               <li key={job.jobId}>
-                <button type="button" disabled={saving || current?.jobId === job.jobId} onClick={() => void save(job.jobId)} className="flex w-full items-center gap-3 rounded-xl border border-[#E6ECF3] px-3 py-2.5 text-start hover:border-brand-200 hover:bg-[#F7FAFD] disabled:opacity-60">
-                  <span className="grid h-8 min-w-10 place-items-center rounded-lg bg-[#F2F5F9] px-1 text-[10.5px] font-bold text-brand-700">{job.jobId}</span>
+                <button type="button" disabled={saving || current?.jobId === job.jobId} onClick={() => void save(job.jobId)} className="flex w-full items-center gap-3 rounded-xl border border-[#EEEEEE] px-3 py-2.5 text-start hover:border-brand-200 hover:bg-[#F5F5F5] disabled:opacity-60">
+                  <span className="grid h-8 min-w-10 place-items-center rounded-lg bg-[#F2F5FA] px-1 text-[10.5px] font-bold text-brand-700">{job.jobId}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="hr-bidi block truncate text-[13px] font-semibold text-navy">{job.name}</span>
+                    <span className="hr-bidi block truncate text-[13px] font-semibold text-ink">{job.name}</span>
                     <span className="block text-[11px] text-ink-faint">{job.active ? t('نشطة', 'Active') : t('مؤرشفة', 'Archived')} · {job.applicantCount === null ? '—' : t(`${num(job.applicantCount, lang)} مرشح`, `${num(job.applicantCount, lang)} applicants`)}</span>
                   </span>
                 </button>

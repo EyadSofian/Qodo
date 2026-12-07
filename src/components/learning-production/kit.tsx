@@ -210,7 +210,7 @@ export function PersonChip({ userId, people, size = 22, showName = true, empty }
   const name = person?.name ?? t('common.removedUser');
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5" title={name}>
-      <Avatar name={name} color={person?.avatarColor ?? '#94A3B8'} size={size} />
+      <Avatar name={name} color={person?.avatarColor ?? '#A3A3A3'} size={size} />
       {showName && <span className="truncate text-[12.5px] text-ink">{name}</span>}
     </span>
   );
@@ -244,7 +244,7 @@ export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () =>
 
 export function EmptyPanel({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-surface-line bg-white/60 px-6 py-12 text-center">
+    <div className="rounded-2xl border border-dashed border-surface-line bg-white px-6 py-12 text-center">
       {icon && <div className="mb-2 flex justify-center text-ink-faint">{icon}</div>}
       <h3 className="text-[15px] font-bold text-ink">{title}</h3>
       {body && <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed text-ink-muted">{body}</p>}
@@ -607,12 +607,12 @@ function hashOf(value: string) {
 }
 
 const COVER_TINTS = [
-  { background: 'linear-gradient(135deg,#EFF6FC,#D8E9F7)', border: '#B4D4EF', ink: '#175C99' },
-  { background: 'linear-gradient(135deg,#F5F3FF,#EDE9FE)', border: '#DDD6FE', ink: '#6D28D9' },
-  { background: 'linear-gradient(135deg,#FFFBEB,#FEF3C7)', border: '#FDE68A', ink: '#B45309' },
-  { background: 'linear-gradient(135deg,#F0F9FF,#E0F2FE)', border: '#BAE6FD', ink: '#0369A1' },
-  { background: 'linear-gradient(135deg,#FFF1F2,#FFE4E6)', border: '#FECDD3', ink: '#BE123C' },
-  { background: 'linear-gradient(135deg,#ECFDF3,#DCFCE7)', border: '#BBF7D0', ink: '#15803D' },
+  { background: '#D5EDFF', border: '#B3DDFF', ink: '#0039D9' },
+  { background: '#E5F0FF', border: '#CFE3FF', ink: '#1444FF' },
+  { background: '#FFF1C7', border: '#FFE48F', ink: '#B34400' },
+  { background: '#E8F5FF', border: '#B3DDFF', ink: '#0039D9' },
+  { background: '#FCDCDD', border: '#FCDCDD', ink: '#AB252A' },
+  { background: '#EDF9F2', border: '#D4F1E1', ink: '#1E7A4A' },
 ];
 
 /** The lesson's picture in a content row — the same deterministic tint, smaller. */
@@ -730,7 +730,7 @@ export function StageCell({
         {holder && (
           <span
             className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full text-[9px] font-bold text-white"
-            style={{ background: holder.avatarColor ?? '#94A3B8' }}
+            style={{ background: holder.avatarColor ?? '#A3A3A3' }}
             title={holder.name}
             aria-hidden="true"
           >
@@ -750,7 +750,7 @@ export function StageCell({
     );
   }
   return (
-    <Link to={assetRoute(courseId, lessonId, type)} className={cx(className, 'transition-colors hover:border-slate-300 hover:bg-white')} title={title} aria-label={title}>
+    <Link to={assetRoute(courseId, lessonId, type)} className={cx(className, 'transition-colors hover:border-neutral-300 hover:bg-white')} title={title} aria-label={title}>
       {body}
     </Link>
   );
@@ -760,7 +760,7 @@ type CellView = { label: string; icon: LucideIcon; text: string; box: string };
 
 /** What a lesson asset cell says and how it looks, in one place for every screen. */
 export function stageCellView(asset: AssetSummary | undefined, t: (key: StringKey, vars?: Record<string, string | number>) => string): CellView {
-  const quiet = 'border-surface-line bg-white/70';
+  const quiet = 'border-surface-line bg-white';
   if (!asset) return { label: '—', icon: Minus, text: 'text-ink-faint', box: 'border-dashed border-surface-line bg-transparent' };
   if (asset.applicable === false) return { label: t('lp.asset.notApplicableShort'), icon: Minus, text: 'text-ink-faint', box: 'border-dashed border-surface-line bg-transparent' };
   if (asset.blocked) {
@@ -773,20 +773,20 @@ export function stageCellView(asset: AssetSummary | undefined, t: (key: StringKe
     };
   }
   if (asset.dueState === 'OVERDUE' && !['APPROVED', 'LOCKED'].includes(asset.status)) {
-    return { label: t('lp.due.OVERDUE'), icon: AlarmClock, text: 'text-rose-600', box: 'border-rose-200 bg-rose-50/70' };
+    return { label: t('lp.due.OVERDUE'), icon: AlarmClock, text: 'text-danger-600', box: 'border-danger-200 bg-danger-50/70' };
   }
   switch (asset.status) {
     case 'APPROVED':
     case 'LOCKED':
-      return { label: t(statusKey(asset.status)), icon: CheckCircle2, text: 'text-emerald-700', box: 'border-emerald-200 bg-emerald-50/70' };
+      return { label: t(statusKey(asset.status)), icon: CheckCircle2, text: 'text-success-700', box: 'border-success-200 bg-success-50/70' };
     case 'SUBMITTED':
     case 'UNDER_REVIEW':
     case 'RESUBMITTED':
-      return { label: t('lp.cell.inReview'), icon: Hourglass, text: 'text-indigo-700', box: 'border-indigo-200 bg-indigo-50/70' };
+      return { label: t('lp.cell.inReview'), icon: Hourglass, text: 'text-secondary-700', box: 'border-secondary-200 bg-secondary-50/70' };
     case 'CHANGES_REQUESTED':
-      return { label: t(statusKey(asset.status)), icon: RotateCcw, text: 'text-amber-700', box: 'border-amber-200 bg-amber-50/70' };
+      return { label: t(statusKey(asset.status)), icon: RotateCcw, text: 'text-warning-700', box: 'border-warning-200 bg-warning-50/70' };
     case 'IN_PROGRESS':
-      return { label: t(statusKey(asset.status)), icon: CircleDot, text: 'text-sky-700', box: quiet };
+      return { label: t(statusKey(asset.status)), icon: CircleDot, text: 'text-info-700', box: quiet };
     default:
       return { label: asset.assigneeUserId ? t('lp.cell.ready') : t('lp.cell.unassigned'), icon: Circle, text: 'text-ink-muted', box: quiet };
   }
@@ -839,7 +839,7 @@ export function ActivityFeed({ entries, people, showWhere = true, empty }: { ent
 
         return (
           <li key={entry.id} className="flex gap-2.5">
-            <Avatar name={actor} color={entry.actorUserId ? people[entry.actorUserId]?.avatarColor : '#94A3B8'} size={26} />
+            <Avatar name={actor} color={entry.actorUserId ? people[entry.actorUserId]?.avatarColor : '#A3A3A3'} size={26} />
             <div className="min-w-0 flex-1">
               <p className="text-[13px] leading-snug text-ink">
                 {link ? (

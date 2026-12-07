@@ -1347,7 +1347,7 @@ function ScoreDial({
               className={cx(
                 'rounded-lg border px-2.5 py-1 text-[12px] font-semibold transition-colors',
                 band?.id === item.id
-                  ? 'border-transparent bg-navy text-white'
+                  ? 'border-transparent bg-brand-500 text-white'
                   : 'border-surface-line bg-white text-ink-muted hover:bg-surface-sunken'
               )}
             >
@@ -1486,7 +1486,7 @@ function ReviewGate({
       {weak && (
         <p
           role="status"
-          className="rounded-xl bg-amber-50 px-3 py-2.5 text-[12.5px] font-semibold leading-relaxed text-amber-800"
+          className="rounded-xl bg-warning-50 px-3 py-2.5 text-[12.5px] font-semibold leading-relaxed text-warning-800"
         >
           {t('flow.weakScoreHint')}
         </p>

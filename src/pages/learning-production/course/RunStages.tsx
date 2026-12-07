@@ -163,7 +163,7 @@ function StageDetail({ stage, index, view }: { stage: StageView; index: number; 
             <Dot tone={current ? 'progress' : STAGE_DOT[stage.status] ?? 'idle'}>{current ? t('lp.plan.now') : stage.status === 'BLOCKED' ? t('lp.course.stageLater') : t(`lp.stageStatus.${stage.status}` as StringKey)}</Dot>
             {stage.progress.total > 0 && <span className="lps-muted">{t('lp.course.tasksDone', { done: stage.progress.done, total: stage.progress.total })}</span>}
             {stage.completedAt && done && <span className="lps-muted">{day(stage.completedAt)}</span>}
-            {stage.issues.open > 0 && <span className="font-semibold text-amber-700">{t('lp.plan.openIssues', { n: stage.issues.open })}</span>}
+            {stage.issues.open > 0 && <span className="font-semibold text-warning-700">{t('lp.plan.openIssues', { n: stage.issues.open })}</span>}
             {current && next && <span className="lps-muted">{t('lp.course.thenStage', { stage: pick(next.label) })}</span>}
           </p>
         </div>
@@ -187,7 +187,7 @@ function StageDetail({ stage, index, view }: { stage: StageView; index: number; 
         </p>
       )}
       {stage.blockers.length > 0 && (
-        <div className="mt-3 rounded-xl bg-white/70 px-3.5 py-2.5 text-[13px]">
+        <div className="mt-3 rounded-xl bg-white px-3.5 py-2.5 text-[13px]">
           <p className="mb-1 font-semibold">{t('lp.course.startsWhen')}</p>
           <BlockerList blockers={stage.blockers} people={view.people} courseId={view.course.id} dense />
         </div>
@@ -195,7 +195,7 @@ function StageDetail({ stage, index, view }: { stage: StageView; index: number; 
 
       <div className="mt-4">
         <h4 className="mb-2 flex items-center gap-2 text-[14px] font-bold">
-          <Zap size={15} aria-hidden="true" className="text-amber-500" />
+          <Zap size={15} aria-hidden="true" className="text-warning-500" />
           {current ? t('lp.course.needsNow') : t('lp.course.stageTasks')}
         </h4>
         <TaskLines tasks={ordered(stage.tasks)} view={view} />
@@ -257,7 +257,7 @@ export function TaskLines({ tasks, view }: { tasks: TaskSummary[]; view: RunView
                     <Bot size={15} />
                   </span>
                 ) : person ? (
-                  <Avatar name={person.name} color={person.avatarColor ?? '#94A3B8'} size={34} />
+                  <Avatar name={person.name} color={person.avatarColor ?? '#A3A3A3'} size={34} />
                 ) : (
                   <span className="lps-task-avatar lps-task-avatar-empty">
                     <UserPlus size={15} />

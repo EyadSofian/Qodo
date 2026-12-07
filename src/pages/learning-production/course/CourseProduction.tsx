@@ -80,7 +80,7 @@ export function CourseProduction() {
               onClick={() => set('quick', key)}
               className={cx(
                 'flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold',
-                filters.quick === key ? 'bg-navy text-white' : 'text-ink-muted hover:bg-surface-sunken'
+                filters.quick === key ? 'bg-brand-500 text-white' : 'text-ink-muted hover:bg-surface-sunken'
               )}
             >
               {t(`lp.quick.${key}` as never)}

@@ -60,21 +60,21 @@ export function LeaveRow({ leave }: { leave: OdooLeave }) {
     <>
       <PersonAvatar name={name} photoUrl={leave.employee.photoUrl} size={38} />
       <span className="min-w-0 flex-1">
-        <span className="hr-bidi block truncate text-[13px] font-bold text-navy">{name}</span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-slate-500">
+        <span className="hr-bidi block truncate text-[13px] font-bold text-ink">{name}</span>
+        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-neutral-500">
           <LeaveTypeChip type={leave.type} />
           <span className="inline-flex items-center gap-1"><CalendarClock size={12} aria-hidden="true" />{span(leave, lang)}</span>
         </span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         <Badge tone={state.tone} dot>{pick(state.label)}</Badge>
-        <span className="text-[11.5px] font-semibold tabular-nums text-slate-500">{leaveLength(leave, lang)}</span>
+        <span className="text-[11.5px] font-semibold tabular-nums text-neutral-500">{leaveLength(leave, lang)}</span>
       </span>
     </>
   );
   const className = 'flex items-center gap-3 rounded-2xl px-2.5 py-2.5 transition-colors';
   return leave.employee.code
-    ? <Link to={`/hr/people/${encodeURIComponent(leave.employee.code)}`} className={cx(className, 'hover:bg-[rgb(var(--hr-a1)/0.06)]')}>{body}</Link>
+    ? <Link to={`/hr/people/${encodeURIComponent(leave.employee.code)}`} className={cx(className, 'hover:bg-brand-50')}>{body}</Link>
     : <div className={className}>{body}</div>;
 }
 
@@ -84,7 +84,7 @@ export function OutTodayStrip({ absent, away, empty }: { absent: OdooLeave[]; aw
   const people = [...absent.map((leave) => ({ leave, away: false })), ...away.map((leave) => ({ leave, away: true }))];
   if (!people.length) {
     return (
-      <p className="flex items-center gap-2 rounded-2xl bg-emerald-50/80 px-3.5 py-3 text-[12.5px] font-semibold text-emerald-800">
+      <p className="flex items-center gap-2 rounded-2xl bg-success-50/80 px-3.5 py-3 text-[12.5px] font-semibold text-success-800">
         <Sparkle size={15} aria-hidden="true" />{empty}
       </p>
     );
@@ -97,13 +97,13 @@ export function OutTodayStrip({ absent, away, empty }: { absent: OdooLeave[]; aw
           <>
             <span className="relative">
               <PersonAvatar name={name} photoUrl={leave.employee.photoUrl} size={52} ring />
-              <span className={cx('absolute -bottom-0.5 -end-0.5 grid h-5 w-5 place-items-center rounded-full text-white ring-2 ring-white', away ? 'bg-sky-500' : 'bg-rose-500')} aria-hidden="true">
+              <span className={cx('absolute -bottom-0.5 -end-0.5 grid h-5 w-5 place-items-center rounded-full text-white ring-2 ring-white', away ? 'bg-info-500' : 'bg-danger-500')} aria-hidden="true">
                 {away ? <Plane size={10} /> : <CalendarClock size={10} />}
               </span>
             </span>
-            <span className="hr-bidi mt-2 block max-w-[7.5rem] truncate text-center text-[12px] font-bold text-navy">{name}</span>
-            <span className="hr-bidi block max-w-[7.5rem] truncate text-center text-[11px] text-slate-500">{leave.type.name}</span>
-            <span className="block text-[10.5px] font-semibold text-slate-400">{t(`حتى ${date(leave.to, 'ar', 'short')}`, `until ${date(leave.to, 'en', 'short')}`)}</span>
+            <span className="hr-bidi mt-2 block max-w-[7.5rem] truncate text-center text-[12px] font-bold text-ink">{name}</span>
+            <span className="hr-bidi block max-w-[7.5rem] truncate text-center text-[11px] text-neutral-500">{leave.type.name}</span>
+            <span className="block text-[10.5px] font-semibold text-neutral-400">{t(`حتى ${date(leave.to, 'ar', 'short')}`, `until ${date(leave.to, 'en', 'short')}`)}</span>
           </>
         );
         return (

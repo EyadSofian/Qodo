@@ -44,7 +44,7 @@ const ok: NotificationPresentation = {
 const warning: NotificationPresentation = {
   icon: Clock,
   label: { ar: "يحتاج متابعة", en: "Needs attention" },
-  iconBox: "bg-status-warnBg text-amber-700",
+  iconBox: "bg-status-warnBg text-warning-700",
   accent: "bg-status-warn",
   unread: "bg-status-warnBg/55",
 };

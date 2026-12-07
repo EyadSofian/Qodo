@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -28,7 +28,7 @@ import { ModuleIcon } from '../components/ModuleIcon';
 import { EmptyState } from '../components/ui';
 import { CountBadge } from '../components/Shell';
 import { TaskTiming } from '../components/TaskWorkflow';
-import { PRIORITY_META, cx, daysUntil, hexWithAlpha } from '../lib/utils';
+import { PRIORITY_META, cx, daysUntil } from '../lib/utils';
 import { deliveryLatenessDays } from '@shared/taskTiming';
 import type { Task, WorkspaceApp } from '../lib/types';
 
@@ -52,7 +52,7 @@ export function Launcher() {
     <div>
       <CommandDeck name={user?.name ?? ''} work={canTasks ? work : null} appCount={apps.length} />
 
-      <div className="relative mx-auto -mt-20 w-full max-w-[1600px] px-3 sm:-mt-24 sm:px-6">
+      <div className="relative mx-auto w-full max-w-[1600px] px-3 pb-10 sm:px-6">
         {loading ? (
           <div className="lx-sheet">
             <TileSkeletons />
@@ -164,67 +164,51 @@ function CommandDeck({ name, work, appCount }: { name: string; work: MyWork | nu
   const mine = work?.mine;
   const metrics: MetricProps[] = work
     ? [
-        { label: t('launcher.statOpen'), value: mine?.open.length ?? 0, icon: ListChecks, tone: '42 167 240', to: '/tasks' },
+        { label: t('launcher.statOpen'), value: mine?.open.length ?? 0, icon: ListChecks, tone: 'brand', to: '/tasks' },
         {
           label: t('launcher.statOverdue'),
           value: mine?.overdue ?? 0,
           icon: CircleAlert,
-          tone: mine?.overdue ? '248 113 113' : '148 163 184',
+          tone: mine?.overdue ? 'danger' : 'neutral',
           to: '/tasks',
         },
         mine?.toReview === null || mine?.toReview === undefined
-          ? { label: t('launcher.statDoneWeek'), value: mine?.doneThisWeek ?? 0, icon: Trophy, tone: '52 211 153', to: '/tasks' }
-          : { label: t('launcher.statReview'), value: mine.toReview, icon: Eye, tone: '251 191 36', to: '/tasks' },
-        { label: t('launcher.statUnread'), value: unread, icon: BellDot, tone: '167 139 250' },
+          ? { label: t('launcher.statDoneWeek'), value: mine?.doneThisWeek ?? 0, icon: Trophy, tone: 'success', to: '/tasks' }
+          : { label: t('launcher.statReview'), value: mine.toReview, icon: Eye, tone: 'warning', to: '/tasks' },
+        { label: t('launcher.statUnread'), value: unread, icon: BellDot, tone: 'accent' },
       ]
     : [
-        { label: t('shell.apps'), value: appCount, icon: LayoutGrid, tone: '42 167 240' },
-        { label: t('launcher.statUnread'), value: unread, icon: BellDot, tone: '167 139 250' },
+        { label: t('shell.apps'), value: appCount, icon: LayoutGrid, tone: 'brand' },
+        { label: t('launcher.statUnread'), value: unread, icon: BellDot, tone: 'accent' },
       ];
 
   return (
     <section className="lx-band">
-      <div className="lx-band-grid" aria-hidden="true" />
-      <div className="lx-noise" aria-hidden="true" />
-      <span className="lx-orb" aria-hidden="true" style={{ width: 520, height: 520, background: '#1D6FB8', top: -240, insetInlineEnd: -140 }} />
-      <span
-        className="lx-orb"
-        aria-hidden="true"
-        style={{ width: 380, height: 380, background: '#7C3AED', top: 20, insetInlineStart: -160, opacity: 0.32, animationDelay: '-8s' }}
-      />
-      <span
-        className="lx-orb"
-        aria-hidden="true"
-        style={{ width: 280, height: 280, background: '#F5821F', bottom: -190, left: '42%', opacity: 0.22, animationDelay: '-14s' }}
-      />
-
-      <div className="mx-auto w-full max-w-[1600px] px-4 pb-28 pt-7 sm:px-6 sm:pb-36 sm:pt-11">
-        <div className="flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+      <div className="mx-auto w-full max-w-[1600px] px-4 pb-6 pt-6 sm:px-6 sm:pb-8 sm:pt-9">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
           <motion.div
             className="min-w-0"
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: EASE }}
+            transition={{ duration: 0.45, ease: EASE }}
           >
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-3 py-1.5 font-display text-[11.5px] font-medium text-white/75 ring-1 ring-white/10">
+            <span className="inline-flex items-center gap-2 rounded-full border border-surface-line bg-white px-3 py-1.5 font-display text-[11.5px] font-medium text-ink-muted">
               <span className="lx-live-dot" aria-hidden="true" />
               {t('launcher.kicker')}
-              <span className="text-white/30">·</span>
-              <Clock3 size={12} className="text-white/50" />
+              <span className="text-neutral-300">·</span>
+              <Clock3 size={12} className="text-ink-faint" />
               <span className="tabular-nums">{time}</span>
             </span>
-            <h1 className="mt-4 font-display text-[29px] font-semibold leading-[1.2] tracking-tight sm:text-[42px]">
+            <h1 className="mt-4 font-display text-[28px] font-bold leading-[1.25] tracking-tight text-ink sm:text-[38px]">
               {greeting}
               {firstName && (
                 <>
                   {lang === 'en' ? ', ' : '، '}
-                  <span className="bg-gradient-to-r from-sky-300 via-white to-amber-200 bg-clip-text text-transparent">
-                    {firstName}
-                  </span>
+                  <span className="text-brand-500">{firstName}</span>
                 </>
               )}
             </h1>
-            <p className="mt-2 text-[14px] text-white/55">{today}</p>
+            <p className="mt-1.5 text-[14px] text-ink-muted">{today}</p>
           </motion.div>
 
           <div
@@ -237,9 +221,9 @@ function CommandDeck({ name, work, appCount }: { name: string; work: MyWork | nu
               <motion.div
                 key={metric.label}
                 className="min-w-0"
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.55, delay: 0.12 + index * 0.07, ease: EASE }}
+                transition={{ duration: 0.4, delay: 0.08 + index * 0.05, ease: EASE }}
               >
                 <Metric {...metric} />
               </motion.div>
@@ -251,12 +235,21 @@ function CommandDeck({ name, work, appCount }: { name: string; work: MyWork | nu
   );
 }
 
+/** Design-system tones a home metric can take: an icon chip on its own tint. */
+const METRIC_TONE = {
+  brand: 'bg-brand-50 text-brand-500',
+  danger: 'bg-danger-50 text-danger-600',
+  neutral: 'bg-neutral-100 text-ink-faint',
+  success: 'bg-success-50 text-success-700',
+  warning: 'bg-warning-50 text-warning-700',
+  accent: 'bg-accent-50 text-accent-700',
+} as const;
+
 interface MetricProps {
   label: string;
   value: number;
   icon: LucideIcon;
-  /** An "r g b" triple, so the edge and glow can take it at any alpha. */
-  tone: string;
+  tone: keyof typeof METRIC_TONE;
   to?: string;
 }
 
@@ -265,21 +258,20 @@ function Metric({ label, value, icon: Icon, tone, to }: MetricProps) {
   const body = (
     <>
       <span className="flex items-center justify-between gap-2">
-        <span className="truncate text-[12px] font-medium text-white/60">{label}</span>
-        <Icon size={16} style={{ color: `rgb(${tone})` }} className="shrink-0" />
+        <span className="truncate text-[12.5px] font-medium text-ink-muted">{label}</span>
+        <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-full', METRIC_TONE[tone])}>
+          <Icon size={16} />
+        </span>
       </span>
-      <span className="font-display text-[30px] font-semibold leading-none tabular-nums sm:text-[34px]">{shown}</span>
+      <span className="font-display text-[28px] font-bold leading-none tabular-nums text-ink sm:text-[32px]">{shown}</span>
     </>
   );
-  const style = { '--lx-tone': tone } as CSSProperties;
   return to ? (
-    <Link to={to} className="lx-metric h-full" style={style}>
+    <Link to={to} className="lx-metric h-full">
       {body}
     </Link>
   ) : (
-    <div className="lx-metric h-full" style={style}>
-      {body}
-    </div>
+    <div className="lx-metric h-full">{body}</div>
   );
 }
 
@@ -360,7 +352,7 @@ function AppDeck({ apps, onOpen }: { apps: WorkspaceApp[]; onOpen: (app: Workspa
     >
       <div className="mb-4 flex flex-col gap-3 px-1 sm:mb-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h2 className="font-display text-[19px] font-semibold text-navy sm:text-[21px]">{t('launcher.appsTitle')}</h2>
+          <h2 className="font-display text-[19px] font-semibold text-ink sm:text-[21px]">{t('launcher.appsTitle')}</h2>
           <p className="mt-0.5 text-[12.5px] text-ink-muted">{t('launcher.appsSubtitle', { n: apps.length })}</p>
         </div>
 
@@ -369,7 +361,7 @@ function AppDeck({ apps, onOpen }: { apps: WorkspaceApp[]; onOpen: (app: Workspa
             <div
               role="group"
               aria-label={t('shell.allApps')}
-              className="no-scrollbar flex min-w-0 overflow-x-auto rounded-2xl bg-slate-100/90 p-1 ring-1 ring-slate-200/70"
+              className="no-scrollbar flex min-w-0 overflow-x-auto rounded-full bg-neutral-100 p-1"
             >
               {(['all', ...present] as const).map((group) => (
                 <button
@@ -382,7 +374,7 @@ function AppDeck({ apps, onOpen }: { apps: WorkspaceApp[]; onOpen: (app: Workspa
                   {filter === group && (
                     <motion.span
                       layoutId="lx-seg-pill"
-                      className="absolute inset-0 rounded-xl bg-navy shadow-[0_8px_18px_-10px_rgb(11_37_69/0.9)]"
+                      className="absolute inset-0 rounded-full bg-white shadow-card ring-1 ring-surface-line"
                       transition={{ type: 'spring', stiffness: 460, damping: 36 }}
                     />
                   )}
@@ -402,7 +394,7 @@ function AppDeck({ apps, onOpen }: { apps: WorkspaceApp[]; onOpen: (app: Workspa
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('launcher.filterApps')}
               aria-label={t('launcher.filterApps')}
-              className="h-11 w-full rounded-2xl border border-slate-200/80 bg-white ps-9 pe-3 text-[13px] text-ink placeholder:text-ink-faint transition-shadow focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-100"
+              className="h-11 w-full rounded-full border border-surface-line bg-white ps-9 pe-3 text-[13px] text-ink placeholder:text-ink-faint transition-shadow focus:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-100"
             />
           </label>
         </div>
@@ -420,10 +412,10 @@ function AppDeck({ apps, onOpen }: { apps: WorkspaceApp[]; onOpen: (app: Workspa
                     <span className="font-display text-[12.5px] font-medium text-ink-muted">
                       {t(`launcher.group.${group}` as 'launcher.group.admin')}
                     </span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 font-display text-[10.5px] font-medium tabular-nums text-ink-faint">
+                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-display text-[10.5px] font-medium tabular-nums text-ink-faint">
                       {shelf.length}
                     </span>
-                    <span className="h-px flex-1 bg-gradient-to-l from-transparent via-slate-200 to-slate-200 rtl:bg-gradient-to-r" />
+                    <span className="h-px flex-1 bg-surface-line" />
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
@@ -462,40 +454,20 @@ function AppCard({
   // Descriptions are only written in Arabic; English readers get the name alone.
   const description = lang === 'ar' ? app.descAr : undefined;
 
-  const style = {
-    '--lx-c': app.color,
-    '--lx-glow': hexWithAlpha(app.color, 0.16),
-    '--lx-line': hexWithAlpha(app.color, 0.55),
-    '--lx-shadow': hexWithAlpha(app.color, 0.6),
-    '--lx-tint': hexWithAlpha(app.color, 0.2),
-    '--lx-tint-soft': hexWithAlpha(app.color, 0.08),
-    '--lx-edge': hexWithAlpha(app.color, 0.3),
-  } as CSSProperties;
-
-  const track = (event: PointerEvent<HTMLButtonElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty('--mx', `${event.clientX - box.left}px`);
-    event.currentTarget.style.setProperty('--my', `${event.clientY - box.top}px`);
-  };
-
   return (
     <motion.button
       type="button"
       onClick={() => onOpen(app)}
-      onPointerMove={track}
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, delay: 0.18 + Math.min(index * 0.035, 0.45), ease: EASE }}
-      whileTap={{ scale: 0.98 }}
+      transition={{ duration: 0.35, delay: 0.1 + Math.min(index * 0.025, 0.3), ease: EASE }}
+      whileTap={{ scale: 0.99 }}
       className="lx-card p-3.5 sm:p-4"
-      style={style}
       title={external ? t('launcher.externalApp') : undefined}
     >
-      <ModuleIcon name={app.icon} color={app.color} size={96} variant="plain" className="lx-card-mark" />
-
       <span className="relative flex items-start justify-between gap-2">
         <span className="relative">
-          <ModuleIcon name={app.icon} color={app.color} size={46} variant="solid" className="lx-card-icon" />
+          <ModuleIcon name={app.icon} size={44} className="lx-card-icon" />
           {badge > 0 && <CountBadge value={badge} urgent={taskCounts.overdue > 0} />}
         </span>
         <span className="lx-card-go" aria-hidden="true">
@@ -504,20 +476,17 @@ function AppCard({
       </span>
 
       <span className="relative mt-3.5 block min-w-0 sm:mt-4">
-        <span className="line-clamp-1 font-display text-[14px] font-semibold leading-snug text-navy sm:text-[15px]">
+        <span className="line-clamp-1 font-display text-[14px] font-semibold leading-snug text-ink sm:text-[15px]">
           {name}
         </span>
         {description && (
-          <span className="mt-1 hidden text-[12.5px] leading-relaxed text-slate-600 sm:line-clamp-2">{description}</span>
+          <span className="mt-1 hidden text-[12.5px] leading-relaxed text-neutral-600 sm:line-clamp-2">{description}</span>
         )}
       </span>
 
       <span className="relative mt-auto pt-3">
-        <span
-          className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold text-slate-700"
-          style={{ background: hexWithAlpha(app.color, 0.12) }}
-        >
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: app.color }} />
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+          <span className={cx('h-1.5 w-1.5 rounded-full', external ? 'bg-accent-500' : 'bg-brand-500')} />
           {external ? t('launcher.external') : t('launcher.internal')}
         </span>
       </span>
@@ -534,7 +503,7 @@ function TileSkeletons() {
       </div>
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
         {Array.from({ length: 8 }).map((_, index) => (
-          <div key={index} className="flex flex-col gap-4 rounded-[20px] border border-slate-100 bg-white p-4">
+          <div key={index} className="flex flex-col gap-4 rounded-[20px] border border-neutral-100 bg-white p-4">
             <div className="skeleton h-[46px] w-[46px] rounded-2xl" />
             <div className="skeleton h-3.5 w-24" />
             <div className="skeleton hidden h-3 w-full sm:block" />
@@ -564,15 +533,15 @@ function MyWork({ work }: { work: MyWork }) {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, delay: 0.25, ease: EASE }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-4 py-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-navy text-white shadow-[0_10px_20px_-10px_rgb(29_111_184/0.9)]">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-500">
             <ListChecks size={18} />
           </span>
           <div className="min-w-0">
-            <h2 className="font-display text-[17px] font-semibold text-navy">{t('launcher.myWork')}</h2>
+            <h2 className="font-display text-[17px] font-semibold text-ink">{t('launcher.myWork')}</h2>
             {mine && mine.doneThisWeek > 0 && (
-              <span className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-600">
+              <span className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold text-success-700">
                 <Trophy size={12} />
                 {t('launcher.doneWeekChip', { n: mine.doneThisWeek })}
               </span>
@@ -581,7 +550,7 @@ function MyWork({ work }: { work: MyWork }) {
         </div>
         <Link
           to="/tasks"
-          className="group inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 font-display text-[12.5px] font-medium text-navy transition-colors hover:bg-navy hover:text-white"
+          className="group inline-flex items-center gap-1.5 rounded-full border border-surface-line bg-white px-3.5 py-2 font-display text-[12.5px] font-semibold text-brand-600 transition-colors hover:border-brand-200 hover:bg-brand-50"
         >
           {t('launcher.wholeBoard')}
           <ArrowIcon size={14} className="transition-transform group-hover:ltr:translate-x-0.5 group-hover:rtl:-translate-x-0.5" />
@@ -589,7 +558,7 @@ function MyWork({ work }: { work: MyWork }) {
       </div>
 
       {mine && mine.next.length > 0 ? (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-neutral-100">
           {mine.next.map((task) => {
             const app = appById(task.appId);
             const departmentId = task.department ?? DEFAULT_DEPARTMENT;
@@ -598,7 +567,7 @@ function MyWork({ work }: { work: MyWork }) {
               <li key={task.id}>
                 <Link
                   to={`/tasks?task=${task.id}`}
-                  className="group relative flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50/80 sm:px-5"
+                  className="group relative flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-bg sm:px-5"
                 >
                   <span
                     className="h-9 w-1 shrink-0 rounded-full transition-transform group-hover:scale-y-110"
@@ -609,7 +578,7 @@ function MyWork({ work }: { work: MyWork }) {
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink-faint">
                       {app && (
                         <span className="inline-flex items-center gap-1">
-                          <ModuleIcon name={app.icon} color={app.color} size={13} variant="plain" />
+                          <ModuleIcon name={app.icon} size={13} variant="plain" />
                           {lang === 'en' && app.nameEn ? app.nameEn : app.nameAr}
                         </span>
                       )}

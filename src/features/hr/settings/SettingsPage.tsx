@@ -89,15 +89,15 @@ export function SettingsPage() {
           <div className="hr-glass sticky top-[calc(var(--topbar-h)+var(--sat)+4.75rem)] space-y-4 rounded-3xl p-3">
             {(Object.keys(GROUP_LABEL) as Array<SectionDef['group']>).map((group) => (
               <div key={group}>
-                <p className="mb-1 px-3 text-[11px] font-bold uppercase tracking-wide text-slate-400">{pick(GROUP_LABEL[group])}</p>
+                <p className="mb-1 px-3 text-[11px] font-bold uppercase tracking-wide text-neutral-400">{pick(GROUP_LABEL[group])}</p>
                 <ul className="space-y-0.5">
                   {SECTIONS.filter((section) => section.group === group).map((section) => {
                     const active = current.id === section.id;
                     return (
                       <li key={section.id}>
-                        <button type="button" aria-current={active ? 'page' : undefined} onClick={() => choose(section.id)} className={cx('relative flex w-full items-center gap-2.5 rounded-2xl px-2 py-1.5 text-start text-[13px] font-semibold transition-colors', active ? 'text-navy' : 'text-slate-600 hover:bg-white/70 hover:text-navy')}>
-                          {active && <motion.span layoutId="settings-section" className="absolute inset-0 rounded-2xl bg-white shadow-[0_10px_24px_-16px_rgb(var(--hr-a1)/0.9)] ring-1 ring-[rgb(var(--hr-a1)/0.18)]" transition={motionPresets.spring} aria-hidden="true" />}
-                          <span className={cx('relative grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-all duration-200', active ? 'bg-[linear-gradient(135deg,rgb(var(--hr-a1)),rgb(var(--hr-a2)))] text-white shadow-[0_8px_16px_-8px_rgb(var(--hr-a1)/0.9)]' : 'bg-[rgb(var(--hr-a1)/0.08)] text-[rgb(var(--hr-a1))]')}>
+                        <button type="button" aria-current={active ? 'page' : undefined} onClick={() => choose(section.id)} className={cx('relative flex w-full items-center gap-2.5 rounded-2xl px-2 py-1.5 text-start text-[13px] font-semibold transition-colors', active ? 'text-ink' : 'text-neutral-600 hover:bg-white hover:text-ink')}>
+                          {active && <motion.span layoutId="settings-section" className="absolute inset-0 rounded-2xl bg-white ring-1 ring-brand-200" transition={motionPresets.spring} aria-hidden="true" />}
+                          <span className={cx('relative grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-all duration-200', active ? 'bg-brand-500 text-white' : 'bg-brand-50 text-brand-500')}>
                             <section.icon size={15} aria-hidden="true" />
                           </span>
                           <span className="relative truncate">{pick(section.label)}</span>

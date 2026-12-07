@@ -44,18 +44,18 @@ export function KpiSection({ view }: { view: SettingsView }) {
       <SettingsCard title={t('أوزان المحاور', 'Category weights')} hint={t('مجموعها 100. محور غير مقاس في شهر ما يُستبعد من القسمة بدلاً من احتسابه صفراً.', 'They total 100. A category not measured in a month is left out of the division rather than counted as zero.')}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {view.kpi.categories.map((category) => (
-            <div key={category.id} className="rounded-xl border border-[#EEF2F7] p-3">
-              <p className="text-[12.5px] font-semibold text-navy">{pick(category)}</p>
+            <div key={category.id} className="rounded-xl border border-[#F2F5FA] p-3">
+              <p className="text-[12.5px] font-semibold text-ink">{pick(category)}</p>
               <p className="text-[11px] text-ink-faint">{category.mode === 'computed' ? t('محسوب آلياً', 'Computed') : t('خصومات', 'Deductions')}</p>
               <div className="mt-2"><NumberInput value={draft.weights[category.id] ?? 0} min={0} max={100} disabled={disabled} label={pick(category)} suffix="%" onChange={(value) => setDraft((current) => ({ ...current, weights: { ...current.weights, [category.id]: value ?? 0 } }))} /></div>
             </div>
           ))}
         </div>
-        <p className={cx('mt-2 text-[12.5px] font-semibold', total === 100 ? 'text-emerald-700' : 'text-red-700')}>{t(`المجموع: ${total}`, `Total: ${total}`)}</p>
+        <p className={cx('mt-2 text-[12.5px] font-semibold', total === 100 ? 'text-success-700' : 'text-danger-700')}>{t(`المجموع: ${total}`, `Total: ${total}`)}</p>
       </SettingsCard>
 
       <SettingsCard title={t('قواعد الخصم', 'Deduction rules')} hint={t('لا قرارات آلية على المظهر أو أي صفة محمية. القواعد اليدوية تحتاج مراجعاً وسبباً وتاريخاً، والقواعد الآلية تُفحص يومياً.', 'No automated decision on appearance or any protected attribute. Manual rules need a reviewer, a reason and a date; automatic rules are checked daily.')}>
-        <ul className="divide-y divide-[#EEF2F7]">
+        <ul className="divide-y divide-[#F2F5FA]">
           {builtIn.map((rule) => {
             const override = draft.rules[rule.id] ?? {};
             const points = override.points ?? rule.points;
@@ -63,16 +63,16 @@ export function KpiSection({ view }: { view: SettingsView }) {
             return (
               <li key={rule.id} className="flex flex-wrap items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-navy">{pick(rule)}</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#5A6C82]">
+                  <p className="text-[13px] font-semibold text-ink">{pick(rule)}</p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#727272]">
                     <span>{categoryName(rule.category)}</span>
                     <Badge tone={rule.automatic ? 'info' : 'neutral'}>{rule.automatic ? t('آلي', 'Automatic') : t('يدوي بمراجع', 'Manual, reviewed')}</Badge>
                     {rule.humanReviewOnly && <Badge tone="warning">{t('مراجعة بشرية فقط', 'Human review only')}</Badge>}
                   </p>
                 </div>
                 <NumberInput value={points} min={0.5} max={draft.weights[rule.category] ?? 30} disabled={disabled} label={t(`نقاط ${rule.ar}`, `${rule.en} points`)} suffix={t('نقطة', 'pts')} onChange={(value) => setRule(rule.id, { points: value ?? 0 })} />
-                <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#3F5068]">
-                  <input type="checkbox" className="h-4 w-4 accent-[#1D6FB8]" disabled={disabled} checked={enabled} onChange={(event) => setRule(rule.id, { enabled: event.target.checked })} />
+                <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#5A5A5A]">
+                  <input type="checkbox" className="h-4 w-4 accent-[#0046FF]" disabled={disabled} checked={enabled} onChange={(event) => setRule(rule.id, { enabled: event.target.checked })} />
                   {t('مفعّلة', 'Enabled')}
                 </label>
               </li>
@@ -85,20 +85,20 @@ export function KpiSection({ view }: { view: SettingsView }) {
         {draft.customRules.length ? (
           <ul className="space-y-2">
             {draft.customRules.map((rule, index) => (
-              <li key={rule.id} className="grid grid-cols-1 gap-2 rounded-xl border border-[#EEF2F7] px-3 py-2 sm:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-center">
+              <li key={rule.id} className="grid grid-cols-1 gap-2 rounded-xl border border-[#F2F5FA] px-3 py-2 sm:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-center">
                 <select className="field !py-1.5" disabled={disabled} value={rule.category} aria-label={t('المحور', 'Category')} onChange={(event) => setDraft((current) => ({ ...current, customRules: current.customRules.map((row, position) => (position === index ? { ...row, category: event.target.value as CustomKpiRule['category'] } : row)) }))}>
                   {DEDUCTION_CATEGORIES.map((id) => <option key={id} value={id}>{categoryName(id)}</option>)}
                 </select>
                 <input className="field !py-1.5" disabled={disabled} value={rule.ar} dir="rtl" aria-label={t('بالعربي', 'Arabic')} onChange={(event) => setDraft((current) => ({ ...current, customRules: current.customRules.map((row, position) => (position === index ? { ...row, ar: event.target.value } : row)) }))} />
                 <input className="field !py-1.5" disabled={disabled} value={rule.en} dir="ltr" aria-label={t('بالإنجليزي', 'English')} onChange={(event) => setDraft((current) => ({ ...current, customRules: current.customRules.map((row, position) => (position === index ? { ...row, en: event.target.value } : row)) }))} />
                 <NumberInput value={rule.points} min={0.5} max={draft.weights[rule.category] ?? 30} disabled={disabled} label={t('النقاط', 'Points')} onChange={(value) => setDraft((current) => ({ ...current, customRules: current.customRules.map((row, position) => (position === index ? { ...row, points: value ?? 0 } : row)) }))} />
-                {!disabled && <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-ink-faint hover:bg-red-50 hover:text-red-600" onClick={() => setDraft((current) => ({ ...current, customRules: current.customRules.filter((_, position) => position !== index) }))} aria-label={t('حذف القاعدة', 'Remove rule')}><Trash2 size={15} /></button>}
+                {!disabled && <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-ink-faint hover:bg-danger-50 hover:text-danger-600" onClick={() => setDraft((current) => ({ ...current, customRules: current.customRules.filter((_, position) => position !== index) }))} aria-label={t('حذف القاعدة', 'Remove rule')}><Trash2 size={15} /></button>}
               </li>
             ))}
           </ul>
         ) : <p className="text-[12.5px] text-ink-faint">{t('لا توجد قواعد مخصصة.', 'No custom rules.')}</p>}
         {!disabled && (
-          <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl bg-[#F6F8FB] p-3 sm:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
+          <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl bg-[#F5F5F5] p-3 sm:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
             <select className="field !py-1.5" value={adding.category} aria-label={t('المحور', 'Category')} onChange={(event) => setAdding((current) => ({ ...current, category: event.target.value as CustomKpiRule['category'] }))}>
               {DEDUCTION_CATEGORIES.map((id) => <option key={id} value={id}>{categoryName(id)}</option>)}
             </select>
@@ -152,19 +152,19 @@ export function RewardsSection({ view }: { view: SettingsView }) {
     <div className="space-y-5">
       <SettingsCard title={t(`قواعد المكافآت — النسخة ${initial.version}`, `Reward rules — version ${initial.version}`)} hint={t('مكافأة لكل مجموعة وظائف مؤهلة. الوظيفة تُحسب مرة واحدة فقط، والدفعة تحتفظ بالنسخة التي بُنيت عليها.', 'One reward per group of eligible jobs. A job counts once, and a batch keeps the rule version it was built under.')}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#EEF2F7] px-3.5 py-3">
-            <span className="text-[13px] font-semibold text-navy">{t('وظائف لكل مكافأة', 'Jobs per reward')}</span>
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#F2F5FA] px-3.5 py-3">
+            <span className="text-[13px] font-semibold text-ink">{t('وظائف لكل مكافأة', 'Jobs per reward')}</span>
             <NumberInput value={draft.jobsPerBatch} min={1} max={20} disabled={disabled} label={t('وظائف لكل مكافأة', 'Jobs per reward')} onChange={(value) => setDraft((current) => ({ ...current, jobsPerBatch: value ?? 0 }))} />
           </div>
-          <label className="flex items-center justify-between gap-3 rounded-xl border border-[#EEF2F7] px-3.5 py-3">
-            <span className="text-[13px] font-semibold text-navy">{t('التجميع', 'Grouping')}</span>
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-[#F2F5FA] px-3.5 py-3">
+            <span className="text-[13px] font-semibold text-ink">{t('التجميع', 'Grouping')}</span>
             <select className="field !w-44 !py-1.5" disabled={disabled} value={draft.grouping} onChange={(event) => setDraft((current) => ({ ...current, grouping: event.target.value as RewardRules['grouping'] }))}>
               <option value="per_category">{t('لكل بند على حدة', 'Per reward line')}</option>
               <option value="mixed">{t('مختلط بين البنود', 'Mixed across lines')}</option>
             </select>
           </label>
-          <label className="flex items-center justify-between gap-3 rounded-xl border border-[#EEF2F7] px-3.5 py-3">
-            <span className="text-[13px] font-semibold text-navy">{t('العملة', 'Currency')}</span>
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-[#F2F5FA] px-3.5 py-3">
+            <span className="text-[13px] font-semibold text-ink">{t('العملة', 'Currency')}</span>
             <input className="field ltr !w-24 !py-1.5 text-center uppercase" disabled={disabled} value={draft.currency} maxLength={3} onChange={(event) => setDraft((current) => ({ ...current, currency: event.target.value.toUpperCase() }))} aria-label={t('العملة', 'Currency')} />
           </label>
         </div>
@@ -174,11 +174,11 @@ export function RewardsSection({ view }: { view: SettingsView }) {
           <Toggle checked={draft.eligibility.requireQualityPassed} disabled={disabled} onChange={(value) => setDraft((current) => ({ ...current, eligibility: { ...current.eligibility, requireQualityPassed: value } }))} label={t('بلا خصم جودة', 'No quality deduction')} />
         </div>
 
-        <h3 className="mb-2 mt-5 text-[13px] font-bold text-navy">{t('بنود المكافأة', 'Reward lines')}</h3>
+        <h3 className="mb-2 mt-5 text-[13px] font-bold text-ink">{t('بنود المكافأة', 'Reward lines')}</h3>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-[13px]">
-            <thead><tr className="text-[11.5px] text-[#5A6C82]"><th className="py-2 text-start font-semibold">{t('بالعربي', 'Arabic')}</th><th className="py-2 text-start font-semibold">{t('بالإنجليزي', 'English')}</th><th className="py-2 text-start font-semibold">{t('التصنيف', 'Classification')}</th><th className="py-2 text-start font-semibold">{t('الموقع', 'Location')}</th><th className="py-2 font-semibold">{t('من', 'Min')}</th><th className="py-2 font-semibold">{t('إلى', 'Max')}</th><th /></tr></thead>
-            <tbody className="divide-y divide-[#EEF2F7]">
+            <thead><tr className="text-[11.5px] text-[#727272]"><th className="py-2 text-start font-semibold">{t('بالعربي', 'Arabic')}</th><th className="py-2 text-start font-semibold">{t('بالإنجليزي', 'English')}</th><th className="py-2 text-start font-semibold">{t('التصنيف', 'Classification')}</th><th className="py-2 text-start font-semibold">{t('الموقع', 'Location')}</th><th className="py-2 font-semibold">{t('من', 'Min')}</th><th className="py-2 font-semibold">{t('إلى', 'Max')}</th><th /></tr></thead>
+            <tbody className="divide-y divide-[#F2F5FA]">
               {draft.categories.map((category, index) => (
                 <tr key={category.id}>
                   <td className="py-2 pe-2"><input className="field !py-1.5" disabled={disabled} dir="rtl" value={category.ar} onChange={(event) => setCategory(index, { ar: event.target.value })} aria-label={t('بالعربي', 'Arabic')} /></td>
@@ -187,7 +187,7 @@ export function RewardsSection({ view }: { view: SettingsView }) {
                   <td className="py-2 pe-2"><select className="field !py-1.5" disabled={disabled} value={category.location ?? ''} onChange={(event) => setCategory(index, { location: (event.target.value || null) as RewardCategory['location'] })} aria-label={t('الموقع', 'Location')}><option value="">{t('أي موقع', 'Any')}</option><option value="EG">{pick(LOCATION_LABEL.EG)}</option><option value="KSA">{pick(LOCATION_LABEL.KSA)}</option></select></td>
                   <td className="py-2 text-center"><NumberInput value={category.amountMin} min={0} disabled={disabled} label={t('من', 'Min')} onChange={(value) => setCategory(index, { amountMin: value ?? 0 })} /></td>
                   <td className="py-2 text-center"><NumberInput value={category.amountMax} min={0} disabled={disabled} label={t('إلى', 'Max')} onChange={(value) => setCategory(index, { amountMax: value ?? 0 })} /></td>
-                  <td className="py-2 text-end">{!disabled && draft.categories.length > 1 && <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-ink-faint hover:bg-red-50 hover:text-red-600" onClick={() => setDraft((current) => ({ ...current, categories: current.categories.filter((_, position) => position !== index) }))} aria-label={t('حذف البند', 'Remove line')}><Trash2 size={15} /></button>}</td>
+                  <td className="py-2 text-end">{!disabled && draft.categories.length > 1 && <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-ink-faint hover:bg-danger-50 hover:text-danger-600" onClick={() => setDraft((current) => ({ ...current, categories: current.categories.filter((_, position) => position !== index) }))} aria-label={t('حذف البند', 'Remove line')}><Trash2 size={15} /></button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -203,10 +203,10 @@ export function RewardsSection({ view }: { view: SettingsView }) {
       </SettingsCard>
 
       <SettingsCard title={t('سجل النسخ', 'Version history')}>
-        <ul className="divide-y divide-[#EEF2F7]">
+        <ul className="divide-y divide-[#F2F5FA]">
           {[...view.rewardVersions].sort((left, right) => right.version - left.version).map((version) => (
             <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[12.5px]">
-              <span className="flex items-center gap-2"><Badge tone={version.version === initial.version ? 'success' : 'neutral'}>v{version.version}</Badge><span className="text-[#5A6C82]">{version.note || '—'}</span></span>
+              <span className="flex items-center gap-2"><Badge tone={version.version === initial.version ? 'success' : 'neutral'}>v{version.version}</Badge><span className="text-[#727272]">{version.note || '—'}</span></span>
               <span className="text-ink-faint">{dateTime(version.createdAt, lang)}</span>
             </li>
           ))}

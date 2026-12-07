@@ -120,7 +120,7 @@ export function PackageDialog({
                 className={cx(
                   'grid h-9 w-9 place-items-center rounded-xl transition',
                   accentTone(value).icon,
-                  accent === value ? 'ring-2 ring-slate-900 ring-offset-2' : 'opacity-80 hover:opacity-100'
+                  accent === value ? 'ring-2 ring-neutral-900 ring-offset-2' : 'opacity-80 hover:opacity-100'
                 )}
               >
                 {accent === value && <Check size={16} strokeWidth={3} />}
@@ -132,7 +132,7 @@ export function PackageDialog({
           <span className="label">وصف (اختياري)</span>
           <textarea className="field min-h-[72px]" dir="auto" maxLength={240} value={description} onChange={(event) => setDescription(event.target.value)} />
         </label>
-        <p className="text-[12px] text-slate-500">الباقة بتتضاف في آخر القسم، وتقدر تسحبها لمكانها بعد كده.</p>
+        <p className="text-[12px] text-neutral-500">الباقة بتتضاف في آخر القسم، وتقدر تسحبها لمكانها بعد كده.</p>
       </form>
     </Modal>
   );
@@ -158,7 +158,7 @@ export function GroupDialog({ open, initial, onClose, onSubmit }: { open: boolea
           <span className="label">الاسم</span>
           <input className="field" dir="auto" autoFocus maxLength={80} value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Basic Level" />
         </label>
-        <p className="mt-2 text-[12px] text-slate-500">ممكن يتكرر نفس الاسم في الباقة (دفعة تانية) — كل مستوى له هويته الخاصة.</p>
+        <p className="mt-2 text-[12px] text-neutral-500">ممكن يتكرر نفس الاسم في الباقة (دفعة تانية) — كل مستوى له هويته الخاصة.</p>
       </form>
     </Modal>
   );
@@ -199,18 +199,18 @@ export function DeletePackageDialog({
     >
       <form
         id="layout-dialog"
-        className="grid gap-3 text-[13.5px] text-slate-700"
+        className="grid gap-3 text-[13.5px] text-neutral-700"
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit(courseCount > 0 && mode === 'package' ? target : null);
         }}
       >
         <p>
-          الباقة <bdi className="font-bold text-slate-900">{label}</bdi> هتتشال من ترتيب الجدول بس. الكورسات نفسها مش هتتمسح من أودو.
+          الباقة <bdi className="font-bold text-neutral-900">{label}</bdi> هتتشال من ترتيب الجدول بس. الكورسات نفسها مش هتتمسح من أودو.
         </p>
         {courseCount > 0 && (
-          <fieldset className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <legend className="px-1 text-[12.5px] font-bold text-slate-900">فيها {courseCount} كورس — يروحوا فين؟</legend>
+          <fieldset className="grid gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+            <legend className="px-1 text-[12.5px] font-bold text-neutral-900">فيها {courseCount} كورس — يروحوا فين؟</legend>
             <label className="flex items-center gap-2">
               <input type="radio" checked={mode === 'unassigned'} onChange={() => setMode('unassigned')} />
               يرجعوا لـ «كورسات مش في باقة»
@@ -275,8 +275,8 @@ export function MoveCourseDialog({
           if (packageId) onSubmit({ packageId, groupId: groupId || null });
         }}
       >
-        <p className="text-[13.5px] text-slate-700">
-          <bdi className="font-bold text-slate-900">{courseName}</bdi> — المكان في الجدول بس؛ أودو مش هيتغيّر.
+        <p className="text-[13.5px] text-neutral-700">
+          <bdi className="font-bold text-neutral-900">{courseName}</bdi> — المكان في الجدول بس؛ أودو مش هيتغيّر.
         </p>
         <label className="block">
           <span className="label">الباقة</span>
@@ -352,9 +352,9 @@ export function DisplayDialog({
           onSubmit({ customLabel, badge, note });
         }}
       >
-        <div className="rounded-xl bg-slate-50 px-3 py-2 text-[12.5px] text-slate-600">
-          الاسم في أودو: <bdi dir="auto" className="font-bold text-slate-900">{odooName}</bdi>
-          <p className="mt-0.5 text-slate-500">الاسم ده بيفضل زي ما هو في أودو؛ التعديل هنا للعرض في الجدول بس.</p>
+        <div className="rounded-xl bg-neutral-50 px-3 py-2 text-[12.5px] text-neutral-600">
+          الاسم في أودو: <bdi dir="auto" className="font-bold text-neutral-900">{odooName}</bdi>
+          <p className="mt-0.5 text-neutral-500">الاسم ده بيفضل زي ما هو في أودو؛ التعديل هنا للعرض في الجدول بس.</p>
         </div>
         <label className="block">
           <span className="label">اسم العرض</span>
@@ -441,7 +441,7 @@ export function AddCourseDialog({
     <Modal open={open} onClose={onClose} width="md" title={`ضيف كورس من أودو — ${target}`}>
       <div className="grid gap-3">
         <label className="relative block">
-          <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-neutral-400" />
           <input
             className="field ps-9"
             autoFocus
@@ -472,12 +472,12 @@ export function AddCourseDialog({
             />
           ))}
           {searching && (
-            <li className="flex items-center justify-center gap-2 py-3 text-[12.5px] text-slate-500">
+            <li className="flex items-center justify-center gap-2 py-3 text-[12.5px] text-neutral-500">
               <Spinner size={14} /> بندوّر في أودو…
             </li>
           )}
           {!searching && local.length === 0 && outside.length === 0 && (
-            <li className="py-8 text-center text-[13px] text-slate-500">مفيش كورسات مطابقة.</li>
+            <li className="py-8 text-center text-[13px] text-neutral-500">مفيش كورسات مطابقة.</li>
           )}
         </ul>
       </div>
@@ -487,20 +487,20 @@ export function AddCourseDialog({
 
 function PickRow({ name, meta, status, where, onPick }: { name: string; meta: string; status: string | null; where: string | null; onPick: () => void }) {
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+    <li className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3 py-2.5">
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-2">
-          <bdi dir="auto" className="truncate text-[14px] font-bold text-slate-900">
+          <bdi dir="auto" className="truncate text-[14px] font-bold text-neutral-900">
             {name}
           </bdi>
-          {status && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">{status}</span>}
+          {status && <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-bold text-neutral-600">{status}</span>}
         </p>
-        <p className="mt-0.5 truncate text-[12px] text-slate-500" dir="auto">
+        <p className="mt-0.5 truncate text-[12px] text-neutral-500" dir="auto">
           {meta}
         </p>
-        {where && <p className="mt-0.5 text-[11.5px] font-semibold text-amber-700">{where} — هيتنقل من هناك</p>}
+        {where && <p className="mt-0.5 text-[11.5px] font-semibold text-warning-700">{where} — هيتنقل من هناك</p>}
       </div>
-      <button type="button" onClick={onPick} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-[12.5px] font-bold text-white hover:bg-blue-700">
+      <button type="button" onClick={onPick} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-[12.5px] font-bold text-white hover:bg-brand-700">
         <Plus size={14} /> {where ? 'انقل هنا' : 'ضيف'}
       </button>
     </li>
@@ -545,7 +545,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className="text-[13.5px] leading-relaxed text-slate-700">{body}</div>
+      <div className="text-[13.5px] leading-relaxed text-neutral-700">{body}</div>
     </Modal>
   );
 }

@@ -158,20 +158,35 @@ export const PRIORITY_META: Record<
 > = {
   urgent: { key: 'priority.urgent', className: 'bg-status-badBg text-status-bad', rank: 0 },
   high: { key: 'priority.high', className: 'bg-accent-50 text-accent-600', rank: 1 },
-  normal: { key: 'priority.normal', className: 'bg-slate-100 text-slate-600', rank: 2 },
-  low: { key: 'priority.low', className: 'bg-slate-50 text-slate-500', rank: 3 },
+  normal: { key: 'priority.normal', className: 'bg-neutral-100 text-neutral-600', rank: 2 },
+  low: { key: 'priority.low', className: 'bg-neutral-50 text-neutral-500', rank: 3 },
 };
 
 export const PRIORITY_ORDER: TaskPriority[] = ['urgent', 'high', 'normal', 'low'];
 
 /** Readable text colour for a coloured chip — WCAG-ish luminance split. */
+/**
+ * The brand tones initials are drawn on (docs/DESIGN_SYSTEM.md): Brand Blue,
+ * Brand Dark Blue, Info and the dark neutrals — white initials pass AA on all
+ * of them. Records carry their own `avatarColor`, often from older palettes;
+ * the screen ignores it and picks a tone from the name, so a person keeps the
+ * same disc everywhere and no avatar brings a colour the brand doesn't have.
+ */
+const AVATAR_TONES = ['#0046FF', '#001BB7', '#0074D4', '#404040', '#0039D9', '#5A5A5A', '#00168F', '#272727'];
+
+export function avatarTone(name: string) {
+  let hash = 0;
+  for (const char of String(name || '')) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
+  return AVATAR_TONES[hash % AVATAR_TONES.length];
+}
+
 export function readableOn(hex: string) {
   const clean = hex.replace('#', '');
   if (clean.length !== 6) return '#FFFFFF';
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(clean.slice(i, i + 2), 16) / 255);
   const channel = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-  return luminance > 0.45 ? '#0B2545' : '#FFFFFF';
+  return luminance > 0.45 ? '#272727' : '#FFFFFF';
 }
 
 /** The same hue, darker — `factor` is how much of each channel survives. */

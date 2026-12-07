@@ -66,7 +66,7 @@ export function PPTReviewer() {
           </a>
         </div>
         {embed ? (
-          <div className="overflow-hidden rounded-2xl border border-surface-line bg-navy" style={{ aspectRatio: '16 / 9' }}>
+          <div className="overflow-hidden rounded-2xl border border-surface-line bg-ink" style={{ aspectRatio: '16 / 9' }}>
             <iframe src={embed} title={t('lp.stage.PPT')} className="h-full w-full" allowFullScreen />
           </div>
         ) : (
@@ -363,7 +363,7 @@ function PdfSlides({ url, versionId, fileVersionId, focusNonce, focusComment }: 
       )}
 
       {/* pdf.js draws glyphs on a canvas; inheriting an RTL page direction breaks Arabic shaping on the slide. */}
-      <div ref={frame} dir="ltr" className="overflow-auto bg-navy p-3" style={{ maxHeight: 'calc(100dvh - 200px)' }}>
+      <div ref={frame} dir="ltr" className="overflow-auto bg-ink p-3" style={{ maxHeight: 'calc(100dvh - 200px)' }}>
         {!doc && (
           <div className="grid aspect-video place-items-center">
             <Spinner size={22} className="text-white/60" />

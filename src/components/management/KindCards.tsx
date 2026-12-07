@@ -48,7 +48,7 @@ export function KindCards({
               className={cx(
                 'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors',
                 active
-                  ? 'bg-navy text-white'
+                  ? 'bg-brand-500 text-white'
                   : 'border border-surface-line bg-white text-ink-muted hover:text-ink'
               )}
             >

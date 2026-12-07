@@ -517,7 +517,7 @@ export function Mail() {
 
   return (
     <div className="mx-auto h-[calc(100dvh-var(--topbar-h)-var(--sat)-78px)] w-full max-w-[1600px] overflow-hidden md:h-[calc(100dvh-var(--topbar-h)-var(--sat))] md:px-5 md:py-5">
-      <section className="relative grid h-full overflow-hidden border-surface-line bg-white/80 backdrop-blur-xl md:rounded-2xl md:border md:shadow-card lg:grid-cols-[224px_340px_minmax(0,1fr)]">
+      <section className="relative grid h-full overflow-hidden border-surface-line bg-white md:rounded-2xl md:border md:shadow-card lg:grid-cols-[224px_340px_minmax(0,1fr)]">
         <MailRail
           filter={filter}
           onFilter={setFilter}
@@ -800,8 +800,7 @@ function MailRail({
     { id: 'direct', label: c.direct, icon: MessageCircle, count: unread('direct') },
   ];
   return (
-    <aside className="relative hidden min-h-0 flex-col overflow-hidden border-e border-surface-line bg-white/65 text-ink backdrop-blur-xl lg:flex">
-      <span className="pointer-events-none absolute -start-20 -top-24 h-64 w-64 rounded-full bg-brand-100/70 blur-3xl" />
+    <aside className="relative hidden min-h-0 flex-col overflow-hidden border-e border-surface-line bg-white text-ink lg:flex">
       <div className="relative border-b border-surface-line px-4 pb-4 pt-5">
         <div className="flex items-center">
           <div className="min-w-0 flex-1">
@@ -833,7 +832,7 @@ function MailRail({
           </button>
         ))}
       </nav>
-      <div className="relative mx-3 mb-3 mt-auto rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50/90 to-white p-3.5">
+      <div className="relative mx-3 mb-3 mt-auto rounded-2xl border border-brand-100 bg-brand-50/90 p-3.5">
         <div className="flex items-center gap-2.5">
           <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-500 text-white"><Sparkles size={15} /></span>
           <div>
@@ -902,7 +901,7 @@ function ConversationList({
         </div>
         <div className="relative">
           <Search size={15} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-brand-400" />
-          <input value={query} onChange={(event) => onQuery(event.target.value)} className="field !min-h-11 !rounded-[14px] !border-transparent !bg-[#F2F6FB] ps-10 !text-[12.5px] focus:!border-brand-200 focus:!bg-white" placeholder={c.search} />
+          <input value={query} onChange={(event) => onQuery(event.target.value)} className="field !min-h-11 !rounded-[14px] !border-transparent !bg-[#F2F5FA] ps-10 !text-[12.5px] focus:!border-brand-200 focus:!bg-white" placeholder={c.search} />
         </div>
         <div className="no-scrollbar mt-3 flex gap-1 overflow-x-auto lg:hidden">
           {(['inbox', 'mail', 'channel', 'direct'] as Filter[]).map((id) => (
@@ -917,7 +916,7 @@ function ConversationList({
           groups.map(({ kind, label, icon: Icon, rows }) => (
             <section key={kind}>
               {filter === 'inbox' && (
-                <header className="sticky top-0 z-[1] flex items-center gap-2 border-b border-surface-line bg-[#F8FAFC]/95 px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-[.06em] text-ink-muted backdrop-blur">
+                <header className="sticky top-0 z-[1] flex items-center gap-2 border-b border-surface-line bg-[#F5F5F5]/95 px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-[.06em] text-ink-muted backdrop-blur">
                   <span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-50 text-brand-500"><Icon size={12} /></span>
                   <span className="flex-1">{label}</span>
                   <span className="ltr text-[9px] font-semibold text-ink-faint">{rows.length}</span>
@@ -1046,7 +1045,7 @@ function ThreadHeader({
       ? [...roster.derived, ...roster.guests].filter((person) => online.has(person.id)).length
       : conversation.memberIds.filter((id) => id !== currentUserId && online.has(id)).length;
   return (
-    <header className="relative z-10 flex min-h-[72px] items-center gap-3 border-b border-surface-line bg-white/90 px-3 backdrop-blur-xl sm:px-5">
+    <header className="relative z-10 flex min-h-[72px] items-center gap-3 border-b border-surface-line bg-white px-3 sm:px-5">
       <button type="button" onClick={onBack} className="btn-quiet !min-h-9 rounded-lg px-2 md:hidden" aria-label={c.back}><Back size={19} /></button>
       <PresencePin online={Boolean(partner && online.has(partner.id))}>
         <ConversationAvatar conversation={conversation} person={partner} compact />
@@ -1058,12 +1057,12 @@ function ThreadHeader({
           {!conversation.announcementOnly && conversation.kind === 'channel' && <>{conversation.scope === 'public' ? c.publicChannelShort : conversation.scope === 'private' ? c.privateChannelShort : c.teamChannel}</>}
           {conversation.kind !== 'channel' && <>{conversation.memberIds.length} {c.participants}</>}
           {conversation.kind === 'direct' && partner && (
-            <span className={cx('font-bold', online.has(partner.id) ? 'text-emerald-600' : 'text-ink-faint')}>
+            <span className={cx('font-bold', online.has(partner.id) ? 'text-success-600' : 'text-ink-faint')}>
               · {online.has(partner.id) ? c.online : c.offline}
             </span>
           )}
           {conversation.kind !== 'direct' && onlineHere > 0 && (
-            <span className="font-bold text-emerald-600">· {onlineHere} {c.onlineNow}</span>
+            <span className="font-bold text-success-600">· {onlineHere} {c.onlineNow}</span>
           )}
         </p>
       </div>
@@ -1103,7 +1102,7 @@ function ThreadHeader({
         type="button"
         onClick={onMeeting}
         aria-label={c.bookMeeting}
-        className="flex min-h-9 items-center gap-1.5 rounded-full border border-surface-line bg-white px-2.5 text-[10.5px] font-bold text-ink-muted transition-all hover:border-[#7C3AED]/40 hover:text-[#7C3AED]"
+        className="flex min-h-9 items-center gap-1.5 rounded-full border border-surface-line bg-white px-2.5 text-[10.5px] font-bold text-ink-muted transition-all hover:border-[#1444FF]/40 hover:text-[#1444FF]"
       >
         <CalendarPlus size={15} />
         <span className="hidden lg:inline">{c.bookMeeting}</span>
@@ -1117,13 +1116,13 @@ function ThreadHeader({
         className={cx(
           'flex min-h-9 items-center gap-2 rounded-full border px-2 pe-3 text-[10.5px] font-extrabold transition-all',
           aiOpen
-            ? 'border-navy bg-navy text-white shadow-md'
+            ? 'border-brand-500 bg-brand-500 text-white shadow-md'
             : aiAvailable
               ? 'border-brand-200 bg-white text-brand-700 shadow-sm hover:border-brand-300 hover:bg-brand-50'
               : 'border-surface-line bg-surface-sunken text-ink-faint'
         )}
       >
-        <span className={cx('grid h-7 w-7 place-items-center rounded-full', aiOpen ? 'bg-white/10' : 'bg-gradient-to-br from-brand-500 to-cyan-400 text-white')}>
+        <span className={cx('grid h-7 w-7 place-items-center rounded-full', aiOpen ? 'bg-white/10' : 'bg-brand-500 text-white')}>
           <WandSparkles size={13} />
         </span>
         <span className="hidden sm:inline">Qodo AI</span>
@@ -1186,7 +1185,7 @@ function MessageTimeline({
   if (!messages.length) return <EmptyState icon={<MessageCircle size={30} />} title={c.startConversation} body={c.startConversationBody} />;
 
   return (
-    <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_15%_0%,rgba(29,111,184,.07),transparent_28%),radial-gradient(circle_at_90%_80%,rgba(11,37,69,.045),transparent_30%)] px-3 py-5 sm:px-6">
+    <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-surface-bg px-3 py-5 sm:px-6">
       {hasMore && (
         <div className="mb-5 text-center"><button type="button" onClick={onLoadMore} disabled={loadingMore} className="rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-ink-muted shadow-sm hover:text-brand-600">{loadingMore ? c.loading : c.olderMessages}</button></div>
       )}
@@ -1290,7 +1289,7 @@ function MentionText({
               isMe
                 ? own
                   ? 'bg-white/25 text-white'
-                  : 'bg-amber-100 text-amber-800'
+                  : 'bg-warning-100 text-warning-800'
                 : own
                   ? 'bg-white/15 text-white/95'
                   : 'bg-brand-50 text-brand-700'
@@ -1307,7 +1306,7 @@ function MentionText({
 function MailCard({ message, author, people, currentUserId, own, lang, onReply, onDelete, onReaders }: { message: MailMessage; author?: MailPerson; people: MailPerson[]; currentUserId: string; own: boolean; lang: 'ar' | 'en'; onReply: () => void; onDelete?: () => void; onReaders: () => void }) {
   const c = copy(lang);
   return (
-    <article className="group rounded-[20px] border border-white bg-white p-4 shadow-[0_12px_34px_-26px_rgba(11,37,69,.55)] ring-1 ring-surface-line/70 sm:p-5">
+    <article className="group rounded-[20px] border border-white bg-white p-4 shadow-[0_12px_34px_-26px_rgba(39,39,39,.55)] ring-1 ring-surface-line/70 sm:p-5">
       <header className="flex items-start gap-3">
         <Avatar name={author?.name ?? '?'} color={author?.avatarColor} size={34} />
         <div className="min-w-0 flex-1"><p className="truncate text-[12.5px] font-extrabold text-ink"><span className="me-1 text-[9.5px] font-bold text-ink-faint">{c.from}</span>{author?.name ?? c.removedUser}</p><p className="ltr truncate text-start text-[10px] text-ink-faint">{author?.email}</p></div>
@@ -1315,7 +1314,7 @@ function MailCard({ message, author, people, currentUserId, own, lang, onReply, 
         {own && <ReadReceipt message={message} lang={lang} onOpen={onReaders} />}
         <button type="button" onClick={onReply} className="rounded-lg p-1.5 text-ink-faint opacity-0 transition hover:bg-brand-50 hover:text-brand-600 group-hover:opacity-100" aria-label={c.reply}><Reply size={14} /></button>
         {onDelete && (
-          <button type="button" onClick={onDelete} className="rounded-lg p-1.5 text-ink-faint opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100" aria-label={c.deleteMessage}><Trash2 size={14} /></button>
+          <button type="button" onClick={onDelete} className="rounded-lg p-1.5 text-ink-faint opacity-0 transition hover:bg-danger-50 hover:text-danger-600 group-hover:opacity-100" aria-label={c.deleteMessage}><Trash2 size={14} /></button>
         )}
       </header>
       {message.body && <p className="mt-4 whitespace-pre-wrap text-[13px] leading-7 text-ink"><MentionText message={message} people={people} currentUserId={currentUserId} /></p>}
@@ -1331,7 +1330,7 @@ function ChatBubble({ message, author, people, currentUserId, own, lang, onReply
       {!own && <Avatar name={author?.name ?? '?'} color={author?.avatarColor} size={28} className="mb-1 shrink-0" />}
       <div className={cx('max-w-[84%] sm:max-w-[72%]', own && 'text-end')}>
         {!own && <p className="mb-1 px-1 text-[10.5px] font-bold text-ink-muted">{author?.name ?? c.removedUser}</p>}
-        <div className={cx('relative rounded-2xl px-3.5 py-2.5 text-start shadow-sm', own ? 'rounded-ee-md bg-gradient-to-br from-brand-500 to-[#135B9B] text-white' : 'rounded-es-md border border-surface-line bg-white text-ink')}>
+        <div className={cx('relative rounded-2xl px-3.5 py-2.5 text-start shadow-sm', own ? 'rounded-ee-md bg-brand-500 text-white' : 'rounded-es-md border border-surface-line bg-white text-ink')}>
           {message.body && <p className="whitespace-pre-wrap text-[12.5px] leading-6"><MentionText message={message} people={people} currentUserId={currentUserId} own={own} /></p>}
           <AttachmentList files={message.attachments} dark={own} />
           <div className={cx('mt-1 flex items-center justify-end gap-1 text-[8.5px]', own ? 'text-white/55' : 'text-ink-faint')}><span className="ltr">{longTime(message.createdAt, lang)}</span>{own && <ReadReceipt message={message} lang={lang} onOpen={onReaders} dark />}</div>
@@ -1340,7 +1339,7 @@ function ChatBubble({ message, author, people, currentUserId, own, lang, onReply
       <span className="mb-1 flex shrink-0 items-center">
         <button type="button" onClick={onReply} className="rounded-lg p-1.5 text-ink-faint opacity-0 transition hover:bg-white hover:text-brand-600 group-hover:opacity-100" aria-label={c.reply}><Reply size={14} /></button>
         {onDelete && (
-          <button type="button" onClick={onDelete} className="rounded-lg p-1.5 text-ink-faint opacity-0 transition hover:bg-white hover:text-rose-600 group-hover:opacity-100" aria-label={c.deleteMessage}><Trash2 size={14} /></button>
+          <button type="button" onClick={onDelete} className="rounded-lg p-1.5 text-ink-faint opacity-0 transition hover:bg-white hover:text-danger-600 group-hover:opacity-100" aria-label={c.deleteMessage}><Trash2 size={14} /></button>
         )}
       </span>
     </article>
@@ -1578,7 +1577,7 @@ function MemberRow({
           disabled={busy}
           onClick={onRemove}
           aria-label={removeLabel}
-          className="shrink-0 rounded-lg p-1.5 text-ink-faint transition hover:bg-rose-50 hover:text-rose-600"
+          className="shrink-0 rounded-lg p-1.5 text-ink-faint transition hover:bg-danger-50 hover:text-danger-600"
         >
           <X size={14} />
         </button>
@@ -1634,15 +1633,15 @@ function MeetingCard({
   return (
     <article
       className={cx(
-        'rounded-[20px] border bg-white p-4 shadow-[0_12px_34px_-26px_rgba(11,37,69,.55)]',
-        cancelled ? 'border-surface-line opacity-75' : 'border-[#7C3AED]/25 ring-1 ring-[#7C3AED]/10'
+        'rounded-[20px] border bg-white p-4 shadow-[0_12px_34px_-26px_rgba(39,39,39,.55)]',
+        cancelled ? 'border-surface-line opacity-75' : 'border-[#1444FF]/25 ring-1 ring-[#1444FF]/10'
       )}
     >
       <header className="flex items-start gap-3">
         <span
           className={cx(
             'grid h-9 w-9 shrink-0 place-items-center rounded-xl',
-            cancelled ? 'bg-surface-sunken text-ink-faint' : 'bg-[#7C3AED]/10 text-[#7C3AED]'
+            cancelled ? 'bg-surface-sunken text-ink-faint' : 'bg-[#1444FF]/10 text-[#1444FF]'
           )}
         >
           <CalendarClock size={17} />
@@ -1822,10 +1821,10 @@ function Composer({
     return <div className="border-t border-surface-line bg-white px-4 py-3 text-center text-[11.5px] font-semibold text-ink-muted"><Megaphone size={14} className="me-1 inline text-brand-500" />{c.readOnlyChannel}</div>;
   }
   return (
-    <footer className="border-t border-surface-line bg-white/95 p-3 backdrop-blur sm:p-4">
+    <footer className="border-t border-surface-line bg-white p-3 backdrop-blur sm:p-4">
       <div className="relative mx-auto max-w-4xl">
         {mention && options.length > 0 && (
-          <div className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-2xl border border-surface-line bg-white shadow-[0_18px_44px_-24px_rgba(11,37,69,.55)]">
+          <div className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-2xl border border-surface-line bg-white shadow-[0_18px_44px_-24px_rgba(39,39,39,.55)]">
             <p className="flex items-center gap-1.5 border-b border-surface-line bg-surface-sunken px-3 py-1.5 text-[9.5px] font-bold text-ink-faint"><AtSign size={11} />{c.mentionPick}</p>
             <ul className="max-h-56 overflow-y-auto py-1">
               {options.map((person, index) => (
@@ -1844,7 +1843,7 @@ function Composer({
                       <span className="ltr block truncate text-start text-[9.5px] text-ink-faint">{person.email}</span>
                     </span>
                     {!insiders.has(person.id) && (
-                      <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[8.5px] font-bold text-amber-700">{c.mentionOutside}</span>
+                      <span className="shrink-0 rounded-full bg-warning-50 px-2 py-0.5 text-[8.5px] font-bold text-warning-700">{c.mentionOutside}</span>
                     )}
                   </button>
                 </li>
@@ -1855,7 +1854,7 @@ function Composer({
         )}
         {replyTo && <div className="mb-2 flex items-center gap-2 rounded-xl border-s-2 border-brand-500 bg-brand-50 px-3 py-2 text-[10.5px] text-ink-muted"><Reply size={13} /><span className="min-w-0 flex-1 truncate">{replyTo.body}</span><button type="button" onClick={onCancelReply}><X size={14} /></button></div>}
         {draftFiles.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5">{draftFiles.map((file) => <span key={file.id} className="flex max-w-[220px] items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-1 text-[9.5px] font-semibold text-ink-muted"><Paperclip size={11} /><span className="truncate">{file.name}</span><button type="button" onClick={() => onRemoveFile(file)} className="text-ink-faint hover:text-status-bad"><X size={11} /></button></span>)}</div>}
-        <div className="flex items-end gap-2 rounded-[18px] border border-surface-line bg-[#F7FAFD] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,.9)] transition focus-within:border-brand-300 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-100">
+        <div className="flex items-end gap-2 rounded-[18px] border border-surface-line bg-[#F5F5F5] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,.9)] transition focus-within:border-brand-300 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-100">
           <button type="button" onClick={onAttach} disabled={uploading || draftFiles.length >= MAX_DRAFT_FILES} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-faint hover:bg-brand-50 hover:text-brand-600 disabled:opacity-40" aria-label={c.attach}>{uploading ? <Spinner size={15} /> : <Paperclip size={17} />}</button>
           <textarea ref={inputRef} value={value} onChange={(event) => { onChange(event.target.value); syncMention(event.target); }} onClick={(event) => syncMention(event.currentTarget)} onBlur={() => setMention(null)} onPaste={(event) => { const files = filesFromPaste(event); if (files.length) { event.preventDefault(); onPasteFiles(files); } }} onKeyDown={(event) => {
             // While the picker is up it owns the arrows and Enter; a message
@@ -1868,7 +1867,7 @@ function Composer({
             }
             if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); onSend(); }
           }} rows={1} className="max-h-32 min-h-9 flex-1 resize-y bg-transparent px-1 py-2 text-[12.5px] leading-5 text-ink outline-none placeholder:text-ink-faint" placeholder={conversation.kind === 'mail' ? c.writeReply : c.writeMessage} />
-          <button type="button" onClick={onSend} disabled={sending || (!value.trim() && !draftFiles.length)} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm transition hover:brightness-110 active:scale-95 disabled:opacity-40" aria-label={c.send}>{sending ? <Spinner size={15} /> : <Send size={16} />}</button>
+          <button type="button" onClick={onSend} disabled={sending || (!value.trim() && !draftFiles.length)} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-500 text-white shadow-sm transition hover:brightness-110 active:scale-95 disabled:opacity-40" aria-label={c.send}>{sending ? <Spinner size={15} /> : <Send size={16} />}</button>
         </div>
       </div>
     </footer>
@@ -1966,14 +1965,14 @@ function ComposeModal({
   };
 
   return (
-    <Modal open={open} onClose={busy ? () => undefined : onClose} title={c.newConversation} width="lg" footer={<><button type="button" onClick={onClose} disabled={busy} className="btn-ghost">{c.cancel}</button><button type="submit" form="mail-compose-form" disabled={busy} className="btn bg-gradient-to-r from-brand-500 to-[#2AA7F0] text-white hover:brightness-105">{busy && <Spinner size={15} />}{mode === 'channel' ? c.createChannel : mode === 'direct' ? c.openChat : c.send}</button></>}>
+    <Modal open={open} onClose={busy ? () => undefined : onClose} title={c.newConversation} width="lg" footer={<><button type="button" onClick={onClose} disabled={busy} className="btn-ghost">{c.cancel}</button><button type="submit" form="mail-compose-form" disabled={busy} className="btn bg-brand-500 text-white hover:brightness-105">{busy && <Spinner size={15} />}{mode === 'channel' ? c.createChannel : mode === 'direct' ? c.openChat : c.send}</button></>}>
       <form id="mail-compose-form" onSubmit={submit} className="grid gap-4">
         <div className="order-1 grid grid-cols-2 gap-1 rounded-xl bg-surface-sunken p-1 sm:grid-cols-3">
           {([['mail', c.mail, MailIcon], ['direct', c.direct, MessageCircle], ...(canChannel ? [['channel', c.channel, Hash]] : [])] as Array<[MailConversationKind, string, typeof MailIcon]>).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setMode(id); setSelected([]); setRecipientView('people'); setSearch(''); }} className={cx('flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[11.5px] font-bold transition', mode === id ? 'bg-white text-brand-600 shadow-sm' : 'text-ink-muted')}><Icon size={14} />{label}</button>)}
         </div>
 
         {mode === 'mail' && (
-          <div className="order-2 rounded-2xl border border-brand-100 bg-gradient-to-r from-brand-50 to-white p-3">
+          <div className="order-2 rounded-2xl border border-brand-100 bg-brand-50 p-3">
             <p className="mb-2 text-[10px] font-extrabold uppercase tracking-[.08em] text-brand-600">{c.from}</p>
             <div className="flex items-center gap-2.5">
               <Avatar name={currentPerson?.name ?? c.currentAccount} color={currentPerson?.avatarColor} size={32} />
@@ -2002,7 +2001,7 @@ function ComposeModal({
           <div className={mode === 'channel' ? 'order-4' : 'order-3'}><Field label={mode === 'direct' ? c.choosePerson : c.to} required={mode !== 'channel'}>
             <div className="overflow-hidden rounded-2xl border border-surface-line bg-white">
               {mode !== 'direct' && (
-                <div className="grid grid-cols-3 gap-1 border-b border-surface-line bg-[#F8FAFC] p-1.5">
+                <div className="grid grid-cols-3 gap-1 border-b border-surface-line bg-[#F5F5F5] p-1.5">
                   {([['people', c.individuals, MessageCircle], ['departments', c.groups, Building2], ['teams', c.teams, Hash]] as Array<[RecipientView, string, typeof MessageCircle]>).map(([id, label, Icon]) => (
                     <button key={id} type="button" onClick={() => { setRecipientView(id); setSearch(''); }} className={cx('flex min-h-9 items-center justify-center gap-1.5 rounded-xl px-2 text-[10.5px] font-bold transition', recipientView === id ? 'bg-white text-brand-600 shadow-sm ring-1 ring-surface-line' : 'text-ink-muted hover:text-ink')}><Icon size={13} />{label}</button>
                   ))}
@@ -2109,17 +2108,14 @@ function AiStoryCard({
   };
 
   return (
-    <section className="relative mt-3 overflow-hidden rounded-[25px] bg-[linear-gradient(135deg,#1d6fb8,#27b7ef_46%,#0b2545)] p-[2px] shadow-[0_22px_60px_-34px_rgba(11,37,69,.65)] animate-fade-up">
-      <div className="relative overflow-hidden rounded-[23px] bg-white/90 backdrop-blur-2xl">
-        <span className="pointer-events-none absolute -end-12 -top-16 h-44 w-44 rounded-full bg-cyan-300/20 blur-3xl" />
+    <section className="relative mt-3 overflow-hidden rounded-3xl border border-surface-line border-s-[3px] border-s-brand-500 bg-white shadow-card animate-fade-up">
+      <div className="relative overflow-hidden rounded-3xl bg-white">
         <header className="relative flex items-center gap-3 border-b border-surface-line/70 px-4 py-3.5">
-          <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[conic-gradient(from_30deg,#1d6fb8,#2ac6ef,#f5821f,#1d6fb8)] p-[2px]">
-            <span className="grid h-full w-full place-items-center rounded-full border-2 border-white bg-navy text-white"><Bot size={17} /></span>
-          </span>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-500"><Bot size={18} /></span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <h2 className="text-[12.5px] font-extrabold text-ink">Qodo AI</h2>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[8.5px] font-extrabold text-emerald-700">{c.aiInsideChat}</span>
+              <span className="rounded-full bg-success-50 px-2 py-0.5 text-[8.5px] font-extrabold text-success-700">{c.aiInsideChat}</span>
             </div>
             <p className="mt-0.5 text-[9.5px] text-ink-faint">
               {inputMessages > 0
@@ -2177,16 +2173,16 @@ function AiTextCard({ result, action, lang, onUseReply }: { result: AiTextResult
           {blockers.length > 0 && <AiFactList title={c.aiBlockers} items={blockers} tone="blocker" />}
         </div>
       )}
-      {action === 'reply' && <button type="button" onClick={() => onUseReply(result.text)} className="mt-4 flex min-h-9 w-full items-center justify-center gap-2 rounded-xl bg-navy px-3 text-[10.5px] font-bold text-white"><Reply size={13} />{c.useReply}</button>}
+      {action === 'reply' && <button type="button" onClick={() => onUseReply(result.text)} className="mt-4 flex min-h-9 w-full items-center justify-center gap-2 rounded-xl bg-ink px-3 text-[10.5px] font-bold text-white"><Reply size={13} />{c.useReply}</button>}
     </article>
   );
 }
 
 function AiFactList({ title, items, tone }: { title: string; items: string[]; tone: 'decision' | 'blocker' }) {
   return (
-    <section className={cx('rounded-2xl border p-3', tone === 'decision' ? 'border-emerald-100 bg-emerald-50/70' : 'border-amber-100 bg-amber-50/70')}>
-      <h4 className={cx('text-[9.5px] font-extrabold', tone === 'decision' ? 'text-emerald-800' : 'text-amber-800')}>{title}</h4>
-      <ul className="mt-1.5 grid gap-1.5">{items.map((item, index) => <li key={`${item}-${index}`} className="flex gap-1.5 text-[9.5px] leading-relaxed text-ink-muted"><span className={cx('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', tone === 'decision' ? 'bg-emerald-500' : 'bg-amber-500')} />{item}</li>)}</ul>
+    <section className={cx('rounded-2xl border p-3', tone === 'decision' ? 'border-success-100 bg-success-50/70' : 'border-warning-100 bg-warning-50/70')}>
+      <h4 className={cx('text-[9.5px] font-extrabold', tone === 'decision' ? 'text-success-800' : 'text-warning-800')}>{title}</h4>
+      <ul className="mt-1.5 grid gap-1.5">{items.map((item, index) => <li key={`${item}-${index}`} className="flex gap-1.5 text-[9.5px] leading-relaxed text-ink-muted"><span className={cx('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', tone === 'decision' ? 'bg-success-500' : 'bg-warning-500')} />{item}</li>)}</ul>
     </section>
   );
 }
@@ -2220,7 +2216,7 @@ function ReadReceipt({
       aria-label={c.readBy}
       className={cx(
         'inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 transition',
-        dark ? 'hover:bg-white/15' : 'text-emerald-600 hover:bg-emerald-50'
+        dark ? 'hover:bg-white/15' : 'text-success-600 hover:bg-success-50'
       )}
     >
       <CheckCheck size={11} />
@@ -2242,7 +2238,7 @@ function PresencePin({ online, children }: { online: boolean; children: ReactNod
       {children}
       {online && (
         <span
-          className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500"
+          className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-success-500"
           aria-hidden
         />
       )}
@@ -2253,13 +2249,13 @@ function PresencePin({ online, children }: { online: boolean; children: ReactNod
 function ConversationAvatar({ conversation, person, compact = false }: { conversation: MailConversation; person?: MailPerson | null; compact?: boolean }) {
   const size = compact ? 36 : 40;
   if (conversation.kind === 'direct' && person) return <Avatar name={person.name} color={person.avatarColor} size={size} />;
-  const meta = conversation.announcementOnly ? { icon: Megaphone, bg: '#FEF3C7', color: '#B45309' } : conversation.kind === 'channel' ? { icon: Hash, bg: '#E0F2FE', color: '#0369A1' } : { icon: MailIcon, bg: '#EAF3FB', color: '#1D6FB8' };
+  const meta = conversation.announcementOnly ? { icon: Megaphone, bg: '#FFF1C7', color: '#B34400' } : conversation.kind === 'channel' ? { icon: Hash, bg: '#E8F5FF', color: '#0039D9' } : { icon: MailIcon, bg: '#F2F5FA', color: '#0046FF' };
   const Icon = meta.icon;
   return <span className="grid shrink-0 place-items-center rounded-2xl" style={{ width: size, height: size, background: meta.bg, color: meta.color }}><Icon size={compact ? 17 : 18} /></span>;
 }
 
 function MailSkeleton() {
-  return <div className="mx-auto grid h-[calc(100dvh-var(--topbar-h))] max-w-[1600px] gap-px overflow-hidden bg-surface-line md:grid-cols-[224px_340px_1fr] md:p-5"><div className="hidden bg-white/65 md:block" /><div className="grid gap-px bg-white p-4">{Array.from({ length: 8 }).map((_, index) => <div key={index} className="skeleton h-16" />)}</div><div className="hidden place-items-center bg-surface-bg/70 md:grid"><Spinner className="text-brand-500" /></div></div>;
+  return <div className="mx-auto grid h-[calc(100dvh-var(--topbar-h))] max-w-[1600px] gap-px overflow-hidden bg-surface-line md:grid-cols-[224px_340px_1fr] md:p-5"><div className="hidden bg-white md:block" /><div className="grid gap-px bg-white p-4">{Array.from({ length: 8 }).map((_, index) => <div key={index} className="skeleton h-16" />)}</div><div className="hidden place-items-center bg-surface-bg/70 md:grid"><Spinner className="text-brand-500" /></div></div>;
 }
 
 function conversationTitle(conversation: MailConversation, people: Map<string, MailPerson>, currentUserId: string, lang: 'ar' | 'en') {

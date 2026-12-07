@@ -124,9 +124,9 @@ function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => 
   return (
     <nav
       aria-label={t('appName')}
-      className="flex shrink-0 bg-qc-rail max-md:order-last max-md:h-16 max-md:w-full max-md:items-stretch max-md:justify-around max-md:border-t max-md:border-white/5 max-md:pb-[env(safe-area-inset-bottom)] md:w-[76px] md:flex-col md:items-center md:gap-1.5 md:py-4"
+      className="flex shrink-0 bg-qc-panel max-md:order-last max-md:h-16 max-md:w-full max-md:items-stretch max-md:justify-around max-md:border-t max-md:border-qc-line max-md:pb-[env(safe-area-inset-bottom)] md:w-[76px] md:flex-col md:items-center md:gap-1.5 md:border-e md:border-qc-line md:py-4"
     >
-      <div className="mb-4 hidden h-10 w-10 place-items-center rounded-[30%] bg-white text-[15px] font-bold text-qc-rail md:grid" aria-hidden="true">
+      <div className="mb-4 hidden h-10 w-10 place-items-center rounded-[30%] bg-qc-primary text-[15px] font-bold text-qc-on-primary md:grid" aria-hidden="true">
         Q
       </div>
       {items.map((item) => {
@@ -140,10 +140,10 @@ function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => 
             title={item.label}
             className={cx(
               'group/rail relative flex flex-col items-center justify-center gap-1 transition-colors max-md:flex-1 md:w-[64px] md:py-1',
-              active ? 'text-white' : 'text-qc-rail-text hover:text-white'
+              active ? 'text-qc-primary' : 'text-qc-muted hover:text-qc-text'
             )}
           >
-            <span className={cx('grid h-8 w-12 place-items-center rounded-full transition-colors', active ? 'bg-white/15' : 'group-hover/rail:bg-white/5')}>{item.icon}</span>
+            <span className={cx('grid h-8 w-12 place-items-center rounded-full transition-colors', active ? 'bg-qc-primary-soft' : 'group-hover/rail:bg-qc-hover')}>{item.icon}</span>
             <span className="text-[10.5px] font-medium leading-none">{item.label}</span>
             {item.badge ? (
               <span className="absolute end-[calc(50%-26px)] top-0 md:end-1 md:top-0">

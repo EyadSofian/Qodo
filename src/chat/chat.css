@@ -1,39 +1,40 @@
 /*
- * Qodo Chat — theme.
+ * Qodo Chat — theme, on the Engosoft design system (docs/DESIGN_SYSTEM.md).
  *
- * Calm enterprise: cool neutral canvas, white surfaces that float on soft
- * shadows instead of hairline boxes, one navy accent. Colour carries meaning
- * only where it must (unread, mention, error). Values are RGB triplets so
- * Tailwind's `qc-*` colours can apply opacity (`bg-qc-primary/10`).
+ * The brand palette as RGB triplets so Tailwind's `qc-*` colours can apply
+ * opacity (`bg-qc-primary/10`): the Soft Blue Gray canvas, white surfaces,
+ * Brand Blue for what you act on and for your own messages, the brand greys
+ * for text. Colour carries meaning only where it must (unread, mention,
+ * error). The dark theme keeps the same hues, lifted for a dark ground.
  */
 
 .qc-root {
-  --qc-bg: 240 242 246;
-  --qc-canvas: 236 239 244;
+  --qc-bg: 242 245 250;
+  --qc-canvas: 242 245 250;
   --qc-panel: 255 255 255;
-  --qc-sunken: 245 247 250;
-  --qc-hover: 237 240 245;
-  --qc-line: 226 231 238;
-  --qc-strong: 200 208 219;
-  --qc-text: 15 23 38;
-  --qc-muted: 82 95 114;
-  --qc-faint: 128 140 157;
-  --qc-primary: 29 72 120;
-  --qc-primary-strong: 20 53 92;
-  --qc-primary-soft: 229 237 247;
+  --qc-sunken: 245 245 245;
+  --qc-hover: 242 245 250;
+  --qc-line: 230 230 230;
+  --qc-strong: 211 211 211;
+  --qc-text: 26 26 26;
+  --qc-muted: 90 90 90;
+  --qc-faint: 114 114 114;
+  --qc-primary: 0 70 255;
+  --qc-primary-strong: 0 57 217;
+  --qc-primary-soft: 232 245 255;
   --qc-on-primary: 255 255 255;
-  --qc-mine: 221 232 246;
-  --qc-mine-line: 200 216 236;
-  --qc-rail: 14 27 46;
-  --qc-rail-text: 158 174 195;
-  --qc-ok: 30 124 82;
-  --qc-warn: 170 108 18;
-  --qc-danger: 186 50 50;
-  --qc-mention: 146 84 10;
-  --qc-mention-soft: 252 242 224;
-  --qc-shadow: 15 23 42;
+  --qc-mine: 232 245 255;
+  --qc-mine-line: 213 237 255;
+  --qc-rail: 255 255 255;
+  --qc-rail-text: 90 90 90;
+  --qc-ok: 30 122 74;
+  --qc-warn: 143 101 0;
+  --qc-danger: 207 48 54;
+  --qc-mention: 179 68 0;
+  --qc-mention-soft: 255 248 236;
+  --qc-shadow: 26 26 26;
 
-  font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Almarai', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: rgb(var(--qc-text));
   background: rgb(var(--qc-bg));
   font-size: 14px;
@@ -43,29 +44,29 @@
 }
 
 .qc-root[data-theme='dark'] {
-  --qc-bg: 12 17 25;
-  --qc-canvas: 10 14 21;
-  --qc-panel: 21 28 39;
-  --qc-sunken: 17 23 33;
-  --qc-hover: 30 39 53;
-  --qc-line: 37 47 62;
-  --qc-strong: 58 71 90;
-  --qc-text: 229 234 241;
-  --qc-muted: 155 168 186;
-  --qc-faint: 114 128 147;
-  --qc-primary: 120 168 220;
-  --qc-primary-strong: 152 192 234;
-  --qc-primary-soft: 28 43 63;
-  --qc-on-primary: 9 17 29;
-  --qc-mine: 30 47 70;
-  --qc-mine-line: 44 66 94;
-  --qc-rail: 8 12 19;
-  --qc-rail-text: 132 148 170;
-  --qc-ok: 96 186 140;
-  --qc-warn: 224 170 80;
-  --qc-danger: 238 116 116;
-  --qc-mention: 234 180 96;
-  --qc-mention-soft: 54 42 22;
+  --qc-bg: 17 17 17;
+  --qc-canvas: 17 17 17;
+  --qc-panel: 26 26 26;
+  --qc-sunken: 22 22 22;
+  --qc-hover: 39 39 39;
+  --qc-line: 39 39 39;
+  --qc-strong: 64 64 64;
+  --qc-text: 238 238 238;
+  --qc-muted: 163 163 163;
+  --qc-faint: 140 140 140;
+  --qc-primary: 86 161 255;
+  --qc-primary-strong: 133 197 255;
+  --qc-primary-soft: 22 32 58;
+  --qc-on-primary: 0 10 64;
+  --qc-mine: 26 38 66;
+  --qc-mine-line: 36 52 88;
+  --qc-rail: 26 26 26;
+  --qc-rail-text: 163 163 163;
+  --qc-ok: 79 195 134;
+  --qc-warn: 255 204 71;
+  --qc-danger: 236 106 110;
+  --qc-mention: 255 154 50;
+  --qc-mention-soft: 64 24 0;
   --qc-shadow: 0 0 0;
   color-scheme: dark;
 }
@@ -82,14 +83,9 @@
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 6px 20px -8px rgb(0 0 0 / 0.6);
 }
 
-/* The conversation canvas: flat, with the faintest dot grid for depth. */
+/* The conversation canvas: the page colour, flat. */
 .qc-canvas {
   background-color: rgb(var(--qc-canvas));
-  background-image: radial-gradient(rgb(var(--qc-shadow) / 0.045) 1px, transparent 1px);
-  background-size: 22px 22px;
-}
-.qc-root[data-theme='dark'] .qc-canvas {
-  background-image: radial-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px);
 }
 
 /* New rows ease in; nothing else moves. */
