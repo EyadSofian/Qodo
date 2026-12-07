@@ -31,6 +31,7 @@ import { hrWorkspaceOnly } from '@shared/permissions';
  * the bundle everybody downloads at sign-in. The Gantt in particular must never
  * reach the main chunk. See §73 and ADR-6.
  */
+const SsoHandoff = lazy(() => import('./pages/SsoHandoff'));
 const ProjectsList = lazy(() =>
   import('./pages/projects/ProjectsList').then((module) => ({ default: module.ProjectsList }))
 );
@@ -208,6 +209,16 @@ function Gate() {
 
   if (loading) return <Splash />;
   if (!user) return <Login />;
+
+  // Single sign-on into a sibling app: signed in by now, outside the shell.
+  if (location.pathname.startsWith('/sso/')) {
+    return (
+      <Routes>
+        <Route path="/sso/:appId" element={<Suspended><SsoHandoff /></Suspended>} />
+      </Routes>
+    );
+  }
+
   if (hrWorkspaceOnly(user) && location.pathname !== '/hr' && !location.pathname.startsWith('/hr/')) {
     return <Navigate to="/hr" replace />;
   }

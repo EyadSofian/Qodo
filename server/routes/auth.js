@@ -222,6 +222,38 @@ router.post('/sso/token', requireAuth, async (req, res) => {
   res.json({ token, expiresIn: 300, audience: app.id });
 });
 
+/**
+ * Where each app that takes a form handoff receives it. Configured, never taken
+ * from the request: the browser posts the token only to this address, so the
+ * handoff page cannot be pointed at someone else. Add an app by giving it an
+ * env var here and a form endpoint on its side.
+ */
+function handoffTarget(appId) {
+  if (appId === 'chat' && process.env.CHAT_STANDALONE_URL) {
+    try {
+      return new URL('/api/chat/auth/sso/form', process.env.CHAT_STANDALONE_URL).href;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * SSO by top-level form post (`/sso/:appId` in the browser): the token and the
+ * one address it may be posted to. Used where the app lives on another site
+ * and a cross-site fetch could not set its cookie.
+ */
+router.post('/sso/handoff', requireAuth, async (req, res) => {
+  const appId = String(req.body?.appId || '');
+  const action = handoffTarget(appId);
+  if (!action) return res.status(404).json({ error: 'no_handoff' });
+  const app = await findOne('apps', (a) => a.id === appId);
+  if (!app) return res.status(404).json({ error: 'unknown_app' });
+  if (!canOpenApp(req.user, app.id)) return res.status(403).json({ error: 'app_not_allowed' });
+  res.json({ token: await issueSsoToken(req.user, app.id), action, expiresIn: 300 });
+});
+
 /** Sibling apps that would rather not carry the JWT library call this. */
 router.post('/sso/verify', async (req, res) => {
   const token = String(req.body?.token || '');

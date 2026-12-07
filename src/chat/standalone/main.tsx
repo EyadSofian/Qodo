@@ -24,13 +24,20 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [orgName, setOrgName] = useState('Qodo Chat');
+  const [ssoUrl, setSsoUrl] = useState<string | null>(null);
+  // A failed handoff from the workspace comes back as /?sso=<code>.
+  const [ssoError] = useState(() => new URLSearchParams(window.location.search).get('sso'));
 
   useEffect(() => {
     chatApi
-      .get<{ orgName: string }>('/auth/config')
-      .then((config) => setOrgName(config.orgName))
+      .get<{ orgName: string; ssoUrl?: string | null }>('/auth/config')
+      .then((config) => {
+        setOrgName(config.orgName);
+        setSsoUrl(config.ssoUrl ?? null);
+      })
       .catch(() => {});
-  }, []);
+    if (ssoError) window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, [ssoError]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -69,6 +76,27 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
             <p className="text-[16px] font-bold text-qc-text">{t('signIn')}</p>
             <p className="mt-0.5 text-[12.5px] text-qc-muted">{t('signInHint')}</p>
           </div>
+          {ssoError && (
+            <p className="rounded-xl bg-qc-danger/10 px-3 py-2 text-[12.5px] text-qc-danger" role="alert">
+              {ssoError === 'account_disabled' ? t('ssoDisabled') : ssoError === 'no_account' ? t('ssoNoAccount') : t('ssoFailed')}
+            </p>
+          )}
+          {ssoUrl && (
+            <>
+              <a
+                href={ssoUrl}
+                className="flex h-12 w-full items-center justify-center gap-2.5 rounded-full border border-qc-line bg-qc-panel text-[15px] font-bold text-qc-text transition-colors hover:border-qc-primary hover:text-qc-primary md:h-11 md:text-[14px]"
+              >
+                <img src="/engosoft-mark.svg" alt="" className="h-5 w-5" />
+                {t('ssoButton')}
+              </a>
+              <div className="flex items-center gap-3 text-[11.5px] text-qc-faint">
+                <span className="h-px flex-1 bg-qc-line" />
+                {t('ssoOr')}
+                <span className="h-px flex-1 bg-qc-line" />
+              </div>
+            </>
+          )}
           <label className="block">
             <span className="mb-1.5 block text-[12.5px] font-semibold text-qc-muted">{t('email')}</span>
             <input
