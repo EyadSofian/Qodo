@@ -228,6 +228,36 @@ test('a check-in is the person’s own: nobody reads or writes someone else’s 
   assert.equal(sales.value.days[0].plan.find((item) => item.title === 'plan of salesMember').status, 'planned');
 });
 
+test('the manager screen: members refused, a manager sees their department, the admin everyone', async () => {
+  const member = await api('/checkins/team', { cookie: people.salesMember.cookie });
+  assert.equal(member.status, 403);
+  const hrOnly = await api('/checkins/team', { cookie: people.hrOnly.cookie });
+  assert.equal(hrOnly.status, 403);
+  assert.equal((await api('/checkins/team')).status, 401);
+
+  const manager = await api('/checkins/team', { cookie: people.salesManager.cookie });
+  assert.equal(manager.status, 200, manager.text);
+  assert.equal(manager.data.reach, 'department');
+  assert.equal(manager.data.department, 'sales');
+  assert.deepEqual(manager.data.people.map((row) => row.name).sort(), ['Sales Manager', 'Sales Member']);
+  assert.deepEqual(manager.data.departments, [], 'a manager cannot pick another department');
+  const sneaky = await api('/checkins/team?department=marketing', { cookie: people.salesManager.cookie });
+  assert.equal(sneaky.data.department, 'sales', 'asking for another department changes nothing');
+  assert.ok(!sneaky.text.includes('Marketing Member'));
+
+  const admin = await api('/checkins/team', { cookie: people.admin.cookie });
+  assert.equal(admin.data.reach, 'everyone');
+  assert.deepEqual(admin.data.people.map((row) => row.name).sort(), ['Marketing Member', 'Sales Manager', 'Sales Member']);
+  const plan = admin.data.people.find((row) => row.name === 'Sales Member').items;
+  assert.equal(plan[0].title, 'plan of salesMember');
+  // The admin has no check-in and no HR file: listed, with the reason.
+  assert.deepEqual(admin.data.missing.map((row) => [row.reason]), admin.data.missing.map(() => ['not_linked']));
+  assert.ok(admin.data.missing.some((row) => row.name !== 'HR Only'), 'HR-only accounts are not part of the team view');
+  assert.ok(!admin.data.missing.some((row) => row.name === 'HR Only'));
+  const marketing = await api('/checkins/team?department=marketing', { cookie: people.admin.cookie });
+  assert.deepEqual(marketing.data.people.map((row) => row.name), ['Marketing Member']);
+});
+
 test('admins only: the shared-token gateway tools and every chat', async () => {
   await agentCalls(people.salesMember.cookie, 'checkin_get', {});
   const memberTools = offered.at(-2);

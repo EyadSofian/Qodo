@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import express from 'express';
 import { createAgentRouter } from './routes/agent.js';
 import { createChatAgentHandler } from './agent/chatAgent.js';
+import checkinRoutes from './routes/checkins.js';
 import { startDailyCheckins } from './agent/checkins.js';
 import cookieParser from 'cookie-parser';
 
@@ -144,6 +145,7 @@ app.use('/api/chat', chat.router);
 // The Qodo agent (LangGraph): answers and acts across the workspace as the
 // signed-in person, with the MCP tools plus Qodo Chat. See docs/AGENT.md.
 app.use('/api/agent', createAgentRouter({ chat }));
+app.use('/api/checkins', checkinRoutes);
 
 app.get('/api/health', async (_req, res) => {
   const store = await getStore();
