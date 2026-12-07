@@ -44,6 +44,19 @@ export const DEFAULT_ORGANIZATION = {
  */
 export const DEFAULT_APPS = [
   {
+    id: 'chat',
+    kind: 'internal',
+    nameAr: 'Qodo Chat',
+    nameEn: 'Qodo Chat',
+    descAr: 'محادثات فورية، مجموعات وقنوات، إشارات وملفات، وتحويل الرسائل إلى مهام.',
+    url: '/chat',
+    icon: 'chat',
+    color: '#1E4B7A',
+    group: 'workspace',
+    embed: 'internal',
+    order: 3,
+  },
+  {
     id: 'mail',
     kind: 'internal',
     nameAr: 'Qodo Mail',

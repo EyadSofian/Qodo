@@ -17,6 +17,7 @@ import {
   LogOut,
   Maximize2,
   Mail,
+  MessagesSquare,
   Search,
   Send,
   Settings2,
@@ -49,6 +50,8 @@ import { TaskSummaryPopup } from './TaskSummaryPopup';
 import { IncomingNotificationPopup } from './IncomingNotificationPopup';
 import { ReworkGuard } from './ReworkGuard';
 import { Avatar, useToast } from './ui';
+import { ChatAlert } from './ChatAlert';
+import { useChatUnread } from '../chat/embed';
 
 /**
  * A framed app puts its own controls (back, name, refresh, open in a tab)
@@ -100,6 +103,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useI18n();
   const { unread, taskCounts, reloadNotifications, showIncomingNotification } = useWorkspace();
   const { push: toast } = useToast();
+  // Qodo Chat's unread count for the dock and the phone tab bar. One live
+  // connection serves this, the corner alerts and the chat page itself.
+  const chatUnread = useChatUnread(Boolean(user) && !hrOnly);
   const openApp = useOpenApp();
   const location = useLocation();
   const navigate = useNavigate();
@@ -193,7 +199,8 @@ export function Shell({ children }: { children: ReactNode }) {
       // Private mode: the choice just lasts for this visit.
     }
   };
-  const isFullHeight = isFramed || isLearningProduction || location.pathname.startsWith('/mail');
+  const isChat = location.pathname === '/chat' || location.pathname.startsWith('/chat/');
+  const isFullHeight = isFramed || isLearningProduction || isChat || location.pathname.startsWith('/mail');
   // On iPhone, web push only exists once the site is on the home screen — so a
   // plain Safari tab reports unsupported and the row is hidden rather than
   // offering a button that cannot work. Every desktop browser that matters
@@ -273,6 +280,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 badge={taskCounts.mine + taskCounts.awaitingMyReview}
                 urgent={taskCounts.overdue > 0}
               />
+            )}
+            {!hrOnly && (
+              <DockLink to="/chat" icon={MessagesSquare} label={t('chat.title')} accent="#6FA0D6" badge={chatUnread.total} />
             )}
             {!hrOnly && <DockLink to="/mail" icon={Mail} label={t('mail.title')} accent="#1D6FB8" />}
             {/* No permission gate: everybody has a calendar. What an entry
@@ -503,7 +513,11 @@ export function Shell({ children }: { children: ReactNode }) {
 
       {/* The module's own mobile drawer (its Layout) replaces this with all
           five destinations, so the global bar would only duplicate it. */}
-      {!isFramed && !isLearningProduction && !isHR && <BottomNav onOpenSwitcher={() => setSwitcherOpen(true)} />}
+      {/* Qodo Chat brings its own phone navigation (chats, mentions, tasks…). */}
+      {!isFramed && !isLearningProduction && !isHR && !isChat && (
+        <BottomNav onOpenSwitcher={() => setSwitcherOpen(true)} chatBadge={chatUnread.total} />
+      )}
+      <ChatAlert enabled={chatUnread.available} label={t('chat.title')} />
 
       {immersive && !isLearningProduction && (
         <button type="button" onClick={() => setImmersive(false)} className="sh-peek">
@@ -599,7 +613,7 @@ export function CountBadge({
 }
 
 /** Phone-only tab bar — a floating dock, so the workspace feels like an app. */
-function BottomNav({ onOpenSwitcher }: { onOpenSwitcher: () => void }) {
+function BottomNav({ onOpenSwitcher, chatBadge }: { onOpenSwitcher: () => void; chatBadge: number }) {
   const { can, user } = useAuth();
   const { t } = useI18n();
   const { taskCounts } = useWorkspace();
@@ -607,6 +621,7 @@ function BottomNav({ onOpenSwitcher }: { onOpenSwitcher: () => void }) {
 
   const items = [
     { to: '/', label: t('shell.homeShort'), icon: Home, end: true, badge: 0, urgent: false },
+    ...(!hrWorkspaceOnly(user) ? [{ to: '/chat', label: t('chat.short'), icon: MessagesSquare, end: false, badge: chatBadge, urgent: false }] : []),
     ...(!hrWorkspaceOnly(user) ? [{ to: '/mail', label: t('mail.title'), icon: Mail, end: false, badge: 0, urgent: false }] : []),
     ...(can(PERMISSIONS.TASKS_VIEW)
       ? [

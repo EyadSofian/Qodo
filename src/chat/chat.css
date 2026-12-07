@@ -1,0 +1,158 @@
+/*
+ * Qodo Chat — theme.
+ *
+ * An enterprise palette: quiet slate neutrals, one navy accent, hairline
+ * borders, no gradients and no saturated fills. Colour carries meaning only
+ * where it must (unread, mention, error). Values are RGB triplets so Tailwind's
+ * `qc-*` colours can apply opacity (`bg-qc-primary/10`).
+ */
+
+.qc-root {
+  --qc-bg: 243 245 248;
+  --qc-panel: 255 255 255;
+  --qc-sunken: 247 249 251;
+  --qc-hover: 238 242 246;
+  --qc-line: 225 231 238;
+  --qc-strong: 200 209 220;
+  --qc-text: 17 27 41;
+  --qc-muted: 84 98 117;
+  --qc-faint: 128 141 158;
+  --qc-primary: 30 75 122;
+  --qc-primary-strong: 21 56 94;
+  --qc-primary-soft: 234 241 248;
+  --qc-on-primary: 255 255 255;
+  --qc-mine: 236 243 250;
+  --qc-mine-line: 207 222 238;
+  --qc-rail: 15 29 48;
+  --qc-rail-text: 160 176 196;
+  --qc-ok: 33 128 84;
+  --qc-warn: 176 112 16;
+  --qc-danger: 190 48 48;
+  --qc-mention: 150 86 10;
+  --qc-mention-soft: 253 244 228;
+
+  font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: rgb(var(--qc-text));
+  background: rgb(var(--qc-bg));
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light;
+}
+
+.qc-root[data-theme='dark'] {
+  --qc-bg: 13 18 26;
+  --qc-panel: 20 27 37;
+  --qc-sunken: 16 22 31;
+  --qc-hover: 29 38 51;
+  --qc-line: 38 49 64;
+  --qc-strong: 58 72 92;
+  --qc-text: 228 233 240;
+  --qc-muted: 152 166 184;
+  --qc-faint: 112 126 145;
+  --qc-primary: 110 160 214;
+  --qc-primary-strong: 146 186 230;
+  --qc-primary-soft: 28 42 60;
+  --qc-on-primary: 10 18 30;
+  --qc-mine: 26 40 58;
+  --qc-mine-line: 40 60 84;
+  --qc-rail: 9 13 20;
+  --qc-rail-text: 132 148 170;
+  --qc-ok: 92 184 136;
+  --qc-warn: 222 168 76;
+  --qc-danger: 236 112 112;
+  --qc-mention: 232 176 92;
+  --qc-mention-soft: 52 40 20;
+  color-scheme: dark;
+}
+
+.qc-root *:focus-visible {
+  outline: 2px solid rgb(var(--qc-primary));
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+/* Fields draw their own focus ring (border + soft halo); a second outline doubles it. */
+.qc-root input:focus-visible,
+.qc-root textarea:focus-visible,
+.qc-root select:focus-visible {
+  outline: none;
+}
+
+.qc-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--qc-strong)) transparent;
+  overscroll-behavior: contain;
+}
+.qc-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.qc-scroll::-webkit-scrollbar-thumb {
+  background: rgb(var(--qc-strong));
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Message text: keep the writer's line breaks, wrap long words and links. */
+.qc-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.qc-body a {
+  color: rgb(var(--qc-primary));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.qc-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgb(var(--qc-hover));
+  border: 1px solid rgb(var(--qc-line));
+}
+
+.qc-mention {
+  font-weight: 600;
+  color: rgb(var(--qc-primary));
+  border-radius: 4px;
+  padding: 0 2px;
+}
+.qc-mention-me {
+  color: rgb(var(--qc-mention));
+  background: rgb(var(--qc-mention-soft));
+}
+
+/* Brief highlight when jumping to a message from search, a pin or a reply. */
+@keyframes qc-flash {
+  0%, 40% { background-color: rgb(var(--qc-mention-soft)); }
+  100% { background-color: transparent; }
+}
+.qc-flash {
+  animation: qc-flash 1.8s ease-out;
+}
+
+@keyframes qc-typing {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+.qc-typing span {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin: 0 1px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: qc-typing 1.2s infinite;
+}
+.qc-typing span:nth-child(2) { animation-delay: 0.15s; }
+.qc-typing span:nth-child(3) { animation-delay: 0.3s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .qc-root *, .qc-root *::before, .qc-root *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

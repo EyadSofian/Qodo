@@ -42,6 +42,8 @@ const CORE_STRINGS = {
   'common.removedUser': { ar: 'مستخدم محذوف', en: 'Removed user' },
 
   'mail.title': { ar: 'Qodo Mail', en: 'Qodo Mail' },
+  'chat.title': { ar: 'Qodo Chat', en: 'Qodo Chat' },
+  'chat.short': { ar: 'الشات', en: 'Chat' },
   'calendar.title': { ar: 'التقويم', en: 'Calendar' },
 
   /* ── auth ────────────────────────────────────────────────── */

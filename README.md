@@ -43,9 +43,12 @@ _One hub that launches, embeds and links every Engosoft app._
 | الموارد البشرية · HR Suite | وحدة داخلية على `/hr` | هذا المستودع · [التفاصيل](docs/HR_MODULE.md) |
 | تحليلات خدمة العملاء | [chatwootdashpoard-production.up.railway.app](https://chatwootdashpoard-production.up.railway.app/) | [chatwoot_dashpoard](https://github.com/EyadSofian/chatwoot_dashpoard) |
 | المشاريع · Qodo Projects | وحدة داخلية على `/projects` | هذا المستودع · [مصفوفة التكافؤ](docs/QODO_PROJECTS_PARITY_MATRIX.md) |
+| المحادثات · Qodo Chat | وحدة داخلية على `/chat`، وتُنشر مستقلة أيضًا | هذا المستودع · [الدليل الكامل](docs/QODO_CHAT.md) |
 | شات وت | [chat.engosoft.com](https://chat.engosoft.com) | — |
 
-**Qodo Mail** و**Qodo Calendar** و**الموارد البشرية** و**المهام** و**المستخدمون** و**الإعدادات** وحدات داخل المساحة نفسها.
+**Qodo Chat** (مجموعات، قنوات، محادثات مباشرة، إشارات، ملفات، وتحويل الرسائل إلى
+مهام في Task Management — ويُنشر كتطبيق مستقل بـ `npm run build:chat && npm run start:chat`؛
+راجع [docs/QODO_CHAT.md](docs/QODO_CHAT.md)) و**Qodo Mail** و**Qodo Calendar** و**الموارد البشرية** و**المهام** و**المستخدمون** و**الإعدادات** وحدات داخل المساحة نفسها.
 
 أي تطبيق جديد يُضاف من **الإعدادات ← التطبيقات**: اسم ورابط وأيقونة ولون — ويظهر
 في الشبكة فوراً.
@@ -391,7 +394,11 @@ src/
   components/          الشريط العلوي، الشبكة، البحث، المساعد، الأيقونات
   pages/               Login · Launcher · AppFrame · Tasks · Users · Settings
 public/sw.js           عامل الخدمة — لاستقبال الإشعارات فقط
+server/chat/           Qodo Chat — موديول مستقل بمحوّل هوية (adapters/qodo.js · standalone.js)
+src/chat/              واجهة Qodo Chat — نفس الكود داخل Qodo وفي النسخة المستقلة
+shared/chat/           القواعد المشتركة للشات بين الخادم والواجهة
 docs/
+  QODO_CHAT.md         Qodo Chat — المعمارية، النشر المستقل، الإشعارات، المهام، ربط AI
   ASSISTANT.md         المساعد — لماذا لا تدريب نموذج، وكيف يفهم التطبيقات
   SSO.md               الدخول الموحّد — الجزء الناقص في التطبيقات التابعة
   EMBEDDING.md         كيف يقبل تطبيق الفتح داخل المساحة
