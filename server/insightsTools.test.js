@@ -93,3 +93,17 @@ test('when the creative report does not answer, the ads report still gives each 
   assert.match(out.imagesUnavailable, /did not answer/);
   assert.deepEqual(out.ads.map((ad) => ad.ad), ['AD-1', 'AD-2'], 'Won first');
 });
+
+test('a gateway tool (Insights Hub, Mobde3, BiBo) reaches the model as its data, not "{}"', async () => {
+  const { RAW_RESULT } = await import('./mcp.js');
+  const { bindTools } = await import('./agent/tools.js');
+  const definitions = [
+    { name: 'pulse_overview', description: 'gateway', inputSchema: { type: 'object', properties: {} }, run: async () => ({ [RAW_RESULT]: { content: [{ type: 'text', text: '{"reach":12345,"posts":[{"id":1}]}' }] } }) },
+    { name: 'bibo_team_day', description: 'gateway', inputSchema: { type: 'object', properties: {} }, run: async () => ({ [RAW_RESULT]: { content: [{ type: 'text', text: 'Unknown employee' }], isError: true } }) },
+  ];
+  const [ok, failing] = bindTools(definitions, { user: { id: 'a' } });
+  const seen = await ok.invoke({});
+  assert.match(seen, /"reach":12345/);
+  assert.notEqual(seen, '{}');
+  assert.match(await failing.invoke({}), /"error":"Unknown employee"/);
+});

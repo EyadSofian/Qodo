@@ -35,7 +35,8 @@ export function parseDate(value) {
 }
 
 export function formatDate(ms) {
-  if (ms === null || ms === undefined) return null;
+  // Not a real instant (an empty project's finish is -Infinity): no date, not a crash.
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return null;
   return new Date(ms).toISOString().slice(0, 10);
 }
 
@@ -364,7 +365,8 @@ export function computeSchedule({ tasks, dependencies = [], projectStart, calend
 
   /* ── backward pass ──────────────────────────────────────────── */
 
-  const projectFinish = Math.max(...order.map((id) => byId.get(id).earlyFinish));
+  // A project with no tasks yet has no finish date — it is not an error.
+  const projectFinish = order.length ? Math.max(...order.map((id) => byId.get(id).earlyFinish)) : null;
 
   for (const id of [...order].reverse()) {
     const node = byId.get(id);

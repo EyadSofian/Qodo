@@ -15,7 +15,7 @@ import { find, findOne } from '../store.js';
 import { isActiveUser } from '../../shared/permissions.js';
 import { readableRoutes } from '../mcpCatalog.js';
 import { cairoToday, resolvePeriod } from '../../shared/periods.js';
-import { toolDefinitionsFor } from './tools.js';
+import { toolDefinitionsFor, unwrap } from './tools.js';
 
 const NEVER = /(^|_)(create|send|refresh|publish|delete|update|draft|post|approve|dispatch|set|record|ingest|import|sync|run)(_|$)/;
 const CALL_TIMEOUT_MS = 150_000;
@@ -24,10 +24,7 @@ let running = null;
 
 export const lastAuditReport = () => lastReport;
 
-function unwrap(output) {
-  if (output && Array.isArray(output.content)) return output.content.map((part) => (part.type === 'text' ? part.text : '')).join('\n');
-  return output;
-}
+
 
 /** ok / empty / error, from what came back. */
 export function classify(result) {
@@ -83,8 +80,8 @@ function sampleArgs(schema, period) {
   for (const name of required) {
     const property = properties[name] ?? {};
     if (property.enum?.length) args[name] = property.enum[0];
-    else if (/^from|start/i.test(name)) args[name] = period.from;
-    else if (/^to$|end/i.test(name)) args[name] = period.to;
+    else if (/^(from|start|startDate|start_date|dateFrom)$/i.test(name)) args[name] = period.from;
+    else if (/^(to|end|endDate|end_date|dateTo)$/i.test(name)) args[name] = period.to;
     else if (/month/i.test(name)) args[name] = period.from.slice(0, 7);
     else if (property.type === 'integer' || property.type === 'number') args[name] = 1;
     else if (property.type === 'boolean') args[name] = false;
@@ -190,7 +187,10 @@ export async function runAgentAudit({ chat, app, log = console, user: requested 
     for (const [dashboard, listTool, readTool, itemKey] of [
       ['insights', 'insights_list_surfaces', 'insights_read', 'surface'],
       ['insights', 'insights_list_endpoints', 'insights_get', 'endpoint'],
+      ['pulse', 'pulse_list_endpoints', 'pulse_get', 'endpoint'],
+      ['bibo', 'bibo_list_endpoints', 'bibo_get', 'endpoint'],
     ]) {
+      if (!byName.has(listTool) || !byName.has(readTool)) continue;
       const listed = await call(listTool, {}, `${dashboard} gateway`);
       let parsed = listed;
       if (typeof listed === 'string') {

@@ -444,3 +444,11 @@ test('a cascade that would create a cycle refuses instead of writing', () => {
   assert.equal(result.ok, false);
   assert.equal(result.error, 'cycle');
 });
+
+test('a project with no tasks yet has a schedule with no finish date, not a server error', () => {
+  const out = computeSchedule({ tasks: [], projectStart: '2026-12-01' });
+  assert.equal(out.ok, true);
+  assert.equal(out.projectStart, '2026-12-01');
+  assert.equal(out.projectFinish, null);
+  assert.deepEqual(out.tasks, []);
+});
