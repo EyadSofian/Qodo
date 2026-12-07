@@ -228,6 +228,36 @@ test('a check-in is the person’s own: nobody reads or writes someone else’s 
   assert.equal(sales.value.days[0].plan.find((item) => item.title === 'plan of salesMember').status, 'planned');
 });
 
+test('the manager screen: members refused, a manager sees their department, the admin everyone', async () => {
+  const member = await api('/checkins/team', { cookie: people.salesMember.cookie });
+  assert.equal(member.status, 403);
+  const hrOnly = await api('/checkins/team', { cookie: people.hrOnly.cookie });
+  assert.equal(hrOnly.status, 403);
+  assert.equal((await api('/checkins/team')).status, 401);
+
+  const manager = await api('/checkins/team', { cookie: people.salesManager.cookie });
+  assert.equal(manager.status, 200, manager.text);
+  assert.equal(manager.data.reach, 'department');
+  assert.equal(manager.data.department, 'sales');
+  assert.deepEqual(manager.data.people.map((row) => row.name).sort(), ['Sales Manager', 'Sales Member']);
+  assert.deepEqual(manager.data.departments, [], 'a manager cannot pick another department');
+  const sneaky = await api('/checkins/team?department=marketing', { cookie: people.salesManager.cookie });
+  assert.equal(sneaky.data.department, 'sales', 'asking for another department changes nothing');
+  assert.ok(!sneaky.text.includes('Marketing Member'));
+
+  const admin = await api('/checkins/team', { cookie: people.admin.cookie });
+  assert.equal(admin.data.reach, 'everyone');
+  assert.deepEqual(admin.data.people.map((row) => row.name).sort(), ['Marketing Member', 'Sales Manager', 'Sales Member']);
+  const plan = admin.data.people.find((row) => row.name === 'Sales Member').items;
+  assert.equal(plan[0].title, 'plan of salesMember');
+  // The admin has no check-in and no HR file: listed, with the reason.
+  assert.deepEqual(admin.data.missing.map((row) => [row.reason]), admin.data.missing.map(() => ['not_linked']));
+  assert.ok(admin.data.missing.some((row) => row.name !== 'HR Only'), 'HR-only accounts are not part of the team view');
+  assert.ok(!admin.data.missing.some((row) => row.name === 'HR Only'));
+  const marketing = await api('/checkins/team?department=marketing', { cookie: people.admin.cookie });
+  assert.deepEqual(marketing.data.people.map((row) => row.name), ['Marketing Member']);
+});
+
 test('admins only: the shared-token gateway tools and every chat', async () => {
   await agentCalls(people.salesMember.cookie, 'checkin_get', {});
   const memberTools = offered.at(-2);
@@ -243,6 +273,31 @@ test('a person cannot continue someone else’s conversation with the agent', as
   assert.equal(theirs.status, 404);
   const resume = await api('/agent/resume', { method: 'POST', cookie: people.marketingMember.cookie, body: { threadId: mine.threadId, approved: true } });
   assert.equal(resume.status, 404);
+});
+
+test('the standalone chat bridge: signed per person, bound to the text, and answered with that person’s permissions', async () => {
+  const { signBridgeRequest, AGENT_BRIDGE_AUDIENCE } = await import('./chat/bridge.js');
+  const secret = 'agent-permissions-sso-secret-1234567890';
+  const turn = async (request) => {
+    const response = await fetch(`${ORIGIN}/api/agent-bridge/turn`, { method: 'POST', headers: request.headers, body: request.body });
+    return { status: response.status, data: await response.json().catch(() => null) };
+  };
+  const signed = (email, text, options = {}) => signBridgeRequest(options.secret ?? secret, { audience: options.audience ?? AGENT_BRIDGE_AUDIENCE, email, payload: { text } });
+
+  // As the sales member: the agent reads the task board as them.
+  const asSales = await turn(await signed('sales.member@test.local', 'CALL search_tasks {"query":"TASK"}'));
+  assert.equal(asSales.status, 200, JSON.stringify(asSales.data));
+  assert.deepEqual(titlesIn(asSales.data.text), titlesIn((await api('/tasks', { cookie: people.salesMember.cookie })).text));
+  assert.ok(!asSales.data.text.includes('TASK-MARKETING-ONLY'));
+
+  // Refused: no token, another secret, a sign-in token's audience, other text than signed, unknown and HR-only people.
+  assert.equal((await fetch(`${ORIGIN}/api/agent-bridge/turn`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hi"}' })).status, 401);
+  assert.equal((await turn(await signed('sales.member@test.local', 'hi', { secret: 'some-other-secret-0123456789' }))).status, 401);
+  assert.equal((await turn(await signed('sales.member@test.local', 'hi', { audience: 'chat' }))).status, 401);
+  const tampered = await signed('sales.member@test.local', 'hi');
+  assert.equal((await turn({ ...tampered, body: JSON.stringify({ text: 'CALL search_tasks {}' }) })).status, 401);
+  assert.equal((await turn(await signed('nobody@test.local', 'hi'))).status, 404);
+  assert.equal((await turn(await signed('hr.only@test.local', 'hi'))).status, 403);
 });
 
 test('an HR-only account and a disabled account get no agent at all', async () => {

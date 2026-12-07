@@ -1,0 +1,124 @@
+/**
+ * Qodo Assistant in the standalone chat, answered by the Qodo agent.
+ *
+ * The standalone chat has its own accounts and database, so it cannot run the
+ * workspace's agent. When it trusts a workspace for sign-in (CHAT_SSO_HUB_ORIGIN
+ * and CHAT_SSO_SECRET), it also links Qodo Assistant to that workspace:
+ *
+ * - someone writes to Qodo Assistant here → the message goes to the workspace
+ *   (POST /api/agent-bridge/turn, signed, naming them by e-mail) → the agent
+ *   answers as the workspace user with that e-mail, with their permissions →
+ *   the answer is posted here as Qodo Assistant;
+ * - the workspace's daily check-in posts its morning and evening messages here
+ *   (POST /api/chat/bridge/assistant, signed), so people see them in the app
+ *   they actually use.
+ *
+ * Someone whose e-mail here has no workspace account is told so plainly,
+ * instead of the "AI is not enabled" note.
+ */
+
+import express from 'express';
+import { ASSISTANT_ID, plainText } from '../../shared/chat/protocol.js';
+import { AGENT_BRIDGE_AUDIENCE, CHAT_BRIDGE_AUDIENCE, keepRawBody, signBridgeRequest, verifyBridgeRequest } from './bridge.js';
+
+const S = 'qodo_chat';
+
+export function agentLinkConfig(env = process.env) {
+  let hub = null;
+  try {
+    hub = env.CHAT_AGENT_URL || env.CHAT_SSO_HUB_ORIGIN ? new URL(env.CHAT_AGENT_URL || env.CHAT_SSO_HUB_ORIGIN).origin : null;
+  } catch {
+    hub = null;
+  }
+  const secret = env.CHAT_SSO_SECRET && env.CHAT_SSO_SECRET.length >= 16 ? env.CHAT_SSO_SECRET : null;
+  return { hub, secret, enabled: Boolean(hub && secret) };
+}
+
+export function notLinkedText(email) {
+  return (
+    `حسابك هنا (${email}) مش لاقيله حساب في Qodo بنفس الإيميل، فمش هقدر أساعدك من هنا لسه.\n` +
+    'اطلب من الأدمن يضيف الإيميل ده لحسابك في Qodo، أو اخرج وادخل تاني بزرار «الدخول بحساب Qodo».'
+  );
+}
+
+export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = globalThis.fetch, log = console } = {}) {
+  const queues = new Map();
+
+  function enqueue(userId, work) {
+    const previous = queues.get(userId) ?? Promise.resolve();
+    const run = previous.catch(() => {}).then(work);
+    queues.set(userId, run);
+    run.finally(() => {
+      if (queues.get(userId) === run) queues.delete(userId);
+    }).catch(() => {});
+    return run;
+  }
+
+  const reply = (user, conversationId, body, meta = {}) =>
+    chat.service.sendMessage(user, conversationId, { body }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
+
+  async function answer(user, conversationId, text) {
+    const typing = setInterval(() => chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID }), 3000);
+    chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID });
+    try {
+      const { body, headers } = await signBridgeRequest(config.secret, { audience: AGENT_BRIDGE_AUDIENCE, email: user.email, payload: { text } });
+      const response = await fetchImpl(`${config.hub}/api/agent-bridge/turn`, { method: 'POST', headers, body, signal: AbortSignal.timeout(180_000) });
+      if (response.status === 404 || response.status === 403) {
+        await reply(user, conversationId, notLinkedText(user.email));
+        return;
+      }
+      if (!response.ok) {
+        log.warn(`[chat] agent bridge answered HTTP ${response.status}`);
+        await reply(user, conversationId, '', { template: 'ai_error' });
+        return;
+      }
+      const out = await response.json();
+      if (out.template) await reply(user, conversationId, '', { template: out.template });
+      else await reply(user, conversationId, String(out.text || '…'), out.pendingAction ? { pendingAction: true } : {});
+    } catch (error) {
+      log.warn('[chat] agent bridge failed —', error?.message);
+      await reply(user, conversationId, '', { template: 'ai_error' }).catch(() => {});
+    } finally {
+      clearInterval(typing);
+    }
+  }
+
+  /** The chat module's assistant handler (see module.js setAssistantHandler). */
+  async function onAssistantMessage({ user, conversation, message }) {
+    if (message.senderId === ASSISTANT_ID) return true;
+    if (!config.enabled || !user?.email) return false;
+    const directory = await chat.service.people(user.orgId);
+    const text = plainText(message.body, (id) => directory.get(id)?.name ?? id).trim().slice(0, 8000);
+    enqueue(user.id, () => answer(user, conversation.id, text)).catch(() => {});
+    return true;
+  }
+
+  /**
+   * POST /api/chat/bridge/assistant — the workspace posting as Qodo Assistant
+   * to one account here (the daily check-in). Mounted before the JSON parser.
+   */
+  const deliveryRoute = [
+    express.json({ limit: '32kb', verify: keepRawBody }),
+    async (req, res) => {
+      const email = await verifyBridgeRequest(config.secret, { audience: CHAT_BRIDGE_AUDIENCE, authorization: req.get('authorization'), rawBody: req.rawBody });
+      if (!email) return res.status(401).json({ error: 'unauthorized' });
+      const body = String(req.body?.body ?? '').slice(0, 7900);
+      if (!body.trim()) return res.status(400).json({ error: 'empty_message' });
+      try {
+        const row = await chat.db.row(`SELECT id, org_id FROM ${S}.accounts WHERE lower(email) = $1 AND status = 'active' LIMIT 1`, [email]);
+        if (!row) return res.status(404).json({ error: 'no_account' });
+        const user = (await chat.adapter.directory(row.org_id)).find((person) => person.id === row.id);
+        if (!user) return res.status(404).json({ error: 'no_account' });
+        const conversationId = await chat.service.ensureAssistantConversation(user);
+        const meta = req.body?.meta && typeof req.body.meta === 'object' ? { checkin: String(req.body.meta.checkin || ''), day: String(req.body.meta.day || '') } : {};
+        const message = await chat.service.sendMessage(user, conversationId, { body }, { asAssistant: true, internal: true, meta });
+        res.json({ conversationId, messageId: message.id });
+      } catch (error) {
+        log.warn('[chat] bridge delivery failed —', error?.message);
+        res.status(500).json({ error: 'delivery_failed' });
+      }
+    },
+  ];
+
+  return { onAssistantMessage, deliveryRoute, config };
+}

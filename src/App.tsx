@@ -21,6 +21,7 @@ import { Mail } from './pages/Mail';
 import { Calendar } from './pages/Calendar';
 import { Book } from './pages/Book';
 import { Prices } from './pages/Prices';
+import { TeamCheckins } from './pages/TeamCheckins';
 import { hrWorkspaceOnly } from '@shared/permissions';
 
 /**
@@ -347,6 +348,7 @@ function Gate() {
           <Route path="*" element={<Navigate to="/hr" replace />} />
         </Route>
         <Route path="/prices" element={<Prices />} />
+        <Route path="/checkins" element={<TeamCheckins />} />
         {/* The route exists for everybody; the API is what refuses. Hiding it
             from the router instead would mean a bookmarked link lands on the
             launcher with no explanation. */}

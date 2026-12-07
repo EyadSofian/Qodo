@@ -109,42 +109,67 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     });
   }
 
-  async function answer({ user, identity, conversationId, text }) {
+  /** One turn of the person's day thread: the reply text, and whether it waits for «موافق». */
+  async function turn(user, text) {
     const now = nowClock();
     const config = { configurable: { thread_id: `${user.id}:chat:${now.day}` }, recursionLimit: 40 };
     const graph = await graphFor(user, now);
+    let result;
+    if (pendingInterrupt(await graph.getState(config))) {
+      if (isApproval(text)) {
+        result = await graph.invoke(new Command({ resume: { approved: true } }), config);
+      } else {
+        result = await graph.invoke(new Command({ resume: { approved: false } }), config);
+        // Anything but a plain no is a new request, answered on its own.
+        if (!isRefusal(text)) result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
+      }
+    } else {
+      result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
+    }
+    const interrupt = pendingInterrupt(await graph.getState(config));
+    const said = toChatText(lastAnswer(result.messages));
+    if (interrupt) {
+      const actions = actionsAsText(await describeActions(interrupt.value?.actions ?? [], 'ar'));
+      return { text: [said, `هعمل الآتي:\n${actions}`, 'ردّ بـ «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.'].filter(Boolean).join('\n\n'), pendingAction: true };
+    }
+    return { text: said || '…', pendingAction: false };
+  }
+
+  /** One person's messages are answered one at a time, in order. */
+  function enqueue(userId, work) {
+    const previous = queues.get(userId) ?? Promise.resolve();
+    const run = previous.catch(() => {}).then(work);
+    queues.set(userId, run);
+    run.finally(() => {
+      if (queues.get(userId) === run) queues.delete(userId);
+    }).catch(() => {});
+    return run;
+  }
+
+  async function answer({ user, identity, conversationId, text }) {
     const typing = setInterval(() => chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID }), 3000);
     chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID });
     try {
-      let result;
-      if (pendingInterrupt(await graph.getState(config))) {
-        if (isApproval(text)) {
-          result = await graph.invoke(new Command({ resume: { approved: true } }), config);
-        } else {
-          result = await graph.invoke(new Command({ resume: { approved: false } }), config);
-          // Anything but a plain no is a new request, answered on its own.
-          if (!isRefusal(text)) result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
-        }
-      } else {
-        result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
-      }
-      const interrupt = pendingInterrupt(await graph.getState(config));
-      const said = toChatText(lastAnswer(result.messages));
-      if (interrupt) {
-        const lang = 'ar';
-        const actions = actionsAsText(await describeActions(interrupt.value?.actions ?? [], lang));
-        const ask = lang === 'en' ? 'Reply "yes" to go ahead, or tell me what to change.' : 'ردّ بـ «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.';
-        const intro = lang === 'en' ? 'I am about to:' : 'هعمل الآتي:';
-        await reply(identity, conversationId, [said, `${intro}\n${actions}`, ask].filter(Boolean).join('\n\n'), { pendingAction: true });
-        return;
-      }
-      await reply(identity, conversationId, said || '…');
+      const out = await turn(user, text);
+      await reply(identity, conversationId, out.text, out.pendingAction ? { pendingAction: true } : {});
     } finally {
       clearInterval(typing);
     }
   }
 
-  return async function onAssistantMessage({ user: chatIdentity, conversation, message }) {
+  /**
+   * For the standalone chat (server/routes/agentBridge.js): the same turn,
+   * queued and rate-limited the same way, returned instead of posted.
+   */
+  async function bridgeTurn(user, text) {
+    return enqueue(user.id, async () => {
+      if (!text) return { text: 'لسه مش بقدر أقرا الملفات والصور هنا — اكتبلي اللي محتاجه في رسالة.', pendingAction: false };
+      if (!allowed(user.id)) return { text: '', template: 'rate_limited', pendingAction: false };
+      return turn(user, text);
+    });
+  }
+
+  const onAssistantMessage = async function onAssistantMessage({ user: chatIdentity, conversation, message }) {
     if (message.senderId === ASSISTANT_ID) return true;
     if (!agentConfig().enabled && !graphFactory) return false;
     const user = await findOne('users', (candidate) => candidate.id === chatIdentity.id);
@@ -153,29 +178,24 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     const directory = await chat.service.people(identity.orgId);
     const text = plainText(message.body, (id) => directory.get(id)?.name ?? id).trim().slice(0, 8000);
 
-    const previous = queues.get(user.id) ?? Promise.resolve();
-    const run = previous
-      .catch(() => {})
-      .then(async () => {
-        if (!text) {
-          await reply(identity, conversation.id, 'لسه مش بقدر أقرا الملفات والصور هنا — اكتبلي اللي محتاجه في رسالة.');
-          return;
-        }
-        if (!allowed(user.id)) {
-          await reply(identity, conversation.id, '', { template: 'rate_limited' });
-          return;
-        }
-        try {
-          await answer({ user, identity, conversationId: conversation.id, text });
-        } catch (error) {
-          log.warn('[agent] chat answer failed —', error?.message);
-          await reply(identity, conversation.id, '', { template: 'ai_error' }).catch(() => {});
-        }
-      });
-    queues.set(user.id, run);
-    run.finally(() => {
-      if (queues.get(user.id) === run) queues.delete(user.id);
-    });
+    enqueue(user.id, async () => {
+      if (!text) {
+        await reply(identity, conversation.id, 'لسه مش بقدر أقرا الملفات والصور هنا — اكتبلي اللي محتاجه في رسالة.');
+        return;
+      }
+      if (!allowed(user.id)) {
+        await reply(identity, conversation.id, '', { template: 'rate_limited' });
+        return;
+      }
+      try {
+        await answer({ user, identity, conversationId: conversation.id, text });
+      } catch (error) {
+        log.warn('[agent] chat answer failed —', error?.message);
+        await reply(identity, conversation.id, '', { template: 'ai_error' }).catch(() => {});
+      }
+    }).catch(() => {});
     return true;
   };
+  onAssistantMessage.turn = bridgeTurn;
+  return onAssistantMessage;
 }

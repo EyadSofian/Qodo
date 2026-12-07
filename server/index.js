@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import express from 'express';
 import { createAgentRouter } from './routes/agent.js';
 import { createChatAgentHandler } from './agent/chatAgent.js';
+import checkinRoutes from './routes/checkins.js';
+import { createAgentBridgeRouter } from './routes/agentBridge.js';
 import { startDailyCheckins } from './agent/checkins.js';
 import cookieParser from 'cookie-parser';
 
@@ -68,6 +70,12 @@ app.set('trust proxy', 1); // Railway terminates TLS in front of us.
 // long lesson outgrows at 256 KB. Parsed here first, so the workspace-wide
 // parser below finds the body already read and leaves it alone.
 app.use('/api/learning-production', express.json({ limit: '2mb' }), learningProductionBodyErrors);
+// The standalone Qodo Chat's calls into the agent: signed, and read before the
+// general JSON parser because the signature covers the exact body.
+let chatAgent = null; // set once the chat module exists, below
+app.use('/api/agent-bridge', createAgentBridgeRouter({
+  turn: (user, text) => (chatAgent ? chatAgent.turn(user, text) : Promise.reject(new Error('agent_starting'))),
+}));
 app.use(express.json({ limit: '256kb' }));
 app.use(cookieParser());
 
@@ -144,6 +152,7 @@ app.use('/api/chat', chat.router);
 // The Qodo agent (LangGraph): answers and acts across the workspace as the
 // signed-in person, with the MCP tools plus Qodo Chat. See docs/AGENT.md.
 app.use('/api/agent', createAgentRouter({ chat }));
+app.use('/api/checkins', checkinRoutes);
 
 app.get('/api/health', async (_req, res) => {
   const store = await getStore();
@@ -225,7 +234,8 @@ try {
 }
 // The Qodo agent answers in the Qodo Assistant chat (when a model key is set),
 // and runs the daily check-in when AGENT_CHECKINS is on.
-chat.setAssistantHandler(createChatAgentHandler({ chat, app }));
+chatAgent = createChatAgentHandler({ chat, app });
+chat.setAssistantHandler(chatAgent);
 startDailyCheckins({ chat });
 
 // Recruitment moved off the workbook: bring any rows not yet in Qodo across.
