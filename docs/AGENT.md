@@ -73,7 +73,12 @@
 - **Audit على الإنتاج** (`server/agent/audit.js`): `AGENT_AUDIT=on` بيخلّي السيرفر بعد ما يقوم بدقيقتين ينادي كل أداة
   قراية وكل endpoint في Qodo (والـ :id بيتملا من endpoint القايمة اللي فوقه) وكل surface وendpoint في Insights Hub
   وكل أدوات مبدع وBiBo — كأدمن، قراية بس — ويكتب `[agent-audit]` بالنتيجة (ok / empty / error / slow). وكمان
-  `GET/POST /api/agent/audit` للأدمن.
+  `GET/POST /api/agent/audit` للأدمن. الـ endpoint اللي بيطلب argument (كورس، شهر، id) بيتسجّل `needs-input` مش فشل،
+  والـ `:id` بيتملا من القايمة بتاعته في Qodo ومبدع وBiBo، وكل surface وview في Insights Hub بيتقري.
+- **اختبار الجودة على الإنتاج** (`server/agent/eval.js`، بعد الـ audit؛ `AGENT_AUDIT_EVAL=off` يوقفه): 20 سؤال حقيقي
+  (المبيعات، الحملات، الليدز والـ Lost والتارجت، الأورجانيك، مبدع، BiBo، الحضور والتوظيف والرواتب، المهام والمشاريع)
+  بالـ agent والموديل الحقيقيين، كأونر وكمدير مبيعات ومدير تسويق وHR لو موجودين. السؤال ينجح لو استخدم الأداة الصح،
+  والأداة ردّت، والإجابة حقيقية — وكل سطر في الـ logs `[agent-eval]` والنتيجة كنسبة. إجابات HR ما بتتكتبش في الـ logs.
 
 ## ٢. الصلاحيات
 
