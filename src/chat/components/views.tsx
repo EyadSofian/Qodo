@@ -16,8 +16,8 @@ import { Avatar, Button, cx, EmptyState, Field, Modal, Pill, Segmented, Spinner,
 
 function ViewHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-qc-line px-4">
-      <h1 className="text-[16px] font-semibold text-qc-text">{title}</h1>
+    <div className="flex h-16 shrink-0 items-center justify-between gap-2 pe-3 ps-5">
+      <h1 className="text-[19px] font-semibold tracking-tight text-qc-text">{title}</h1>
       {children}
     </div>
   );
@@ -83,12 +83,12 @@ export function TasksView() {
     <div className="flex min-h-0 flex-1 flex-col">
       <ViewHeader title={t('tasks')}>
         {capabilities?.canCreateTasks && (
-          <Button size="sm" variant="primary" icon={<ListTodo size={14} />} onClick={() => openDialog({ type: 'task' })}>
+          <Button pill size="sm" variant="primary" icon={<ListTodo size={14} />} onClick={() => openDialog({ type: 'task' })}>
             {t('assignTask')}
           </Button>
         )}
       </ViewHeader>
-      <div className="border-b border-qc-line px-4 py-2.5">
+      <div className="px-5 pb-3">
         <Segmented value={scope} onChange={setScope} options={[{ value: 'assigned', label: t('assignedToMe') }, { value: 'created', label: t('createdByMe') }]} />
       </div>
       <div className="qc-scroll min-h-0 flex-1 overflow-y-auto">
@@ -97,11 +97,11 @@ export function TasksView() {
         ) : tasks.length === 0 ? (
           <EmptyState icon={<ListTodo size={18} />} title={t('noTasks')} />
         ) : (
-          <ul className="divide-y divide-qc-line">
+          <ul className="space-y-1 px-2 pb-3">
             {tasks.map((task) => {
               const overdue = task.status === 'open' && task.dueDate && task.dueDate < new Date().toISOString().slice(0, 10);
               return (
-                <li key={task.id} className="flex items-start gap-3 px-4 py-3">
+                <li key={task.id} className="flex items-start gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-qc-hover">
                   <input
                     type="checkbox"
                     checked={task.status === 'done'}
@@ -132,12 +132,12 @@ export function TasksView() {
                   </div>
                   <div className="flex shrink-0 gap-1">
                     {task.externalUrl && (
-                      <Button size="sm" variant="ghost" icon={<ExternalLink size={13} />} onClick={() => navigate(task.externalUrl!)}>
+                      <Button pill size="sm" variant="ghost" icon={<ExternalLink size={13} />} onClick={() => navigate(task.externalUrl!)}>
                         {task.externalRef ?? t('openTask')}
                       </Button>
                     )}
                     {task.conversationId && task.cardMessageId && (
-                      <Button size="sm" variant="ghost" onClick={() => openConversation(task.conversationId!)}>
+                      <Button pill size="sm" variant="ghost" onClick={() => openConversation(task.conversationId!)}>
                         {t('open')}
                       </Button>
                     )}
@@ -214,7 +214,7 @@ export function SettingsView() {
             <p className="mb-1 text-[11.5px] font-semibold text-qc-faint">{t('notifications')}</p>
             <Switch checked={settings.desktopAlerts} onChange={(value) => void update({ desktopAlerts: value })} label={t('desktopAlerts')} hint={t('desktopAlertsHint')} />
             {settings.desktopAlerts && permission === 'default' && (
-              <Button size="sm" className="mb-2" onClick={() => void Notification.requestPermission().then(setPermission)}>
+              <Button pill size="sm" className="mb-2" onClick={() => void Notification.requestPermission().then(setPermission)}>
                 {t('enableDesktop')}
               </Button>
             )}
@@ -228,15 +228,15 @@ export function SettingsView() {
               </span>
               <div className="flex gap-1.5">
                 {dndActive ? (
-                  <Button size="sm" onClick={() => void update({ dndUntil: null })}>
+                  <Button pill size="sm" onClick={() => void update({ dndUntil: null })}>
                     {t('dndOff')}
                   </Button>
                 ) : (
                   <>
-                    <Button size="sm" onClick={() => void update({ dndUntil: new Date(Date.now() + 3600_000).toISOString() })}>
+                    <Button pill size="sm" onClick={() => void update({ dndUntil: new Date(Date.now() + 3600_000).toISOString() })}>
                       {t('dnd1h')}
                     </Button>
-                    <Button size="sm" onClick={() => void update({ dndUntil: tomorrowNine() })}>
+                    <Button pill size="sm" onClick={() => void update({ dndUntil: tomorrowNine() })}>
                       {t('dndTomorrow')}
                     </Button>
                   </>
@@ -248,7 +248,7 @@ export function SettingsView() {
               {capabilities?.push.managedByHost ? (
                 <p className="mt-0.5 text-[12px] text-qc-faint">{t('phonePushHost')}</p>
               ) : capabilities?.push.configured ? (
-                <Button size="sm" className="mt-1.5" onClick={() => void enablePush()}>
+                <Button pill size="sm" className="mt-1.5" onClick={() => void enablePush()}>
                   {t('phonePushOn')}
                 </Button>
               ) : (
@@ -273,7 +273,7 @@ export function SettingsView() {
           </div>
           {signOut && (
             <div className="py-4">
-              <Button variant="danger" onClick={signOut}>
+              <Button pill variant="danger" onClick={signOut}>
                 {t('signOut')}
               </Button>
             </div>
@@ -336,7 +336,7 @@ function AccountsPanel() {
     <div>
       <div className="flex items-center justify-between px-4 py-3">
         <p className="text-[13px] font-semibold text-qc-text">{t('accounts')}</p>
-        <Button size="sm" icon={<UserPlus size={13} />} onClick={() => setCreating(true)}>
+        <Button pill size="sm" icon={<UserPlus size={13} />} onClick={() => setCreating(true)}>
           {t('newAccount')}
         </Button>
       </div>
@@ -354,13 +354,13 @@ function AccountsPanel() {
               <select
                 value={account.role}
                 onChange={(event) => void patch(account, { role: event.target.value as Account['role'] })}
-                className="h-8 rounded-md border border-qc-line bg-qc-panel px-2 text-[12px] text-qc-text"
+                className="h-8 rounded-lg border border-qc-line bg-qc-panel px-2 text-[12px] text-qc-text"
                 aria-label={t('role')}
               >
                 <option value="member">member</option>
                 <option value="admin">admin</option>
               </select>
-              <Button size="sm" variant={account.status === 'active' ? 'secondary' : 'primary'} onClick={() => void patch(account, { status: account.status === 'active' ? 'disabled' : 'active' })}>
+              <Button pill size="sm" variant={account.status === 'active' ? 'secondary' : 'primary'} onClick={() => void patch(account, { status: account.status === 'active' ? 'disabled' : 'active' })}>
                 {account.status === 'active' ? t('disabled') : t('active')}
               </Button>
             </li>
@@ -373,8 +373,8 @@ function AccountsPanel() {
         title={t('newAccount')}
         footer={
           <>
-            <Button onClick={() => setCreating(false)}>{t('cancel')}</Button>
-            <Button
+            <Button pill onClick={() => setCreating(false)}>{t('cancel')}</Button>
+            <Button pill
               variant="primary"
               onClick={async () => {
                 try {
@@ -397,7 +397,7 @@ function AccountsPanel() {
           <Field label={t('email')}><TextInput type="email" dir="ltr" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></Field>
           <Field label={t('password')}><TextInput type="password" dir="ltr" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} autoComplete="new-password" /></Field>
           <Field label={t('role')}>
-            <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} className="h-9 w-full rounded-md border border-qc-line bg-qc-panel px-2 text-[13px] text-qc-text">
+            <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} className="h-9 w-full rounded-lg border border-qc-line bg-qc-panel px-2 text-[13px] text-qc-text">
               <option value="member">member</option>
               <option value="admin">admin</option>
             </select>

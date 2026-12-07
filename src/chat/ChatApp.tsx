@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AtSign, ListTodo, MessagesSquare, Settings as SettingsIcon, ShieldCheck, WifiOff } from 'lucide-react';
+import { AtSign, ListTodo, MessageSquarePlus, MessagesSquare, Settings as SettingsIcon, ShieldCheck, Users, WifiOff } from 'lucide-react';
 import './chat.css';
 import { onChatUnauthorized } from './api';
 import { makeT, useChatLang, type ChatLang } from './i18n';
@@ -124,9 +124,9 @@ function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => 
   return (
     <nav
       aria-label={t('appName')}
-      className="flex shrink-0 bg-qc-rail max-md:order-last max-md:h-14 max-md:w-full max-md:items-stretch max-md:justify-around max-md:border-t max-md:border-white/5 md:w-[68px] md:flex-col md:items-center md:gap-1 md:py-3"
+      className="flex shrink-0 bg-qc-rail max-md:order-last max-md:h-16 max-md:w-full max-md:items-stretch max-md:justify-around max-md:border-t max-md:border-white/5 max-md:pb-[env(safe-area-inset-bottom)] md:w-[76px] md:flex-col md:items-center md:gap-1.5 md:py-4"
     >
-      <div className="mb-3 hidden h-9 w-9 place-items-center rounded-md bg-white/10 text-[13px] font-bold text-white md:grid" aria-hidden="true">
+      <div className="mb-4 hidden h-10 w-10 place-items-center rounded-[30%] bg-white text-[15px] font-bold text-qc-rail md:grid" aria-hidden="true">
         Q
       </div>
       {items.map((item) => {
@@ -139,15 +139,14 @@ function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => 
             aria-current={active ? 'page' : undefined}
             title={item.label}
             className={cx(
-              'relative flex flex-col items-center justify-center gap-0.5 transition-colors max-md:flex-1 md:h-12 md:w-12 md:rounded-md',
-              active ? 'text-white md:bg-white/12' : 'text-qc-rail-text hover:text-white md:hover:bg-white/5'
+              'group/rail relative flex flex-col items-center justify-center gap-1 transition-colors max-md:flex-1 md:w-[64px] md:py-1',
+              active ? 'text-white' : 'text-qc-rail-text hover:text-white'
             )}
           >
-            {active && <span className="absolute start-0 top-2 hidden h-8 w-[3px] rounded-e bg-white md:block" />}
-            {item.icon}
-            <span className="text-[10px] font-medium leading-none">{item.label}</span>
+            <span className={cx('grid h-8 w-12 place-items-center rounded-full transition-colors', active ? 'bg-white/15' : 'group-hover/rail:bg-white/5')}>{item.icon}</span>
+            <span className="text-[10.5px] font-medium leading-none">{item.label}</span>
             {item.badge ? (
-              <span className="absolute end-2 top-1 md:end-0.5 md:top-0.5">
+              <span className="absolute end-[calc(50%-26px)] top-0 md:end-1 md:top-0">
                 <CountBadge value={item.badge} />
               </span>
             ) : null}
@@ -364,7 +363,7 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
         </div>
         <div
           className={cx(
-            'flex min-h-0 min-w-0 flex-col border-qc-line bg-qc-panel md:w-[340px] md:shrink-0 md:border-e lg:w-[360px]',
+            'flex min-h-0 min-w-0 flex-col border-qc-line bg-qc-panel md:w-[340px] md:shrink-0 md:border-e lg:w-[372px]',
             openId ? 'max-md:hidden' : 'max-md:flex-1'
           )}
         >
@@ -374,8 +373,22 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
           {openId ? (
             <ConversationView key={openId} id={openId} target={target} onBack={closeConversation} />
           ) : (
-            <div className="flex flex-1 items-center justify-center bg-qc-bg">
-              <EmptyState icon={<MessagesSquare size={20} />} title={t('selectConversation')} body={t('selectConversationBody')} />
+            <div className="qc-canvas flex flex-1 items-center justify-center">
+              <div className="qc-float flex max-w-sm flex-col items-center rounded-3xl bg-qc-panel px-10 py-9 text-center">
+                <span className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-qc-primary-soft text-qc-primary">
+                  <MessagesSquare size={24} />
+                </span>
+                <p className="text-[16px] font-semibold text-qc-text">{t('selectConversation')}</p>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-qc-muted">{t('selectConversationBody')}</p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  <Button pill variant="primary" icon={<MessageSquarePlus size={15} />} onClick={() => setDialog({ type: 'newChat' })}>
+                    {t('newChat')}
+                  </Button>
+                  <Button pill icon={<Users size={15} />} onClick={() => setDialog({ type: 'newGroup' })}>
+                    {t('newGroup')}
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
         </main>
@@ -391,7 +404,7 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
           <NotifyBridge bind={(toast) => (toastRef.current = toast)} />
           <ConfirmHost title={t('confirm')} cancelLabel={t('cancel')} confirmLabel={t('confirm')}>
             {connection === 'down' && status === 'ready' && (
-              <div className="absolute inset-x-0 top-0 z-[60] flex items-center justify-center gap-2 bg-qc-warn px-3 py-1 text-[12px] font-medium text-white">
+              <div className="qc-float-lg absolute left-1/2 top-3 z-[60] flex -translate-x-1/2 items-center justify-center gap-2 rounded-full bg-qc-text px-4 py-1.5 text-[12px] font-medium text-qc-panel">
                 <WifiOff size={13} />
                 {t('connectionLost')}
               </div>

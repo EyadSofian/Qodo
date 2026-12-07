@@ -7,7 +7,7 @@
  * itself only decides grouping and dividers.
  */
 
-import { memo, useState } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   Bot,
@@ -29,7 +29,6 @@ import {
   Trash2,
   EyeOff,
   ExternalLink,
-  CalendarDays,
 } from 'lucide-react';
 import { REACTIONS } from '@shared/chat/protocol';
 import { fileUrl, ChatApiError, chatApi } from '../api';
@@ -47,7 +46,7 @@ import {
 import { useChatContext } from '../context';
 import type { ChatFile, Conversation, MemberInfo, Message } from '../types';
 import { MessageBody, usePlainPreview } from './MessageBody';
-import { Avatar, Button, cx, IconButton, Menu, Modal, Pill, useConfirm, useToast } from './ui';
+import { Avatar, Button, cx, IconButton, Menu, Modal, useConfirm, useToast } from './ui';
 
 export type Receipt = 'pending' | 'failed' | 'sent' | 'delivered' | 'read';
 
@@ -98,14 +97,14 @@ function FileList({ files, mine }: { files: ChatFile[]; mine: boolean }) {
               key={file.id}
               type="button"
               onClick={() => setPreview(file)}
-              className="block overflow-hidden rounded-md border border-qc-line bg-qc-sunken"
+              className="block overflow-hidden rounded-xl bg-qc-sunken"
               aria-label={`${t('photo')}: ${file.name}`}
             >
               <img
                 src={fileUrl(file.id)}
                 alt={file.name}
                 loading="lazy"
-                className={cx('w-full object-cover', images.length === 1 ? 'max-h-72' : 'h-32')}
+                className={cx('w-full object-cover transition-transform hover:scale-[1.02]', images.length === 1 ? 'max-h-72' : 'h-32')}
               />
             </button>
           ))}
@@ -117,29 +116,31 @@ function FileList({ files, mine }: { files: ChatFile[]; mine: boolean }) {
           href={fileUrl(file.id, true)}
           download={file.name}
           className={cx(
-            'flex items-center gap-2.5 rounded-md border px-2.5 py-2 transition-colors',
-            mine ? 'border-qc-mine-line bg-qc-panel/60 hover:bg-qc-panel' : 'border-qc-line bg-qc-sunken hover:bg-qc-hover'
+            'flex min-w-[220px] items-center gap-3 rounded-xl px-2.5 py-2 transition-colors',
+            mine ? 'bg-qc-panel/70 hover:bg-qc-panel' : 'bg-qc-sunken hover:bg-qc-hover'
           )}
         >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded bg-qc-primary-soft text-qc-primary">
-            <FileText size={16} />
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-qc-primary-soft text-qc-primary">
+            <FileText size={17} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[12.5px] font-medium text-qc-text">{file.name}</span>
+            <span className="block truncate text-[13px] font-medium text-qc-text">{file.name}</span>
             <span className="block text-[11px] text-qc-faint" dir="ltr">
               {fileSize(file.size)}
             </span>
           </span>
-          <Download size={15} className="shrink-0 text-qc-muted" />
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-qc-muted">
+            <Download size={15} />
+          </span>
         </a>
       ))}
       <Modal open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.name ?? ''} width={960}>
         {preview && (
           <div className="flex flex-col items-center gap-3 bg-qc-sunken p-3">
-            <img src={fileUrl(preview.id)} alt={preview.name} className="max-h-[70dvh] max-w-full object-contain" />
-            <a href={fileUrl(preview.id, true)} download={preview.name} className="text-[12.5px] font-medium text-qc-primary hover:underline">
+            <img src={fileUrl(preview.id)} alt={preview.name} className="max-h-[70dvh] max-w-full rounded-lg object-contain" />
+            <Button pill size="sm" icon={<Download size={14} />} onClick={() => window.open(fileUrl(preview.id, true), '_self')}>
               {t('download')}
-            </a>
+            </Button>
           </div>
         )}
       </Modal>
@@ -147,9 +148,23 @@ function FileList({ files, mine }: { files: ChatFile[]; mine: boolean }) {
   );
 }
 
-/* ── task card ─────────────────────────────────────────────────────── */
+/* ── structured cards (tasks, proposals) ───────────────────────────── */
 
-function TaskCard({ message }: { message: Message }) {
+/** A label/value list on a sunken plate — the shape of every "please check this" card. */
+function Facts({ rows, mine }: { rows: { label: string; value: ReactNode }[]; mine: boolean }) {
+  return (
+    <dl className={cx('mt-2.5 space-y-1.5 rounded-xl px-3 py-2.5 text-[12.5px]', mine ? 'bg-qc-panel/70' : 'bg-qc-sunken')}>
+      {rows.map((row) => (
+        <div key={row.label} className="flex items-center justify-between gap-4">
+          <dt className="shrink-0 text-qc-muted">{row.label}</dt>
+          <dd className="min-w-0 truncate text-end font-medium text-qc-text">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function TaskCard({ message, mine }: { message: Message; mine: boolean }) {
   const { t, lang, navigate } = useChatContext();
   const people = useChat((state) => state.people);
   const meId = useChat((state) => state.me?.id ?? '');
@@ -158,7 +173,6 @@ function TaskCard({ message }: { message: Message }) {
   const task = message.task;
   const [busy, setBusy] = useState(false);
   if (!task) return null;
-  const statusTone = task.status === 'done' ? 'ok' : task.status === 'cancelled' ? 'neutral' : 'primary';
   const label = task.statusLabel ? task.statusLabel[lang] : t(`status_${task.status}` as const);
   const canToggle = !task.externalId && (task.assigneeId === meId || task.createdBy === meId);
   const toggle = async () => {
@@ -171,42 +185,51 @@ function TaskCard({ message }: { message: Message }) {
       setBusy(false);
     }
   };
+  const dot = task.status === 'done' ? 'bg-qc-ok' : task.status === 'cancelled' ? 'bg-qc-strong' : 'bg-qc-primary';
+  const rows = [
+    {
+      label: t('status'),
+      value: (
+        <span className="inline-flex items-center gap-1.5">
+          <span className={cx('h-1.5 w-1.5 rounded-full', dot)} />
+          {label}
+        </span>
+      ),
+    },
+    {
+      label: t('priority'),
+      value: (
+        <span className={cx(task.priority === 'urgent' || task.priority === 'high' ? 'text-qc-warn' : undefined)}>{t(`priority_${task.priority}` as const)}</span>
+      ),
+    },
+    ...(task.dueDate ? [{ label: t('dueDate'), value: dateOnly(task.dueDate, lang) }] : []),
+    { label: t('taskAssignee'), value: personName(task.assigneeId, people, meId, t, assistantId) },
+  ];
   return (
-    <div className="mt-1 w-[min(340px,100%)] overflow-hidden rounded-md border border-qc-line bg-qc-panel">
-      <div className="flex items-start gap-2.5 border-b border-qc-line px-3 py-2.5">
-        <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded bg-qc-primary-soft text-qc-primary">
-          <ListTodo size={15} />
+    <div className="mt-0.5 w-[min(340px,68vw)]">
+      <div className="flex items-center gap-2 text-[11.5px] font-medium text-qc-muted">
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-qc-primary-soft text-qc-primary">
+          <ListTodo size={13} />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold leading-snug text-qc-text">{task.title}</p>
-          {task.details && <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-qc-muted">{task.details}</p>}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
-        <Pill tone={statusTone}>{label}</Pill>
-        {task.priority !== 'normal' && (
-          <Pill tone={task.priority === 'urgent' || task.priority === 'high' ? 'warn' : 'neutral'}>{t(`priority_${task.priority}` as const)}</Pill>
+        {t('task')}
+        {task.externalRef && (
+          <span className="truncate text-qc-faint" dir="ltr">
+            {task.externalRef}
+          </span>
         )}
-        {task.dueDate && (
-          <Pill>
-            <CalendarDays size={11} />
-            {dateOnly(task.dueDate, lang)}
-          </Pill>
-        )}
-        <span className="min-w-0 truncate text-[11.5px] text-qc-faint">
-          {t('assignedTo', { name: personName(task.assigneeId, people, meId, t, assistantId) })}
-          {task.externalRef ? ` · ${task.externalRef}` : ''}
-        </span>
       </div>
+      <p className={cx('mt-2 text-[14.5px] font-semibold leading-snug text-qc-text', task.status === 'done' && 'text-qc-muted line-through decoration-qc-faint')}>{task.title}</p>
+      {task.details && <p className="mt-1 line-clamp-3 text-[12.5px] leading-relaxed text-qc-muted">{task.details}</p>}
+      <Facts rows={rows} mine={mine} />
       {(task.externalUrl || canToggle) && (
-        <div className="flex gap-2 border-t border-qc-line bg-qc-sunken px-3 py-2">
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
           {task.externalUrl && (
-            <Button size="sm" icon={<ExternalLink size={13} />} onClick={() => navigate(task.externalUrl!)}>
+            <Button pill size="sm" icon={<ExternalLink size={13} />} onClick={() => navigate(task.externalUrl!)}>
               {t('openTask')}
             </Button>
           )}
           {canToggle && (
-            <Button size="sm" variant={task.status === 'done' ? 'secondary' : 'primary'} disabled={busy} onClick={toggle} icon={<Check size={13} />}>
+            <Button pill size="sm" variant={task.status === 'done' ? 'secondary' : 'primary'} disabled={busy} onClick={toggle} icon={<Check size={13} />}>
               {task.status === 'done' ? t('reopen') : t('markDone')}
             </Button>
           )}
@@ -218,52 +241,48 @@ function TaskCard({ message }: { message: Message }) {
 
 /* ── assistant templates ───────────────────────────────────────────── */
 
-function AssistantTemplate({ message }: { message: Message }) {
-  const { t, openDialog } = useChatContext();
+function AssistantTemplate({ message, mine }: { message: Message; mine: boolean }) {
+  const { t, lang, openDialog } = useChatContext();
   const people = useChat((state) => state.people);
   const template = message.meta.template;
   if (template === 'proposal' && message.meta.proposal) {
     const proposal = message.meta.proposal;
+    const open = () =>
+      proposal.action === 'task'
+        ? openDialog({
+            type: 'task',
+            assigneeIds: proposal.assigneeIds,
+            prefill: {
+              title: proposal.title,
+              details: proposal.details,
+              dueDate: proposal.dueDate,
+              priority: proposal.priority,
+              note: proposal.note,
+              asAssistant: true,
+            },
+          })
+        : openDialog({ type: 'dispatch', prefill: { recipientIds: proposal.assigneeIds, body: proposal.note || proposal.details } });
+    const rows = [
+      { label: proposal.action === 'task' ? t('assignees') : t('recipients'), value: proposal.assigneeIds.map((id) => people[id]?.name ?? id).join('، ') || '—' },
+      ...(proposal.dueDate ? [{ label: t('dueDate'), value: dateOnly(proposal.dueDate, lang) }] : []),
+      ...(proposal.action === 'task' && proposal.priority ? [{ label: t('priority'), value: t(`priority_${proposal.priority}` as const) }] : []),
+    ];
     return (
-      <div className="space-y-2">
-        <p className="qc-body">{t('tpl_proposal')}</p>
-        <div className="rounded-md border border-qc-line bg-qc-panel p-3 text-[12.5px]">
-          <p className="font-semibold text-qc-text">{proposal.title || proposal.note}</p>
-          <p className="mt-1 text-qc-muted">
-            {proposal.assigneeIds.map((id) => people[id]?.name ?? id).join('، ')}
-            {proposal.dueDate ? ` · ${proposal.dueDate}` : ''}
-          </p>
-          <div className="mt-2.5 flex gap-2">
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() =>
-                proposal.action === 'task'
-                  ? openDialog({
-                      type: 'task',
-                      assigneeIds: proposal.assigneeIds,
-                      prefill: {
-                        title: proposal.title,
-                        details: proposal.details,
-                        dueDate: proposal.dueDate,
-                        priority: proposal.priority,
-                        note: proposal.note,
-                        asAssistant: true,
-                      },
-                    })
-                  : openDialog({ type: 'dispatch', prefill: { recipientIds: proposal.assigneeIds, body: proposal.note || proposal.details } })
-              }
-            >
-              {t('proposalEdit')}
-            </Button>
-          </div>
+      <div className="w-[min(340px,68vw)]">
+        <p className="qc-body text-[14px] leading-relaxed">{t('tpl_proposal')}</p>
+        <p className="mt-2.5 text-[14.5px] font-semibold leading-snug text-qc-text">{proposal.title || proposal.note}</p>
+        <Facts rows={rows} mine={mine} />
+        <div className="mt-2.5 flex gap-1.5">
+          <Button pill size="sm" variant="primary" icon={<Check size={13} />} onClick={open}>
+            {t('proposalEdit')}
+          </Button>
         </div>
       </div>
     );
   }
   const known = { ai_off: 'tpl_ai_off', ai_off_admin: 'tpl_ai_off_admin', rate_limited: 'tpl_rate_limited', ai_error: 'tpl_ai_error' } as const;
   const key = known[template as keyof typeof known];
-  return <p className="qc-body">{key ? t(key) : ''}</p>;
+  return <p className="qc-body text-[14px] leading-relaxed">{key ? t(key) : ''}</p>;
 }
 
 /* ── system line ───────────────────────────────────────────────────── */
@@ -281,8 +300,8 @@ export function SystemLine({ message }: { message: Message }) {
   let text = t(key as 'sys_created', { actor: name(message.senderId), targets, title: message.meta.title ?? '' });
   if (message.meta.newOwnerId) text += ` ${t('sys_newOwner', { name: name(message.meta.newOwnerId) })}`;
   return (
-    <div className="flex justify-center px-4 py-1.5" data-seq={message.seq}>
-      <span className="max-w-[80%] rounded-full border border-qc-line bg-qc-panel px-3 py-1 text-center text-[11.5px] text-qc-muted">{text}</span>
+    <div className="flex justify-center px-6 py-1.5" data-seq={message.seq}>
+      <span className="max-w-[85%] rounded-full bg-qc-panel/70 px-3 py-1 text-center text-[11.5px] leading-relaxed text-qc-muted backdrop-blur-sm">{text}</span>
     </div>
   );
 }
@@ -293,14 +312,17 @@ interface Props {
   message: Message;
   conversation: Conversation;
   members: MemberInfo[] | undefined;
+  /** Continues a run from the same sender (no name, tighter gap). */
   grouped: boolean;
+  /** Last of its run: carries the avatar. */
+  tail: boolean;
   flash: boolean;
   onReply: (message: Message) => void;
   onEdit: (message: Message) => void;
   onJump: (seq: number, id: string) => void;
 }
 
-export const MessageItem = memo(function MessageItem({ message, conversation, members, grouped, flash, onReply, onEdit, onJump }: Props) {
+export const MessageItem = memo(function MessageItem({ message, conversation, members, grouped, tail, flash, onReply, onEdit, onJump }: Props) {
   const { t, lang, openDialog } = useChatContext();
   const me = useChat((state) => state.me);
   const people = useChat((state) => state.people);
@@ -390,19 +412,20 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
       : []),
   ];
 
+  const wide = message.kind === 'task' || message.meta.template === 'proposal';
   const bubble = (
     <div
       className={cx(
-        'relative max-w-full rounded-lg border px-3 py-2',
-        mine ? 'border-qc-mine-line bg-qc-mine' : 'border-qc-line bg-qc-panel',
-        message.pending === 'failed' && 'border-qc-danger/50'
+        'relative max-w-full rounded-[18px] px-3.5 pb-1.5 pt-2',
+        mine ? 'bg-qc-mine' : 'qc-float bg-qc-panel',
+        // Runs stack: the corners facing the sender's side tighten.
+        mine ? cx('rounded-ee-md', grouped && 'rounded-se-md') : cx('rounded-es-md', grouped && 'rounded-ss-md'),
+        wide && 'pt-3',
+        message.pending === 'failed' && 'ring-1 ring-qc-danger/50'
       )}
     >
-      {!mine && !grouped && isRoom && (
-        <p className="mb-0.5 truncate text-[12px] font-semibold text-qc-primary">{senderName}</p>
-      )}
       {fromAssistant && message.meta.onBehalfOf && (
-        <p className="mb-1 flex items-center gap-1 text-[11.5px] font-medium text-qc-muted">
+        <p className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-qc-muted">
           <Bot size={12} />
           {t('viaAssistantFrom', { name: personName(message.meta.onBehalfOf, people, meId, t, assistantId) })}
         </p>
@@ -417,12 +440,15 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
         <button
           type="button"
           onClick={() => onJump(message.replyTo!.seq, message.replyTo!.id)}
-          className="mb-1.5 block w-full rounded border-s-2 border-qc-primary bg-qc-sunken px-2 py-1 text-start"
+          className={cx(
+            'mb-1.5 block w-full rounded-xl border-s-[3px] border-qc-primary/70 px-2.5 py-1.5 text-start transition-colors',
+            mine ? 'bg-qc-panel/60 hover:bg-qc-panel/90' : 'bg-qc-sunken hover:bg-qc-hover'
+          )}
         >
           <span className="block truncate text-[11.5px] font-semibold text-qc-primary">
             {personName(message.replyTo.senderId, people, meId, t, assistantId)}
           </span>
-          <span className="line-clamp-2 text-[12px] text-qc-muted">
+          <span className="line-clamp-2 text-[12.5px] text-qc-muted">
             {message.replyTo.deleted
               ? t('deletedMessage')
               : preview(message.replyTo.body) || (message.replyTo.hasFiles ? t('file') : '')}
@@ -437,15 +463,19 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
       ) : (
         <>
           {message.meta.template ? (
-            <AssistantTemplate message={message} />
+            <AssistantTemplate message={message} mine={mine} />
           ) : (
-            message.body && <MessageBody body={message.body} className="text-[13.5px] leading-relaxed text-qc-text" />
+            message.body && <MessageBody body={message.body} className="text-[14px] leading-relaxed text-qc-text" />
           )}
-          {message.kind === 'task' && <TaskCard message={message} />}
+          {message.kind === 'task' && (
+            <div className={cx(message.body && 'mt-2.5 border-t border-qc-line/70 pt-2.5')}>
+              <TaskCard message={message} mine={mine} />
+            </div>
+          )}
           {message.files.length > 0 && <FileList files={message.files} mine={mine} />}
         </>
       )}
-      <div className={cx('mt-0.5 flex items-center justify-end gap-1 text-[10.5px] text-qc-faint', 'select-none')}>
+      <div className="mt-1 flex select-none items-center justify-end gap-1 text-[10.5px] leading-none text-qc-faint">
         {message.pinned && <Pin size={11} className="text-qc-muted" />}
         {message.editedAt && !deleted && <span>{t('edited')}</span>}
         <time dateTime={message.createdAt} title={fullStamp(message.createdAt, lang)} dir="ltr">
@@ -456,9 +486,17 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
     </div>
   );
 
+  const showName = !mine && !grouped && (isRoom || fromAssistant);
+
   return (
     <div
-      className={cx('group relative flex gap-2 px-3 sm:px-5', grouped ? 'pt-0.5' : 'pt-2.5', mine ? 'flex-row-reverse' : 'flex-row', flash && 'qc-flash')}
+      className={cx(
+        'group relative flex items-end gap-2 px-3 sm:px-6',
+        grouped ? 'pt-0.5' : 'pt-3',
+        mine ? 'flex-row-reverse' : 'flex-row',
+        flash && 'qc-flash',
+        message.pending && 'qc-rise'
+      )}
       data-seq={message.seq}
       data-message-id={message.id}
       onClick={(event) => {
@@ -469,19 +507,20 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
       onMouseLeave={() => setToolsOpen(false)}
     >
       {!mine && (
-        <div className="w-8 shrink-0">
-          {!grouped &&
+        <div className={cx('w-8 shrink-0', message.reactions.length > 0 && 'mb-[22px]')}>
+          {tail &&
             (fromAssistant ? (
-              <Avatar name="Qodo" color="#1E4B7A" size={32} icon={<Bot size={16} />} />
+              <Avatar name="Qodo" color="#1D4878" size={32} icon={<Bot size={16} />} />
             ) : (
               <Avatar person={sender} name={senderName} size={32} />
             ))}
         </div>
       )}
-      <div className={cx('flex min-w-0 max-w-[min(680px,82%)] flex-col', mine ? 'items-end' : 'items-start')}>
+      <div className={cx('relative flex min-w-0 flex-col', wide ? 'max-w-[min(420px,88%)]' : 'max-w-[min(620px,78%)]', mine ? 'items-end' : 'items-start')}>
+        {showName && <p className="mb-1 max-w-full truncate px-1 text-[11.5px] font-medium text-qc-muted">{senderName}</p>}
         {bubble}
         {message.reactions.length > 0 && (
-          <div className={cx('mt-1 flex flex-wrap gap-1', mine ? 'justify-end' : 'justify-start')}>
+          <div className={cx('relative z-[1] -mt-1.5 flex flex-wrap gap-1 px-2', mine ? 'justify-end' : 'justify-start')}>
             {message.reactions.map((reaction) => {
               const reacted = reaction.userIds.includes(meId);
               return (
@@ -491,19 +530,19 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
                   onClick={() => run(() => toggleReaction(conversation.id, message.id, reaction.emoji))}
                   title={reaction.userIds.map((id) => personName(id, people, meId, t, assistantId)).join('، ')}
                   className={cx(
-                    'inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[12px] transition-colors',
-                    reacted ? 'border-qc-primary/40 bg-qc-primary-soft text-qc-primary' : 'border-qc-line bg-qc-panel text-qc-muted hover:bg-qc-hover'
+                    'qc-float inline-flex h-[22px] items-center gap-1 rounded-full px-1.5 text-[11.5px] transition-colors',
+                    reacted ? 'bg-qc-primary-soft text-qc-primary' : 'bg-qc-panel text-qc-muted hover:bg-qc-hover'
                   )}
                 >
-                  <span>{reaction.emoji}</span>
-                  <span className="tabular-nums">{reaction.userIds.length}</span>
+                  <span className="text-[12.5px] leading-none">{reaction.emoji}</span>
+                  {reaction.userIds.length > 1 && <span className="tabular-nums">{reaction.userIds.length}</span>}
                 </button>
               );
             })}
           </div>
         )}
         {message.pending === 'failed' && (
-          <div className="mt-1 flex items-center gap-2 text-[11.5px]">
+          <div className="mt-1 flex items-center gap-2 px-1 text-[11.5px]">
             <span className="text-qc-danger">{t('failedToSend')}</span>
             <button type="button" className="font-semibold text-qc-primary hover:underline" onClick={() => run(() => retrySend(conversation.id, message))}>
               {t('retry')}
@@ -513,52 +552,53 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
             </button>
           </div>
         )}
-      </div>
-
-      {!deleted && !message.pending && message.kind !== 'system' && (
-        <div
-          className={cx(
-            'absolute -top-3 z-10 flex items-center gap-0.5 rounded-md border border-qc-line bg-qc-panel p-0.5 opacity-0 shadow-sm transition-opacity',
-            '[@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100',
-            toolsOpen ? 'opacity-100' : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
-            mine ? 'start-3 sm:start-5' : 'end-3 sm:end-5'
-          )}
-        >
-          <div className="relative">
-            <IconButton size="sm" label={t('react')} onClick={() => setPicker((value) => !value)} active={picker}>
-              <SmilePlus size={15} />
-            </IconButton>
-            {picker && (
-              <div className="absolute bottom-full z-20 mb-1 flex gap-0.5 rounded-md border border-qc-line bg-qc-panel p-1 shadow-lg ltr:right-0 rtl:left-0" onMouseLeave={() => setPicker(false)}>
-                {REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    className="grid h-8 w-8 place-items-center rounded text-[17px] hover:bg-qc-hover"
-                    onClick={() => {
-                      setPicker(false);
-                      void run(() => toggleReaction(conversation.id, message.id, emoji));
-                    }}
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
+        {!deleted && !message.pending && message.kind !== 'system' && (
+          <div
+            className={cx(
+              'qc-float-lg absolute z-10 flex items-center gap-0.5 rounded-full bg-qc-panel p-0.5 opacity-0 transition-opacity',
+              // Beside the bubble where there is room; over its top corner on phones.
+              showName ? 'sm:top-6' : 'sm:top-0.5',
+              '[@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100',
+              toolsOpen ? 'opacity-100' : 'pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto group-focus-within:pointer-events-auto',
+              mine ? 'max-sm:-top-4 max-sm:start-1 sm:end-full sm:me-2' : 'max-sm:-top-4 max-sm:end-1 sm:start-full sm:ms-2'
             )}
-          </div>
-          <IconButton size="sm" label={t('reply')} onClick={() => onReply(message)}>
-            <CornerUpLeft size={15} />
-          </IconButton>
-          <Menu
-            trigger={({ ref, ...props }) => (
-              <IconButton size="sm" label={t('more')} ref={ref as (node: HTMLButtonElement | null) => void} {...props}>
-                <MoreHorizontal size={15} />
+          >
+            <div className="relative">
+              <IconButton size="sm" label={t('react')} onClick={() => setPicker((value) => !value)} active={picker}>
+                <SmilePlus size={15} />
               </IconButton>
-            )}
-            items={menuItems}
-          />
-        </div>
-      )}
+              {picker && (
+                <div className="qc-float-lg absolute bottom-full z-20 mb-1.5 flex gap-0.5 rounded-full bg-qc-panel p-1 ltr:right-0 rtl:left-0" onMouseLeave={() => setPicker(false)}>
+                  {REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      className="grid h-8 w-8 place-items-center rounded-full text-[17px] transition-transform hover:scale-110 hover:bg-qc-hover"
+                      onClick={() => {
+                        setPicker(false);
+                        void run(() => toggleReaction(conversation.id, message.id, emoji));
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <IconButton size="sm" label={t('reply')} onClick={() => onReply(message)}>
+              <CornerUpLeft size={15} />
+            </IconButton>
+            <Menu
+              trigger={({ ref, ...props }) => (
+                <IconButton size="sm" label={t('more')} ref={ref as (node: HTMLButtonElement | null) => void} {...props}>
+                  <MoreHorizontal size={15} />
+                </IconButton>
+              )}
+              items={menuItems}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 });

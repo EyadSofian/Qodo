@@ -1,7 +1,8 @@
 /**
  * Qodo Chat — the small parts every screen is built from.
  *
- * Deliberately plain: hairline borders, 6px radii, one accent, quiet hovers.
+ * Calm and soft: surfaces float on shadows rather than sit in boxes, actions
+ * are rounded, one accent, quiet hovers.
  * Every interactive element is a real button or input with a label, so the
  * chat is usable from a keyboard and a screen reader.
  */
@@ -33,10 +34,12 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md';
   icon?: ReactNode;
+  /** Fully rounded — the shape for actions inside a conversation. */
+  pill?: boolean;
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', icon, className, children, type = 'button', ...rest },
+  { variant = 'secondary', size = 'md', icon, pill, className, children, type = 'button', ...rest },
   ref
 ) {
   return (
@@ -44,8 +47,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       className={cx(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' ? 'h-8 px-3 text-[12.5px]' : 'h-9 px-3.5 text-[13px]',
+        'inline-flex shrink-0 items-center justify-center gap-1.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        pill ? 'rounded-full' : 'rounded-lg',
+        size === 'sm' ? cx('h-8 text-[12.5px]', pill ? 'px-3.5' : 'px-3') : cx('h-9 text-[13px]', pill ? 'px-4' : 'px-3.5'),
         variant === 'primary' && 'bg-qc-primary text-qc-on-primary hover:bg-qc-primary-strong',
         variant === 'secondary' && 'border border-qc-line bg-qc-panel text-qc-text hover:bg-qc-hover',
         variant === 'ghost' && 'text-qc-muted hover:bg-qc-hover hover:text-qc-text',
@@ -71,8 +75,8 @@ export const IconButton = forwardRef<
       aria-label={label}
       title={label}
       className={cx(
-        'inline-grid shrink-0 place-items-center rounded-md transition-colors disabled:opacity-40',
-        size === 'sm' ? 'h-7 w-7' : 'h-8 w-8',
+        'inline-grid shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40',
+        size === 'sm' ? 'h-7 w-7' : 'h-9 w-9',
         active ? 'bg-qc-primary-soft text-qc-primary' : 'text-qc-muted hover:bg-qc-hover hover:text-qc-text',
         className
       )}
@@ -93,7 +97,7 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
     <input
       ref={ref}
       className={cx(
-        'h-9 w-full rounded-md border border-qc-line bg-qc-panel px-3 text-[13px] text-qc-text placeholder:text-qc-faint',
+        'h-10 w-full rounded-lg border border-qc-line bg-qc-panel px-3 text-[13px] text-qc-text placeholder:text-qc-faint',
         'focus:border-qc-primary focus:outline-none focus:ring-2 focus:ring-qc-primary/15',
         className
       )}
@@ -110,7 +114,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={cx(
-        'w-full rounded-md border border-qc-line bg-qc-panel px-3 py-2 text-[13px] text-qc-text placeholder:text-qc-faint',
+        'w-full rounded-lg border border-qc-line bg-qc-panel px-3 py-2 text-[13px] text-qc-text placeholder:text-qc-faint',
         'focus:border-qc-primary focus:outline-none focus:ring-2 focus:ring-qc-primary/15',
         className
       )}
@@ -161,7 +165,7 @@ export function Switch({ checked, onChange, label, hint, disabled }: { checked: 
 
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   return (
-    <div className="inline-flex rounded-md border border-qc-line bg-qc-sunken p-0.5" role="tablist">
+    <div className="inline-flex rounded-full bg-qc-hover p-0.5" role="tablist">
       {options.map((option) => (
         <button
           key={option.value}
@@ -170,8 +174,8 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           aria-selected={value === option.value}
           onClick={() => onChange(option.value)}
           className={cx(
-            'h-7 rounded px-2.5 text-[12px] font-medium transition-colors',
-            value === option.value ? 'bg-qc-panel text-qc-text shadow-sm' : 'text-qc-muted hover:text-qc-text'
+            'h-7 rounded-full px-3 text-[12px] font-medium transition-colors',
+            value === option.value ? 'qc-float bg-qc-panel text-qc-text' : 'text-qc-muted hover:text-qc-text'
           )}
         >
           {option.label}
@@ -210,11 +214,11 @@ export function Avatar({
           src={person.avatarUrl}
           alt=""
           onError={() => setBroken(true)}
-          className={cx('h-full w-full object-cover', square ? 'rounded-md' : 'rounded-full')}
+          className={cx('h-full w-full object-cover', square ? 'rounded-[30%]' : 'rounded-full')}
         />
       ) : (
         <span
-          className={cx('grid h-full w-full place-items-center font-semibold text-white', square ? 'rounded-md' : 'rounded-full')}
+          className={cx('grid h-full w-full place-items-center font-semibold text-white', square ? 'rounded-[30%]' : 'rounded-full')}
           style={{ background, fontSize: Math.max(10, Math.round(size * 0.36)) }}
         >
           {icon ?? initials(label)}
@@ -251,7 +255,7 @@ export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone
   return (
     <span
       className={cx(
-        'inline-flex h-5 items-center gap-1 rounded px-1.5 text-[11px] font-medium',
+        'inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[11px] font-medium',
         tone === 'neutral' && 'bg-qc-hover text-qc-muted',
         tone === 'primary' && 'bg-qc-primary-soft text-qc-primary',
         tone === 'ok' && 'bg-qc-ok/10 text-qc-ok',
@@ -278,8 +282,8 @@ export function Spinner({ size = 16 }: { size?: number }) {
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-      <span className="mb-3 grid h-11 w-11 place-items-center rounded-lg border border-qc-line bg-qc-sunken text-qc-faint">{icon}</span>
-      <p className="text-[13.5px] font-semibold text-qc-text">{title}</p>
+      <span className="mb-3.5 grid h-12 w-12 place-items-center rounded-full bg-qc-primary-soft text-qc-primary">{icon}</span>
+      <p className="text-[14px] font-semibold text-qc-text">{title}</p>
       {body && <p className="mt-1 max-w-xs text-[12.5px] leading-relaxed text-qc-muted">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -321,7 +325,11 @@ export function Modal({
       }
     };
     document.addEventListener('keydown', onKey, true);
-    const focusTarget = panel.current?.querySelector<HTMLElement>('[data-autofocus], input, textarea, select, button');
+    // The field or action the dialog is about, not its close button.
+    const focusTarget =
+      panel.current?.querySelector<HTMLElement>('[data-autofocus]') ??
+      panel.current?.querySelector<HTMLElement>('input:not([type=checkbox]):not([type=radio]), textarea, select') ??
+      panel.current?.querySelector<HTMLElement>('button');
     focusTarget?.focus();
     return () => {
       document.removeEventListener('keydown', onKey, true);
@@ -336,17 +344,17 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-xl border border-qc-line bg-qc-panel shadow-2xl sm:rounded-lg"
+        className="qc-float-lg flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-qc-panel sm:rounded-2xl"
         style={{ maxWidth: width }}
       >
-        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-qc-line px-4">
-          <h2 className="truncate text-[14px] font-semibold text-qc-text">{title}</h2>
+        <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-qc-line ps-5 pe-3">
+          <h2 className="truncate text-[15px] font-semibold text-qc-text">{title}</h2>
           <IconButton label="✕" onClick={onClose} size="sm">
             <X size={16} />
           </IconButton>
         </div>
         <div className="qc-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
-        {footer && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-qc-line bg-qc-sunken px-4 py-3">{footer}</div>}
+        {footer && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-qc-line bg-qc-panel px-5 py-3">{footer}</div>}
       </div>
     </div>,
     root
@@ -437,12 +445,12 @@ export function Menu({
           <div
             ref={menu}
             role="menu"
-            className="fixed z-[95] min-w-[200px] max-w-[280px] overflow-hidden rounded-md border border-qc-line bg-qc-panel py-1 shadow-xl"
+            className="qc-float-lg fixed z-[95] min-w-[210px] max-w-[290px] overflow-hidden rounded-xl bg-qc-panel p-1"
             style={{ top: position?.top ?? -9999, left: position?.left ?? -9999 }}
           >
             {items.map((item, index) =>
               item === 'divider' ? (
-                <div key={`d-${index}`} className="my-1 h-px bg-qc-line" />
+                <div key={`d-${index}`} className="mx-2 my-1 h-px bg-qc-line" />
               ) : (
                 <button
                   key={item.label}
@@ -454,7 +462,7 @@ export function Menu({
                     item.onSelect();
                   }}
                   className={cx(
-                    'flex w-full items-center gap-2.5 px-3 py-1.5 text-start text-[13px] transition-colors hover:bg-qc-hover focus:bg-qc-hover focus:outline-none disabled:opacity-40',
+                    'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[13px] transition-colors hover:bg-qc-hover focus:bg-qc-hover focus:outline-none disabled:opacity-40',
                     item.danger ? 'text-qc-danger' : 'text-qc-text'
                   )}
                 >
@@ -499,8 +507,8 @@ export function ToastHost({ children }: { children: ReactNode }) {
           <div
             key={toast.id}
             className={cx(
-              'pointer-events-auto flex items-start gap-3 rounded-md border bg-qc-panel px-3.5 py-2.5 shadow-lg',
-              toast.tone === 'error' ? 'border-qc-danger/40' : 'border-qc-line'
+              'qc-float-lg qc-rise pointer-events-auto flex items-start gap-3 rounded-xl bg-qc-panel px-4 py-3',
+              toast.tone === 'error' && 'ring-1 ring-qc-danger/30'
             )}
           >
             <span
@@ -559,14 +567,14 @@ export function ConfirmHost({ children, cancelLabel, confirmLabel, title }: { ch
         width={400}
         footer={
           <>
-            <Button onClick={() => finish(false)}>{cancelLabel}</Button>
-            <Button variant={request?.danger ? 'danger' : 'primary'} onClick={() => finish(true)} data-autofocus>
+            <Button pill onClick={() => finish(false)}>{cancelLabel}</Button>
+            <Button pill variant={request?.danger ? 'danger' : 'primary'} onClick={() => finish(true)} data-autofocus>
               {request?.confirmLabel ?? confirmLabel}
             </Button>
           </>
         }
       >
-        <p className="px-4 py-4 text-[13.5px] leading-relaxed text-qc-text">{request?.message}</p>
+        <p className="px-5 py-5 text-[13.5px] leading-relaxed text-qc-text">{request?.message}</p>
       </Modal>
     </ConfirmContext.Provider>
   );

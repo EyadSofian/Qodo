@@ -164,16 +164,16 @@ function NewRoomDialog({ kind, onClose }: { kind: 'group' | 'channel'; onClose: 
         step === 'members' ? (
           <>
             <span className="me-auto text-[12px] text-qc-muted">{t('selected', { count: memberIds.length })}</span>
-            <Button onClick={onClose}>{t('cancel')}</Button>
-            <Button variant="primary" disabled={kind === 'group' && memberIds.length === 0} onClick={() => setStep('info')}>
+            <Button pill onClick={onClose}>{t('cancel')}</Button>
+            <Button pill variant="primary" disabled={kind === 'group' && memberIds.length === 0} onClick={() => setStep('info')}>
               {t('confirm')}
             </Button>
           </>
         ) : (
           <>
-            {kind === 'group' && <Button onClick={() => setStep('members')} className="me-auto">{t('back')}</Button>}
-            <Button onClick={onClose}>{t('cancel')}</Button>
-            <Button variant="primary" disabled={!title.trim() || busy} onClick={() => void create()}>
+            {kind === 'group' && <Button pill onClick={() => setStep('members')} className="me-auto">{t('back')}</Button>}
+            <Button pill onClick={onClose}>{t('cancel')}</Button>
+            <Button pill variant="primary" disabled={!title.trim() || busy} onClick={() => void create()}>
               {t('create')}
             </Button>
           </>
@@ -195,7 +195,7 @@ function NewRoomDialog({ kind, onClose }: { kind: 'group' | 'channel'; onClose: 
               <Field label={t('visibility')}>
                 <div className="space-y-1.5">
                   {(['public', 'private'] as const).map((value) => (
-                    <label key={value} className={cx('flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2', visibility === value ? 'border-qc-primary bg-qc-primary-soft' : 'border-qc-line')}>
+                    <label key={value} className={cx('flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2', visibility === value ? 'border-qc-primary bg-qc-primary-soft' : 'border-qc-line')}>
                       <input type="radio" name="visibility" checked={visibility === value} onChange={() => setVisibility(value)} className="accent-[rgb(var(--qc-primary))]" />
                       <span className="text-[13px] text-qc-text">{value === 'public' ? t('publicChannel') : t('privateChannel')}</span>
                     </label>
@@ -206,7 +206,7 @@ function NewRoomDialog({ kind, onClose }: { kind: 'group' | 'channel'; onClose: 
                 <Segmented value={posting} onChange={setPosting} options={[{ value: 'all', label: t('postingAll') }, { value: 'admins', label: t('postingAdmins') }]} />
               </Field>
               <Field label={t('chooseMembers')}>
-                <div className="-mx-4 rounded-md border-y border-qc-line">
+                <div className="-mx-4 rounded-lg border-y border-qc-line">
                   <PeoplePicker selected={memberIds} onChange={setMemberIds} />
                 </div>
               </Field>
@@ -269,7 +269,7 @@ function BrowseChannelsDialog({ onClose }: { onClose: () => void }) {
                   {channel.description ? ` · ${channel.description}` : ''}
                 </p>
               </div>
-              <Button size="sm" variant={channel.joined ? 'secondary' : 'primary'} onClick={() => void join(channel)}>
+              <Button pill size="sm" variant={channel.joined ? 'secondary' : 'primary'} onClick={() => void join(channel)}>
                 {channel.joined ? t('open') : t('join')}
               </Button>
             </li>
@@ -295,8 +295,8 @@ function AddMembersDialog({ conversationId, onClose }: { conversationId: string;
       title={t('addMembers')}
       footer={
         <>
-          <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button
+          <Button pill onClick={onClose}>{t('cancel')}</Button>
+          <Button pill
             variant="primary"
             disabled={ids.length === 0 || busy}
             onClick={async () => {
@@ -333,8 +333,8 @@ function EditRoomDialog({ conversationId, onClose }: { conversationId: string; o
       title={t('editInfo')}
       footer={
         <>
-          <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button
+          <Button pill onClick={onClose}>{t('cancel')}</Button>
+          <Button pill
             variant="primary"
             disabled={!title.trim() || busy}
             onClick={async () => {
@@ -458,8 +458,8 @@ function TaskDialog({ request, onClose }: { request: Extract<DialogRequest, { ty
       footer={
         <>
           <span className="me-auto truncate text-[11.5px] text-qc-faint">{t('taskCreatedIn', { system })}</span>
-          <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={busy || !title.trim() || assigneeIds.length === 0} onClick={() => void submit()}>
+          <Button pill onClick={onClose}>{t('cancel')}</Button>
+          <Button pill variant="primary" disabled={busy || !title.trim() || assigneeIds.length === 0} onClick={() => void submit()}>
             {busy ? <Spinner size={14} /> : t('create')}
           </Button>
         </>
@@ -467,7 +467,7 @@ function TaskDialog({ request, onClose }: { request: Extract<DialogRequest, { ty
     >
       <div className="space-y-4 p-4">
         {conversation && (
-          <div className="flex items-center gap-2 rounded-md bg-qc-sunken px-3 py-2 text-[12px] text-qc-muted">
+          <div className="flex items-center gap-2 rounded-lg bg-qc-sunken px-3 py-2 text-[12px] text-qc-muted">
             <ConversationHeaderAvatar id={conversation.id} size={20} />
             <span className="truncate">{conversationName(conversation, people, '', t)}</span>
           </div>
@@ -486,7 +486,7 @@ function TaskDialog({ request, onClose }: { request: Extract<DialogRequest, { ty
             <select
               value={priority}
               onChange={(event) => setPriority(event.target.value as TaskPriority)}
-              className="h-9 w-full rounded-md border border-qc-line bg-qc-panel px-2.5 text-[13px] text-qc-text focus:border-qc-primary focus:outline-none"
+              className="h-9 w-full rounded-lg border border-qc-line bg-qc-panel px-2.5 text-[13px] text-qc-text focus:border-qc-primary focus:outline-none"
             >
               {(['low', 'normal', 'high', 'urgent'] as const).map((value) => (
                 <option key={value} value={value}>
@@ -497,7 +497,7 @@ function TaskDialog({ request, onClose }: { request: Extract<DialogRequest, { ty
           </Field>
         </div>
         <Field label={`${t('assignees')}${assigneeIds.length ? ` · ${assigneeIds.length}` : ''}`}>
-          <div className="rounded-md border border-qc-line">
+          <div className="rounded-lg border border-qc-line">
             {!picking && (
               <div className="flex flex-wrap items-center gap-1.5 p-2">
                 {assigneeIds.map((id) => (
@@ -505,7 +505,7 @@ function TaskDialog({ request, onClose }: { request: Extract<DialogRequest, { ty
                     {people[id]?.name ?? id}
                   </Pill>
                 ))}
-                <Button size="sm" variant="ghost" onClick={() => setPicking(true)}>
+                <Button pill size="sm" variant="ghost" onClick={() => setPicking(true)}>
                   {t('edit')}
                 </Button>
               </div>
@@ -527,7 +527,7 @@ function TaskDialog({ request, onClose }: { request: Extract<DialogRequest, { ty
                   key={String(option.value)}
                   type="button"
                   onClick={() => setAsAssistant(option.value)}
-                  className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-start text-[12.5px]', asAssistant === option.value ? 'border-qc-primary bg-qc-primary-soft text-qc-text' : 'border-qc-line text-qc-muted hover:bg-qc-hover')}
+                  className={cx('flex items-center gap-2 rounded-lg border px-3 py-2 text-start text-[12.5px]', asAssistant === option.value ? 'border-qc-primary bg-qc-primary-soft text-qc-text' : 'border-qc-line text-qc-muted hover:bg-qc-hover')}
                 >
                   {option.icon}
                   {option.label}
@@ -559,8 +559,8 @@ function DispatchDialog({ request, onClose }: { request: Extract<DialogRequest, 
       width={560}
       footer={
         <>
-          <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button
+          <Button pill onClick={onClose}>{t('cancel')}</Button>
+          <Button pill
             variant="primary"
             disabled={busy || !body.trim() || recipientIds.length === 0}
             onClick={async () => {
@@ -631,8 +631,8 @@ function ForwardDialog({ request, onClose }: { request: Extract<DialogRequest, {
       title={t('forwardTo')}
       footer={
         <>
-          <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button
+          <Button pill onClick={onClose}>{t('cancel')}</Button>
+          <Button pill
             variant="primary"
             disabled={busy || selected.length === 0}
             onClick={async () => {
@@ -766,7 +766,7 @@ function AiDialog({ request, onClose }: { request: Extract<DialogRequest, { type
         <div className="space-y-4 p-4">
           <div className="flex items-center justify-between gap-2">
             <Segmented value={mode} onChange={setMode} options={[{ value: 'summary', label: t('aiSummary') }, { value: 'tasks', label: t('aiTasks') }]} />
-            <Button variant="primary" size="sm" disabled={busy} onClick={() => void analyse()} icon={busy ? <Spinner size={13} /> : <Sparkles size={13} />}>
+            <Button pill variant="primary" size="sm" disabled={busy} onClick={() => void analyse()} icon={busy ? <Spinner size={13} /> : <Sparkles size={13} />}>
               {busy ? t('aiWorking') : t('confirm')}
             </Button>
           </div>
@@ -792,14 +792,14 @@ function AiDialog({ request, onClose }: { request: Extract<DialogRequest, { type
             <ul className="space-y-2">
               {suggestions.length === 0 && <p className="text-[13px] text-qc-muted">{t('noResults')}</p>}
               {suggestions.map((suggestion, index) => (
-                <li key={index} className="rounded-md border border-qc-line p-3">
+                <li key={index} className="rounded-lg border border-qc-line p-3">
                   <p className="text-[13px] font-semibold text-qc-text">{suggestion.title}</p>
                   {suggestion.details && <p className="mt-1 text-[12.5px] text-qc-muted">{suggestion.details}</p>}
                   <p className="mt-1 text-[12px] text-qc-faint">
                     {suggestion.assigneeId ? people[suggestion.assigneeId]?.name : ''}
                     {suggestion.dueDate ? ` · ${suggestion.dueDate}` : ''}
                   </p>
-                  <Button
+                  <Button pill
                     size="sm"
                     className="mt-2"
                     onClick={() =>

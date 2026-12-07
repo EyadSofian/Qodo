@@ -1,35 +1,37 @@
 /*
  * Qodo Chat — theme.
  *
- * An enterprise palette: quiet slate neutrals, one navy accent, hairline
- * borders, no gradients and no saturated fills. Colour carries meaning only
- * where it must (unread, mention, error). Values are RGB triplets so Tailwind's
- * `qc-*` colours can apply opacity (`bg-qc-primary/10`).
+ * Calm enterprise: cool neutral canvas, white surfaces that float on soft
+ * shadows instead of hairline boxes, one navy accent. Colour carries meaning
+ * only where it must (unread, mention, error). Values are RGB triplets so
+ * Tailwind's `qc-*` colours can apply opacity (`bg-qc-primary/10`).
  */
 
 .qc-root {
-  --qc-bg: 243 245 248;
+  --qc-bg: 240 242 246;
+  --qc-canvas: 236 239 244;
   --qc-panel: 255 255 255;
-  --qc-sunken: 247 249 251;
-  --qc-hover: 238 242 246;
-  --qc-line: 225 231 238;
-  --qc-strong: 200 209 220;
-  --qc-text: 17 27 41;
-  --qc-muted: 84 98 117;
-  --qc-faint: 128 141 158;
-  --qc-primary: 30 75 122;
-  --qc-primary-strong: 21 56 94;
-  --qc-primary-soft: 234 241 248;
+  --qc-sunken: 245 247 250;
+  --qc-hover: 237 240 245;
+  --qc-line: 226 231 238;
+  --qc-strong: 200 208 219;
+  --qc-text: 15 23 38;
+  --qc-muted: 82 95 114;
+  --qc-faint: 128 140 157;
+  --qc-primary: 29 72 120;
+  --qc-primary-strong: 20 53 92;
+  --qc-primary-soft: 229 237 247;
   --qc-on-primary: 255 255 255;
-  --qc-mine: 236 243 250;
-  --qc-mine-line: 207 222 238;
-  --qc-rail: 15 29 48;
-  --qc-rail-text: 160 176 196;
-  --qc-ok: 33 128 84;
-  --qc-warn: 176 112 16;
-  --qc-danger: 190 48 48;
-  --qc-mention: 150 86 10;
-  --qc-mention-soft: 253 244 228;
+  --qc-mine: 221 232 246;
+  --qc-mine-line: 200 216 236;
+  --qc-rail: 14 27 46;
+  --qc-rail-text: 158 174 195;
+  --qc-ok: 30 124 82;
+  --qc-warn: 170 108 18;
+  --qc-danger: 186 50 50;
+  --qc-mention: 146 84 10;
+  --qc-mention-soft: 252 242 224;
+  --qc-shadow: 15 23 42;
 
   font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: rgb(var(--qc-text));
@@ -41,35 +43,78 @@
 }
 
 .qc-root[data-theme='dark'] {
-  --qc-bg: 13 18 26;
-  --qc-panel: 20 27 37;
-  --qc-sunken: 16 22 31;
-  --qc-hover: 29 38 51;
-  --qc-line: 38 49 64;
-  --qc-strong: 58 72 92;
-  --qc-text: 228 233 240;
-  --qc-muted: 152 166 184;
-  --qc-faint: 112 126 145;
-  --qc-primary: 110 160 214;
-  --qc-primary-strong: 146 186 230;
-  --qc-primary-soft: 28 42 60;
-  --qc-on-primary: 10 18 30;
-  --qc-mine: 26 40 58;
-  --qc-mine-line: 40 60 84;
-  --qc-rail: 9 13 20;
+  --qc-bg: 12 17 25;
+  --qc-canvas: 10 14 21;
+  --qc-panel: 21 28 39;
+  --qc-sunken: 17 23 33;
+  --qc-hover: 30 39 53;
+  --qc-line: 37 47 62;
+  --qc-strong: 58 71 90;
+  --qc-text: 229 234 241;
+  --qc-muted: 155 168 186;
+  --qc-faint: 114 128 147;
+  --qc-primary: 120 168 220;
+  --qc-primary-strong: 152 192 234;
+  --qc-primary-soft: 28 43 63;
+  --qc-on-primary: 9 17 29;
+  --qc-mine: 30 47 70;
+  --qc-mine-line: 44 66 94;
+  --qc-rail: 8 12 19;
   --qc-rail-text: 132 148 170;
-  --qc-ok: 92 184 136;
-  --qc-warn: 222 168 76;
-  --qc-danger: 236 112 112;
-  --qc-mention: 232 176 92;
-  --qc-mention-soft: 52 40 20;
+  --qc-ok: 96 186 140;
+  --qc-warn: 224 170 80;
+  --qc-danger: 238 116 116;
+  --qc-mention: 234 180 96;
+  --qc-mention-soft: 54 42 22;
+  --qc-shadow: 0 0 0;
   color-scheme: dark;
+}
+
+/* Surfaces that float: a hairline of shadow plus a soft drop, never a box. */
+.qc-float {
+  box-shadow: 0 0 0 1px rgb(var(--qc-shadow) / 0.05), 0 1px 2px rgb(var(--qc-shadow) / 0.06);
+}
+.qc-float-lg {
+  box-shadow: 0 0 0 1px rgb(var(--qc-shadow) / 0.06), 0 8px 24px -6px rgb(var(--qc-shadow) / 0.18);
+}
+.qc-root[data-theme='dark'] .qc-float,
+.qc-root[data-theme='dark'] .qc-float-lg {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 6px 20px -8px rgb(0 0 0 / 0.6);
+}
+
+/* The conversation canvas: flat, with the faintest dot grid for depth. */
+.qc-canvas {
+  background-color: rgb(var(--qc-canvas));
+  background-image: radial-gradient(rgb(var(--qc-shadow) / 0.045) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.qc-root[data-theme='dark'] .qc-canvas {
+  background-image: radial-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px);
+}
+
+/* New rows ease in; nothing else moves. */
+@keyframes qc-rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.qc-rise {
+  animation: qc-rise 0.18s ease-out;
 }
 
 .qc-root *:focus-visible {
   outline: 2px solid rgb(var(--qc-primary));
   outline-offset: 1px;
   border-radius: 4px;
+}
+/* The workspace draws a ring on every :focus-visible; inside the chat the
+   outline above is the one indicator, so that ring is switched off here. */
+.qc-root :is(button, a, summary, [tabindex]):focus-visible,
+.qc-root .qc-bare:focus-visible {
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-ring-shadow: 0 0 #0000;
+}
+.qc-root .qc-bare:focus-visible {
+  outline: none;
 }
 /* Fields draw their own focus ring (border + soft halo); a second outline doubles it. */
 .qc-root input:focus-visible,
