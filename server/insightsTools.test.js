@@ -115,3 +115,21 @@ test('an endpoint that asks for an argument is "needs-input", not a failure; a c
   assert.equal(classify({ httpStatus: 500, data: { error: 'server_error' } }).outcome, 'error');
   assert.equal(classify({ httpStatus: 404, data: { error: 'Application not found' } }).outcome, 'error');
 });
+
+test('a failing tool tells the model what else answers the same question, and a refusal is marked', async () => {
+  const { bindTools } = await import('./agent/tools.js');
+  const calls = [];
+  const [failing, refusing] = bindTools(
+    [
+      { name: 'insights_creatives', description: 'x', inputSchema: { type: 'object', properties: {} }, run: async () => ({ error: 'Could not read the creatives' }) },
+      { name: 'insights_campaigns', description: 'x', inputSchema: { type: 'object', properties: {} }, run: async () => ({ error: 'لا تملك صلاحية الوصول إلى Insights Hub.' }) },
+    ],
+    { user: { id: 'a' } },
+    { onCall: (call) => calls.push(call) }
+  );
+  const out = JSON.parse(await failing.invoke({}));
+  assert.match(out.next, /insights_get/);
+  await refusing.invoke({});
+  assert.equal(calls[0].ok, false);
+  assert.equal(calls[1].refused, true);
+});
