@@ -1,67 +1,14 @@
 import { Modal } from "../../../components/ui";
 import { useState, useEffect } from "react";
 import { api, errorMessage } from "../../../lib/api";
-import { useHRText, money } from "../format";
+import { useHRText } from "../format";
 import { useHRQuery } from "../api";
 import { Card, SectionTitle } from "../ui/primitives";
+import type { Run, Row } from "./payrollTypes";
+import { PayrollStatement } from "./PayrollStatement";
+import { payrollMoney, payrollMonth } from "./payrollPresentation";
 import { payrollCycle } from "@shared/payrollClosing";
 
-type Amounts = {
-  gross: number | null;
-  absence: number | null;
-  lateness: number | null;
-  addition: number;
-  administrative: number;
-  net: number | null;
-};
-type Row = {
-  employeeCode: string;
-  name: string;
-  department: string;
-  baseSalary: number | null;
-  payableDays: number;
-  absenceDays: number;
-  latePenaltyDays: number;
-  addition: number;
-  administrativeDeduction: number;
-  reason: string;
-  reviewed: boolean;
-  excluded: boolean;
-  issues: string[];
-  problems: string[];
-  amounts: Amounts;
-  attendance: {
-    days: Array<{
-      date: string;
-      status: string;
-      reason: string | null;
-      lateMinutes: number | null;
-      deductionDays: number | null;
-      first: string | null;
-      last: string | null;
-    }>;
-  };
-};
-type Run = {
-  id: string;
-  period: string;
-  status: string;
-  revision: number;
-  source: { fileName: string; importedAt: string };
-  range: { from: string; to: string; divisor: number };
-  rows: Row[];
-  totals: Amounts;
-  unresolved: number;
-  employees: number;
-  excluded: number;
-  approvedAt?: string;
-  history: Array<{
-    at: string;
-    action: string;
-    actorId: string;
-    employeeCode?: string;
-  }>;
-};
 const labels: Record<string, string> = {
   unpaid_leave_review: "إجازة بدون راتب تحتاج تسوية",
   attendance_missing: "سجل الحضور غير موجود",
@@ -162,7 +109,12 @@ export function PayrollClosing({
   const { t, lang } = useHRText();
   const label = (key: string) =>
     lang === "ar" ? (labels[key] ?? key) : (englishLabels[key] ?? key);
-  const { data, reload } = useHRQuery<{ runs: Run[] }>("/hr/payroll/closings");
+  const {
+    data,
+    reload,
+    error: listError,
+    loading: listLoading,
+  } = useHRQuery<{ runs: Run[] }>("/hr/payroll/closings");
   const [period, setPeriod] = useState("2026-11"),
     [confirmed, setConfirmed] = useState(false),
     [run, setRun] = useState<Run | null>(null),
@@ -190,6 +142,28 @@ export function PayrollClosing({
       setBusy(false);
     }
   };
+  useEffect(() => {
+    if (run || !data?.runs.length) return;
+    let active = true;
+    setBusy(true);
+    api
+      .get<Run>("/hr/payroll/closings/" + encodeURIComponent(data.runs[0].id))
+      .then((next) => {
+        if (active) {
+          setRun(next);
+          setPeriod(next.period);
+        }
+      })
+      .catch((e) => {
+        if (active) setError(errorMessage(e, lang));
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [data, lang]);
   const cycle = /^\d{4}-(0[1-9]|1[0-2])$/.test(period)
     ? payrollCycle(period)
     : null;
@@ -252,95 +226,165 @@ export function PayrollClosing({
   return (
     <Card>
       <SectionTitle
-        title={t("تقفيل الرواتب الأساسية", "Basic payroll closing")}
+        title={t("كشوف الرواتب حسب الشهر", "Monthly payroll statements")}
         hint={t(
-          "دورة ٢٠–١٩ · الأساسي ÷ ٣٠ · يشمل الغياب وجزاء التأخير فقط.",
-          "20–19 cycle · base ÷ 30 · absence and lateness deductions.",
+          "اختار الشهر، ثم اضغط على اسم الموظف لمعرفة تفاصيل مستحقاته.",
+          "Choose a month, then select an employee to see their calculation.",
         )}
       />
-      <p className="mb-4 text-sm text-ink-muted">
-        {t(
-          "سماح ١٥ دقيقة، من ١٦–٣٠ خصم ربع يوم، ومن ٣١ نصف يوم. فقد البصمة ونقص الساعات والاستثناءات تحتاج مراجعة موثقة. الزيادات والخصم الإداري يسجلان يدويًا بسبب.",
-          "15-minute grace; 16–30 minutes: quarter day; 31+: half day. Missing punches, short hours and exceptions require documented review.",
-        )}
-      </p>
-      {canManage && (
-        <div className="mb-4 space-y-3 rounded-xl border border-surface-line p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <label>
-              {t("شهر الراتب", "Payroll month")}{" "}
-              <input
-                aria-label={t("شهر التقفيل", "Closing month")}
-                className="field w-auto"
-                type="month"
-                value={period}
-                onInput={(e) => {
-                  setPeriod(e.currentTarget.value);
-                  setConfirmed(false);
-                }}
-                onChange={(e) => {
-                  setPeriod(e.target.value);
-                  setConfirmed(false);
-                }}
-              />
-            </label>
-            <span className="text-sm">
-              {cycle?.from} → {cycle?.to}
-            </span>
-            <button
-              className="btn-primary"
-              disabled={busy || !confirmed || !cycle}
-              onClick={() =>
-                void call(() =>
-                  api.post<Run>("/hr/payroll/closings", {
-                    period,
-                    sourceConfirmed: true,
-                    policyConfirmed: true,
-                    sourceFileName: sourceName,
-                    sourceImportedAt: sourceStamp,
-                  }),
-                )
-              }
-            >
-              {busy
-                ? t("جاري التحميل…", "Loading…")
-                : t("إنشاء مسودة التقفيل", "Create closing draft")}
-            </button>
-          </div>
-          <label className="flex gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-            />
-            {t(
-              `أؤكد أن الأساسي من «${sourceName ?? "ملف الرواتب الحالي"}» صالح للشهر المختار، وأن دورة ٢٠–١٩ ولائحة الخصم أعلاه معتمدتان لهذه المسودة.`,
-              `Confirm the current salary source and attendance policy apply to this month.`,
-            )}
-          </label>
-        </div>
-      )}
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div
+        className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        aria-label={t("شهور الرواتب", "Payroll months")}
+      >
         {data?.runs.map((r) => (
           <button
             key={r.id}
-            className="btn-ghost btn-sm"
+            type="button"
+            aria-pressed={run?.id === r.id}
             disabled={busy}
-            onClick={() =>
+            onClick={() => {
+              setPeriod(r.period);
+              setConfirmed(false);
+              setQ("");
               void call(() =>
                 api.get<Run>(
                   "/hr/payroll/closings/" + encodeURIComponent(r.id),
                 ),
-              )
+              );
+            }}
+            className={
+              "rounded-2xl border p-4 text-start transition-colors " +
+              (run?.id === r.id
+                ? "border-[#103D5D] bg-sky-50 ring-1 ring-[#103D5D]"
+                : "border-surface-line hover:bg-slate-50")
             }
           >
-            {r.period} ·{" "}
-            {r.status === "approved"
-              ? t("معتمد", "Approved")
-              : t("مسودة", "Draft")}
+            <span className="flex items-center justify-between gap-2">
+              <b className="text-lg text-navy">
+                {payrollMonth(r.period, lang)}
+              </b>
+              <span
+                className={
+                  "rounded-full px-2 py-1 text-xs " +
+                  (r.status === "approved"
+                    ? "bg-emerald-50 text-emerald-800"
+                    : "bg-amber-50 text-amber-800")
+                }
+              >
+                {r.status === "approved"
+                  ? t("معتمد", "Approved")
+                  : t("قيد المراجعة", "In review")}
+              </span>
+            </span>
+            <span className="mt-3 block text-xs text-ink-muted">
+              {r.status === "approved"
+                ? t("صافي المستحق المعتمد", "Approved net entitlement")
+                : t("صافي المستحق المبدئي", "Provisional net entitlement")}
+            </span>
+            <strong className="mt-1 block text-xl tabular-nums text-navy">
+              {payrollMoney(r.totals.net, lang)}
+            </strong>
+            <span className="mt-2 block text-xs text-ink-muted">
+              {r.employees} {t("موظف", "employees")} · {r.range.from} →{" "}
+              {r.range.to}
+            </span>
           </button>
         ))}
       </div>
+      {listLoading && !data && (
+        <p role="status" className="mb-4 text-sm text-ink-muted">
+          {t("جاري تحميل كشوف الشهور…", "Loading monthly statements…")}
+        </p>
+      )}
+      {listError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800"
+        >
+          {t("تعذر تحميل كشوف الشهور.", "Could not load monthly statements.")}{" "}
+          <button className="underline" onClick={() => void reload()}>
+            {t("إعادة المحاولة", "Retry")}
+          </button>
+        </div>
+      )}
+      {data?.runs.length === 0 && !busy && (
+        <p className="mb-4 text-sm text-ink-muted">
+          {t(
+            "لا توجد كشوف شهرية محفوظة بعد. ابدأ شهرًا جديدًا من الإعدادات أدناه.",
+            "No saved monthly statements yet. Start a new month below.",
+          )}
+        </p>
+      )}
+      {canManage && (
+        <details className="mb-5 rounded-xl border border-surface-line p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-navy">
+            {t(
+              "بدء شهر جديد أو إعداد إعادة السحب",
+              "Start a new month or configure refresh",
+            )}
+          </summary>
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <label>
+                {t("شهر الراتب", "Payroll month")}{" "}
+                <input
+                  aria-label={t("شهر التقفيل", "Closing month")}
+                  className="field w-auto"
+                  type="month"
+                  value={period}
+                  onInput={(e) => {
+                    setPeriod(e.currentTarget.value);
+                    setConfirmed(false);
+                  }}
+                  onChange={(e) => {
+                    setPeriod(e.target.value);
+                    setConfirmed(false);
+                  }}
+                />
+              </label>
+              <span className="text-sm">
+                {cycle?.from} → {cycle?.to}
+              </span>
+              <button
+                className="btn-primary"
+                disabled={busy || !confirmed || !cycle}
+                onClick={() =>
+                  void call(() =>
+                    api.post<Run>("/hr/payroll/closings", {
+                      period,
+                      sourceConfirmed: true,
+                      policyConfirmed: true,
+                      sourceFileName: sourceName,
+                      sourceImportedAt: sourceStamp,
+                    }),
+                  )
+                }
+              >
+                {busy
+                  ? t("جاري التحميل…", "Loading…")
+                  : t("إنشاء مسودة التقفيل", "Create closing draft")}
+              </button>
+            </div>
+            <p className="text-xs leading-6 text-ink-muted">
+              {t(
+                "دورة ٢٠–١٩ على أساس ٣٠ يومًا. سماح ١٥ دقيقة؛ من ١٦–٣٠ ربع يوم، ومن ٣١ نصف يوم. الاستثناءات تحتاج مراجعة موثقة.",
+                "20–19 cycle, 30-day basis. 15-minute grace; 16–30 minutes: quarter day; 31+: half day. Exceptions require documented review.",
+              )}
+            </p>
+            <label className="flex gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />
+              {t(
+                `أؤكد أن الأساسي من «${sourceName ?? "ملف الرواتب الحالي"}» صالح للشهر المختار، وأن دورة الحضور ولائحة الخصم معتمدتان لهذه المسودة.`,
+                "Confirm the current salary source and attendance policy apply to this month.",
+              )}
+            </label>
+          </div>
+        </details>
+      )}
       {error && (
         <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-red-700">
           {error}
@@ -350,7 +394,7 @@ export function PayrollClosing({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-bold">
-              {run.period} ·{" "}
+              {payrollMonth(run.period, lang)} ·{" "}
               {run.status === "approved"
                 ? t("معتمد ومقفل", "Approved and locked")
                 : t("مسودة للمراجعة", "Draft for review")}
@@ -399,33 +443,58 @@ export function PayrollClosing({
           </p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
-              [t("الموظفون", "Employees"), run.employees],
-              [t("صفوف تحتاج مراجعة", "Rows to review"), run.unresolved],
               [
-                t("خصم الغياب والتأخير", "Attendance deductions"),
-                money(
-                  (run.totals.absence ?? 0) + (run.totals.lateness ?? 0),
+                t("استحقاق الأساسي", "Basic entitlement"),
+                payrollMoney(run.totals.gross, lang),
+              ],
+              [
+                t("الزيادات", "Additions"),
+                payrollMoney(run.totals.addition, lang),
+              ],
+              [
+                t("إجمالي الخصومات", "Total deductions"),
+                payrollMoney(
+                  (run.totals.absence ?? 0) +
+                    (run.totals.lateness ?? 0) +
+                    run.totals.administrative,
                   lang,
                 ),
               ],
               [
-                t(
-                  run.status === "draft"
-                    ? "صافي الأساسي المبدئي"
-                    : "صافي الأساسي",
-                  run.status === "draft"
-                    ? "Provisional net basic"
-                    : "Net basic",
-                ),
-                money(run.totals.net, lang),
+                run.status === "draft"
+                  ? t("صافي المستحق المبدئي", "Provisional net entitlement")
+                  : t("صافي المستحق المعتمد", "Approved net entitlement"),
+                payrollMoney(run.totals.net, lang),
               ],
-            ].map(([label, value]) => (
-              <div key={String(label)} className="rounded-xl bg-slate-50 p-3">
-                <span className="block text-xs text-ink-muted">{label}</span>
-                <strong>{value}</strong>
+            ].map(([name, value], i) => (
+              <div
+                key={name}
+                className={
+                  "rounded-xl p-4 " +
+                  (i === 3
+                    ? "bg-[#103D5D] text-white"
+                    : "bg-slate-50 text-navy")
+                }
+              >
+                <span
+                  className={
+                    "block text-xs " +
+                    (i === 3 ? "text-white/80" : "text-ink-muted")
+                  }
+                >
+                  {name}
+                </span>
+                <strong className="mt-2 block text-xl tabular-nums">
+                  {value}
+                </strong>
               </div>
             ))}
           </div>
+          <p className="text-sm text-ink-muted">
+            {run.employees} {t("موظفًا داخل المسير", "included employees")} ·{" "}
+            {run.excluded} {t("مستبعدين", "excluded")} · {run.unresolved}{" "}
+            {t("صفوف تحتاج مراجعة", "rows to review")}
+          </p>
           {approving && (
             <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4">
               <p>
@@ -472,21 +541,23 @@ export function PayrollClosing({
             onChange={(e) => setQ(e.target.value)}
           />
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-sm">
-              <thead>
+            <table className="w-full min-w-[850px] text-sm">
+              <caption className="sr-only">
+                {t("كشف رواتب", "Payroll statement")}{" "}
+                {payrollMonth(run.period, lang)}
+              </caption>
+              <thead className="bg-slate-50">
                 <tr>
                   {[
                     t("الموظف", "Employee"),
-                    t("الأساسي", "Base"),
-                    t("أيام الغياب", "Absences"),
-                    t("جزاء التأخير", "Late penalty days"),
-                    t("إجمالي الخصم", "Total deductions"),
-                    t("صافي الأساسي", "Net basic"),
-                    t("المراجعة", "Review"),
-                    "",
-                  ].map((x, i) => (
-                    <th key={i} className="p-2 text-start">
-                      {x}
+                    t("استحقاق الأساسي", "Basic entitlement"),
+                    t("الزيادات", "Additions"),
+                    t("الخصومات", "Deductions"),
+                    t("صافي المستحق", "Net entitlement"),
+                    t("حالة المراجعة", "Review status"),
+                  ].map((h) => (
+                    <th key={h} className="p-3 text-start">
+                      {h}
                     </th>
                   ))}
                 </tr>
@@ -503,43 +574,62 @@ export function PayrollClosing({
                       key={r.employeeCode}
                       className={
                         "border-t border-surface-line " +
-                        (r.excluded ? "opacity-50" : "")
+                        (r.excluded ? "opacity-60" : "hover:bg-sky-50/50")
                       }
                     >
-                      <td className="p-2">
-                        <b>{r.name}</b>
-                        <small className="block">
+                      <td className="p-3">
+                        <button
+                          type="button"
+                          className="text-start font-bold text-[#1763A0] underline-offset-4 hover:underline"
+                          aria-label={
+                            t("تفاصيل راتب ", "Salary details for ") + r.name
+                          }
+                          onClick={() => setEdit({ ...r })}
+                        >
+                          {r.name}
+                        </button>
+                        <small className="mt-1 block text-ink-muted">
                           #{r.employeeCode} · {r.department}
                         </small>
                       </td>
-                      <td className="p-2">{money(r.baseSalary, lang)}</td>
-                      <td className="p-2">{r.absenceDays}</td>
-                      <td className="p-2">{r.latePenaltyDays}</td>
-                      <td className="p-2">
-                        {money(
-                          (r.amounts.absence ?? 0) +
-                            (r.amounts.lateness ?? 0) +
-                            r.administrativeDeduction,
-                          lang,
-                        )}
+                      <td className="p-3 tabular-nums">
+                        {r.excluded ? "—" : payrollMoney(r.amounts.gross, lang)}
                       </td>
-                      <td className="p-2">
-                        {r.excluded ? "—" : money(r.amounts.net, lang)}
-                      </td>
-                      <td className="p-2">
+                      <td className="p-3 tabular-nums">
                         {r.excluded
-                          ? t("مستبعد", "Excluded")
-                          : r.problems.length
-                            ? r.problems.map((p) => label(p)).join(" · ")
-                            : t("تمت المراجعة", "Reviewed")}
+                          ? "—"
+                          : payrollMoney(r.amounts.addition, lang)}
                       </td>
-                      <td className="p-2">
-                        <button
-                          className="btn-ghost btn-sm"
-                          onClick={() => setEdit({ ...r })}
+                      <td className="p-3 tabular-nums">
+                        {r.excluded
+                          ? "—"
+                          : payrollMoney(
+                              (r.amounts.absence ?? 0) +
+                                (r.amounts.lateness ?? 0) +
+                                r.administrativeDeduction,
+                              lang,
+                            )}
+                      </td>
+                      <td className="p-3 font-bold tabular-nums text-navy">
+                        {r.excluded ? "—" : payrollMoney(r.amounts.net, lang)}
+                      </td>
+                      <td className="p-3">
+                        <span
+                          className={
+                            "rounded-full px-2 py-1 text-xs font-semibold " +
+                            (r.excluded
+                              ? "bg-slate-100 text-slate-600"
+                              : r.problems.length
+                                ? "bg-amber-50 text-amber-800"
+                                : "bg-emerald-50 text-emerald-800")
+                          }
                         >
-                          {t("التفاصيل", "Details")}
-                        </button>
+                          {r.excluded
+                            ? t("مستبعد", "Excluded")
+                            : r.problems.length
+                              ? t("يحتاج مراجعة", "Needs review")
+                              : t("تمت المراجعة", "Reviewed")}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -551,137 +641,176 @@ export function PayrollClosing({
               open
               width="xl"
               onClose={() => setEdit(null)}
-              title={t("مراجعة صف الراتب", "Review payroll row")}
+              title={t("تفاصيل راتب الموظف", "Employee salary statement")}
             >
               <section className="space-y-3 p-2">
-                <h4 className="font-bold">
-                  {edit.name} · #{edit.employeeCode}
-                </h4>
+                <PayrollStatement
+                  row={
+                    run.rows.find((r) => r.employeeCode === edit.employeeCode)!
+                  }
+                  run={run}
+                  lang={lang}
+                />
+                {edit.problems.length > 0 && (
+                  <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                    <b>{t("مطلوب قبل اعتماد المبلغ:", "Before approval:")}</b>{" "}
+                    {edit.problems.map((p) => label(p)).join(" · ")}
+                  </div>
+                )}
                 <p className="text-sm text-amber-700">
-                  {edit.issues.map((i) => labels[i] ?? i).join(" · ")}
+                  {edit.issues.map((i) => label(i)).join(" · ")}
                 </p>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {[
-                    ["baseSalary", t("الأساسي EGP", "Base EGP")],
-                    [
-                      "payableDays",
-                      t("أيام الاستحقاق من ٣٠", "Payable days out of 30"),
-                    ],
-                    [
-                      "absenceDays",
-                      t("أيام الغياب غير المبرر", "Unexcused absence days"),
-                    ],
-                    [
-                      "latePenaltyDays",
-                      t("جزاء التأخير بالأيام", "Late penalty days"),
-                    ],
-                    ["addition", t("زيادة يدوية EGP", "Manual addition EGP")],
-                    [
-                      "administrativeDeduction",
-                      t("خصم إداري EGP", "Administrative deduction EGP"),
-                    ],
-                  ].map(([key, label]) => (
-                    <label key={key} className="text-sm">
-                      {label}
-                      <input
-                        aria-label={label}
-                        className="field mt-1"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={
-                          edit[key as keyof Row] === null
-                            ? ""
-                            : String(edit[key as keyof Row])
-                        }
-                        disabled={!canManage || run.status !== "draft" || busy}
-                        onChange={(e) =>
-                          setEdit({
-                            ...edit,
-                            [key]:
-                              e.target.value === ""
-                                ? null
-                                : Number(e.target.value),
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-                <label className="block text-sm">
-                  {t("سبب المراجعة أو التعديل", "Review or adjustment reason")}
-                  <textarea
-                    className="field mt-1"
-                    value={edit.reason}
-                    disabled={!canManage || run.status !== "draft" || busy}
-                    onChange={(e) =>
-                      setEdit({ ...edit, reason: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="me-4 inline-flex gap-2">
-                  <input
-                    type="checkbox"
-                    checked={edit.reviewed}
-                    disabled={!canManage || run.status !== "draft" || busy}
-                    onChange={(e) =>
-                      setEdit({ ...edit, reviewed: e.target.checked })
-                    }
-                  />
-                  {t(
-                    "راجعت الراتب والحضور والاستثناءات",
-                    "Reviewed salary, attendance and exceptions",
-                  )}
-                </label>
-                <label className="inline-flex gap-2">
-                  <input
-                    type="checkbox"
-                    checked={edit.excluded}
-                    disabled={!canManage || run.status !== "draft" || busy}
-                    onChange={(e) =>
-                      setEdit({ ...edit, excluded: e.target.checked })
-                    }
-                  />
-                  {t("استبعاد من الكشف مع سبب", "Exclude with a reason")}
-                </label>
-                <div className="flex gap-2">
-                  {canManage && run.status === "draft" && (
-                    <button
-                      className="btn-primary btn-sm"
-                      disabled={busy}
-                      onClick={() =>
-                        void call(() =>
-                          api.patch<Run>(
-                            "/hr/payroll/closings/" +
-                              encodeURIComponent(run.id),
-                            {
-                              revision: run.revision,
-                              employeeCode: edit.employeeCode,
-                              baseSalary: edit.baseSalary,
-                              payableDays: edit.payableDays,
-                              absenceDays: edit.absenceDays,
-                              latePenaltyDays: edit.latePenaltyDays,
-                              addition: edit.addition,
-                              administrativeDeduction:
-                                edit.administrativeDeduction,
-                              reason: edit.reason,
-                              reviewed: edit.reviewed,
-                              excluded: edit.excluded,
-                            },
-                          ),
-                        )
-                      }
-                    >
-                      {t("حفظ المراجعة", "Save review")}
-                    </button>
-                  )}
-                  <button
-                    className="btn-ghost btn-sm"
-                    onClick={() => setEdit(null)}
-                  >
-                    {t("إغلاق", "Close")}
-                  </button>
-                </div>
+                {canManage && run.status === "draft" && (
+                  <details className="rounded-xl border border-surface-line p-4">
+                    <summary className="cursor-pointer font-semibold text-navy">
+                      {t(
+                        "مراجعة أو تعديل الحساب",
+                        "Review or adjust calculation",
+                      )}
+                    </summary>
+                    <div className="mt-4 space-y-3">
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        {[
+                          ["baseSalary", t("الأساسي EGP", "Base EGP")],
+                          [
+                            "payableDays",
+                            t("أيام الاستحقاق من ٣٠", "Payable days out of 30"),
+                          ],
+                          [
+                            "absenceDays",
+                            t(
+                              "أيام الغياب غير المبرر",
+                              "Unexcused absence days",
+                            ),
+                          ],
+                          [
+                            "latePenaltyDays",
+                            t("جزاء التأخير بالأيام", "Late penalty days"),
+                          ],
+                          [
+                            "addition",
+                            t("زيادة يدوية EGP", "Manual addition EGP"),
+                          ],
+                          [
+                            "administrativeDeduction",
+                            t("خصم إداري EGP", "Administrative deduction EGP"),
+                          ],
+                        ].map(([key, label]) => (
+                          <label key={key} className="text-sm">
+                            {label}
+                            <input
+                              aria-label={label}
+                              className="field mt-1"
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={
+                                edit[key as keyof Row] === null
+                                  ? ""
+                                  : String(edit[key as keyof Row])
+                              }
+                              disabled={
+                                !canManage || run.status !== "draft" || busy
+                              }
+                              onChange={(e) =>
+                                setEdit({
+                                  ...edit,
+                                  [key]:
+                                    e.target.value === ""
+                                      ? null
+                                      : Number(e.target.value),
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <label className="block text-sm">
+                        {t(
+                          "سبب المراجعة أو التعديل",
+                          "Review or adjustment reason",
+                        )}
+                        <textarea
+                          className="field mt-1"
+                          value={edit.reason}
+                          disabled={
+                            !canManage || run.status !== "draft" || busy
+                          }
+                          onChange={(e) =>
+                            setEdit({ ...edit, reason: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label className="me-4 inline-flex gap-2">
+                        <input
+                          type="checkbox"
+                          checked={edit.reviewed}
+                          disabled={
+                            !canManage || run.status !== "draft" || busy
+                          }
+                          onChange={(e) =>
+                            setEdit({ ...edit, reviewed: e.target.checked })
+                          }
+                        />
+                        {t(
+                          "راجعت الراتب والحضور والاستثناءات",
+                          "Reviewed salary, attendance and exceptions",
+                        )}
+                      </label>
+                      <label className="inline-flex gap-2">
+                        <input
+                          type="checkbox"
+                          checked={edit.excluded}
+                          disabled={
+                            !canManage || run.status !== "draft" || busy
+                          }
+                          onChange={(e) =>
+                            setEdit({ ...edit, excluded: e.target.checked })
+                          }
+                        />
+                        {t("استبعاد من الكشف مع سبب", "Exclude with a reason")}
+                      </label>
+                      <div className="flex gap-2">
+                        {canManage && run.status === "draft" && (
+                          <button
+                            className="btn-primary btn-sm"
+                            disabled={busy}
+                            onClick={() =>
+                              void call(() =>
+                                api.patch<Run>(
+                                  "/hr/payroll/closings/" +
+                                    encodeURIComponent(run.id),
+                                  {
+                                    revision: run.revision,
+                                    employeeCode: edit.employeeCode,
+                                    baseSalary: edit.baseSalary,
+                                    payableDays: edit.payableDays,
+                                    absenceDays: edit.absenceDays,
+                                    latePenaltyDays: edit.latePenaltyDays,
+                                    addition: edit.addition,
+                                    administrativeDeduction:
+                                      edit.administrativeDeduction,
+                                    reason: edit.reason,
+                                    reviewed: edit.reviewed,
+                                    excluded: edit.excluded,
+                                  },
+                                ),
+                              )
+                            }
+                          >
+                            {t("حفظ المراجعة", "Save review")}
+                          </button>
+                        )}
+                        <button
+                          className="btn-ghost btn-sm"
+                          onClick={() => setEdit(null)}
+                        >
+                          {t("إغلاق", "Close")}
+                        </button>
+                      </div>
+                    </div>
+                  </details>
+                )}
                 <details>
                   <summary>
                     {t("تفاصيل الحضور المحفوظة", "Saved attendance evidence")}
