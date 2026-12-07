@@ -160,4 +160,5 @@ export const DOCUMENT_LABEL: Record<string, Localised> = {
   contract: { ar: 'العقد', en: 'Contract' },
   application: { ar: 'طلب التوظيف', en: 'Application form' },
   cv: { ar: 'السيرة الذاتية', en: 'CV' },
+  socialInsurance: { ar: 'برنت التأمينات', en: 'Social insurance record' },
 };

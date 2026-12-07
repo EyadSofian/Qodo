@@ -106,7 +106,10 @@ export function ImportsSection({ view }: { view: SettingsView }) {
       const result = await api.upload<{ dataset: DatasetMeta; migration?: { created: number; existing: number } | null }>(`/hr/imports/${source}`, file);
       invalidateHR();
       const migrated = result.migration ? t(` — رُحّل ${result.migration.created} طلب جديد`, ` — ${result.migration.created} new requests migrated`) : '';
-      push(t(`حُدّث ${result.dataset.label.ar}${migrated}.`, `${result.dataset.label.en} updated${migrated}.`));
+      const summary = result.dataset.summary ?? {};
+      const rows = typeof summary.rows === 'number' ? t(` — ${num(summary.rows, lang)} سجل`, ` — ${num(summary.rows, lang)} rows`) : '';
+      const sectors = summary.sectors ? t(` في ${num(summary.sectors, lang)} قطاع`, ` across ${num(summary.sectors, lang)} sectors`) : '';
+      push(t(`حُدّث ${result.dataset.label.ar}${rows}${sectors}${migrated}.`, `${result.dataset.label.en} updated${rows}${sectors}${migrated}.`));
     } catch (error) {
       push(errorMessage(error, lang), 'bad');
     } finally {

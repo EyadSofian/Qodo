@@ -189,6 +189,7 @@ const FIELD_LABELS: Record<string, { ar: string; en: string }> = {
   nameArabic: { ar: 'الاسم بالعربي', en: 'Arabic name' },
   nameEnglish: { ar: 'الاسم بالإنجليزي', en: 'English name' },
   title: { ar: 'المسمى الوظيفي', en: 'Job title' },
+  sector: { ar: 'القطاع', en: 'Sector' },
   department: { ar: 'القسم', en: 'Department' },
   directManager: { ar: 'المدير المباشر', en: 'Direct manager' },
   workType: { ar: 'نوع العمل', en: 'Work type' },
@@ -207,7 +208,7 @@ const FIELD_LABELS: Record<string, { ar: string; en: string }> = {
   bankAccount: { ar: 'رقم الحساب', en: 'Account number' },
 };
 const SECTION_FIELDS: Record<EditSection, string[]> = {
-  master: ['nameArabic', 'nameEnglish', 'title', 'department', 'directManager', 'workType', 'companyEmail', 'mobile'],
+  master: ['nameArabic', 'nameEnglish', 'title', 'sector', 'department', 'directManager', 'workType', 'companyEmail', 'mobile'],
   payroll: ['baseSalary', 'kpiAmount', 'totalSalary'],
   insurance: ['insuredSalary', 'subscriptionSalary', 'employeeShare', 'employerShare', 'monthlyTax'],
   bank: ['bankName', 'bankStatus', 'bankAccount'],

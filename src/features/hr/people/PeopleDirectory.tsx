@@ -34,6 +34,7 @@ export function PeopleDirectory() {
   const { data, error, loading, reload } = useHRQuery<PeopleData>(hrApi.people);
   const status = params.get('status') ?? 'active';
   const department = params.get('department') ?? '';
+  const sector = params.get('sector') ?? '';
   const location = params.get('location') ?? '';
   const q = params.get('q') ?? '';
   const title = params.get('title') ?? '';
@@ -54,6 +55,7 @@ export function PeopleDirectory() {
     const employees = data?.employees ?? [];
     return {
       departments: [...new Set(employees.map((employee) => employee.department || employee.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')),
+      sectors: [...new Set(employees.map((employee) => employee.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')),
       locations: [...new Set(employees.map((employee) => employee.location).filter(Boolean) as string[])].sort(),
     };
   }, [data]);
@@ -64,6 +66,7 @@ export function PeopleDirectory() {
     const month = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }).slice(0, 7);
     return (data?.employees ?? [])
       .filter((employee) => status === 'all' || employee.status === status)
+      .filter((employee) => !sector || employee.sector === sector)
       .filter((employee) => !department || (employee.department || employee.sector) === department)
       .filter((employee) => !location || employee.location === location)
       .filter((employee) => !needle || normaliseSearch(`${employee.employeeCode} ${employee.nameArabic} ${employee.nameEnglish} ${employee.companyEmail}`).includes(needle))
@@ -73,7 +76,7 @@ export function PeopleDirectory() {
       .filter((employee) => !source || (employee.source ?? 'hr') === source)
       .filter((employee) => !onLeaveOnly || Boolean(employee.onLeave))
       .map((employee) => ({ ...employee, id: employee.employeeCode }));
-  }, [data, status, department, location, q, title, hiredThisMonth, incompleteDocs, source, onLeaveOnly]);
+  }, [data, status, sector, department, location, q, title, hiredThisMonth, incompleteDocs, source, onLeaveOnly]);
 
   if (error && !data) return <ErrorBlock error={error} onRetry={reload} />;
   if (loading && !data) return <PageSkeleton />;
@@ -92,6 +95,7 @@ export function PeopleDirectory() {
   const chips = [
     hiredThisMonth && { key: 'hired', label: t('معينون هذا الشهر', 'Hired this month') },
     incompleteDocs && { key: 'documents', label: t('مستندات ناقصة', 'Incomplete documents') },
+    sector && { key: 'sector', label: sector },
     department && { key: 'department', label: department },
     location && { key: 'location', label: location },
     source === 'odoo' && { key: 'source', label: t('في Odoo فقط', 'Odoo only') },
@@ -118,6 +122,7 @@ export function PeopleDirectory() {
       ),
     },
     { key: 'title', header: t('المسمى الوظيفي', 'Job title'), sort: (row) => row.title, cell: (row) => <span className="line-clamp-2 text-[12.5px]">{row.title || '—'}</span> },
+    { key: 'sector', header: t('القطاع', 'Sector'), sort: (row) => row.sector, cell: (row) => <span className="hr-bidi text-[12.5px] text-[#5A6C82]">{row.sector || '—'}</span> },
     { key: 'department', header: t('القسم', 'Department'), sort: (row) => row.department || row.sector, cell: (row) => <span className="text-[12.5px] text-[#5A6C82]">{row.department || row.sector || '—'}</span> },
     { key: 'location', header: t('الموقع', 'Location'), sort: (row) => row.location ?? '', cell: (row) => <span className="text-[12.5px] text-[#5A6C82]">{row.location || '—'}</span>, hideOnCard: true },
     { key: 'hired', header: t('التعيين', 'Hired'), sort: (row) => row.hiringDate ?? '', cell: (row) => <span className="whitespace-nowrap text-[12px] text-ink-faint">{date(row.hiringDate, lang)}</span>, hideOnCard: true },
@@ -192,12 +197,16 @@ export function PeopleDirectory() {
       )}
 
       <Card padded={false} className="p-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div className="relative">
             <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
             <input className="field !py-2 ps-9" value={q} onChange={(event) => set('q', event.target.value)} placeholder={t('الاسم أو كود الموظف…', 'Name or employee code…')} aria-label={t('بحث', 'Search')} />
           </div>
           <input className="field !py-2" value={title} onChange={(event) => set('title', event.target.value)} placeholder={t('المسمى الوظيفي…', 'Job title…')} aria-label={t('المسمى الوظيفي', 'Job title')} />
+          <select className="field !py-2" value={sector} onChange={(event) => set('sector', event.target.value)} aria-label={t('القطاع', 'Sector')}>
+            <option value="">{t('كل القطاعات', 'All sectors')}</option>
+            {options.sectors.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
           <select className="field !py-2" value={department} onChange={(event) => set('department', event.target.value)} aria-label={t('القسم', 'Department')}>
             <option value="">{t('كل الأقسام', 'All departments')}</option>
             {options.departments.map((item) => <option key={item} value={item}>{item}</option>)}
@@ -254,6 +263,7 @@ export function PeopleDirectory() {
                     <span className="hr-bidi block truncate text-[12.5px] text-slate-500" title={employee.title}>{employee.title || '—'}</span>
                     <span className="mt-3 flex flex-wrap items-center gap-1.5">
                       {departmentName && <span className="hr-bidi max-w-full truncate rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style={{ color: `rgb(${color})`, backgroundColor: `rgb(${color} / 0.1)` }}>{departmentName}</span>}
+                      {employee.sector && employee.sector !== departmentName && <span className="hr-bidi max-w-full truncate rounded-full bg-white/80 px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-slate-200" title={t('القطاع', 'Sector')}>{employee.sector}</span>}
                       {employee.location && <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-slate-200"><MapPin size={10} aria-hidden="true" />{employee.location}</span>}
                     </span>
                     <span className="mt-auto flex items-center justify-between gap-2 pt-3 text-[11.5px] text-slate-400">

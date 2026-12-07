@@ -19,6 +19,7 @@ const MAX_ROWS_PER_SHEET = 6_000;
 const MAX_COLUMNS_PER_SHEET = 90;
 const EMPTY_TAIL_ROWS = 100;
 const IN_MEMORY_FALLBACK_BYTES = 2 * 1024 * 1024;
+const FULL_READ_RETRY_BYTES = 24 * 1024 * 1024;
 
 export class HRWorkbookError extends Error {
   constructor(code, status = 400, details = null) {
@@ -190,7 +191,8 @@ function asDate(value) {
     return new Date(milliseconds).toISOString().slice(0, 10);
   }
   const text = cleanText(value);
-  if (!text) return null;
+  // A bare 0 / "In-Active" in a date column means "no date" (JS reads "0" as 2000).
+  if (!text || PLACEHOLDER_KEYS.has(headerKey(text))) return null;
   const slash = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (slash) return `${slash[3]}-${slash[2].padStart(2, '0')}-${slash[1].padStart(2, '0')}`;
   const parsed = new Date(text);
@@ -272,7 +274,80 @@ function getFirstMeaningful(row, map, ...aliases) {
 
 function asPhone(value) {
   const phone = asId(value).replace(/\s+/g, '');
+  // The employee database fills unknown phones with 0, 00 or 000.
+  if (phone.replace(/\D/g, '').length < 8) return '';
   return /^1\d{9}$/.test(phone) ? `0${phone}` : phone;
+}
+
+// The employee database writes 0 (or a status word) in cells it has no value
+// for; those placeholders must not become a bank name, an address or a manager.
+const PLACEHOLDER_KEYS = new Set(['0', '00', '000', '-', '--', 'na', 'n a', 'none', 'null', 'in active', 'inactive']);
+
+function asText(value) {
+  const text = cleanText(value);
+  return PLACEHOLDER_KEYS.has(headerKey(text)) ? '' : text;
+}
+
+function asEmail(value) {
+  const text = cleanText(value).toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? text : '';
+}
+
+function firstEmail(row, map, ...aliases) {
+  for (const alias of aliases) {
+    const email = asEmail(get(row, map, alias));
+    if (email) return email;
+  }
+  return '';
+}
+
+/** Excel 0 shows as 1899-12-30, so a birth date that old is "unknown". */
+function asPastDate(value) {
+  const day = asDate(value);
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(day)) && Number(day.slice(0, 4)) < 1920 ? null : day;
+}
+
+/**
+ * A count formatted as a date in Excel (weekly hours 40 shows as 1900-02-08)
+ * reaches the reader as a Date; turn it back into the number in the cell.
+ */
+function asCount(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const serial = (value.getTime() - Date.UTC(1899, 11, 30)) / 86_400_000;
+    // A day-fraction is a duration (8:00 = one third of a day).
+    const count = serial < 1 ? serial * 24 : serial;
+    return Math.round(count * 100) / 100;
+  }
+  const number = asNumber(value);
+  return number === null || number === 0 ? null : number;
+}
+
+// Only all-lowercase words are capitalised, so "WFH" and "Not Applicable" stay.
+const titleCase = (text) => text.replace(/\p{L}+/gu, (word) => (word === word.toLowerCase() ? word[0].toUpperCase() + word.slice(1) : word));
+
+function asWorkType(value) {
+  const text = asText(value);
+  const key = headerKey(text).replace(/\s+/g, '');
+  if (key === 'fulltime') return 'Full Time';
+  if (key === 'parttime') return 'Part Time';
+  if (key === 'freelance') return 'Freelance';
+  return text;
+}
+
+/** "muslim" and "Muslim" are one answer; Arabic text is left as written. */
+function asLabel(value) {
+  const text = asText(value);
+  return /^[a-z\s-]+$/i.test(text) ? titleCase(text) : text;
+}
+
+/**
+ * "رقم تأميني" is a document checklist flag (0/1) in the current employee
+ * database and a real social insurance number in older files.
+ */
+function insuranceColumn(value) {
+  const id = asId(value);
+  if (id === '0' || id === '1' || id === '') return { number: '', onFile: id === '1' };
+  return { number: id, onFile: true };
 }
 
 function rowsAfter(sheet, header) {
@@ -332,47 +407,53 @@ function normalizeMaster(sheets) {
       const employeeCode = asId(get(row, map, 'Emp ID'));
       if (!employeeCode) return null;
       const daysOff = [get(row, map, 'Day off 1'), get(row, map, 'Day off 2')]
-        .map(cleanText)
+        .map(asLabel)
         .filter(Boolean);
+      const insurance = insuranceColumn(get(row, map, 'رقم تأميني', 'Social Insurance Number'));
+      const graduationYear = asNumber(get(row, map, 'Graduation Year'));
       return {
         employeeCode,
         nameEnglish: cleanText(get(row, map, 'Name English')),
-        nameArabic: cleanText(get(row, map, 'Name')),
+        nameArabic: cleanText(get(row, map, 'Name', 'الاسم')),
         nameKeyEnglish: normalizedName(get(row, map, 'Name English')),
-        nameKeyArabic: normalizedName(get(row, map, 'Name')),
-        sector: cleanText(get(row, map, 'Sector')),
-        department: cleanText(get(row, map, 'Department')),
-        title: cleanText(get(row, map, 'Title')),
-        directManager: cleanText(get(row, map, 'Direct Manager')),
+        nameKeyArabic: normalizedName(get(row, map, 'Name', 'الاسم')),
+        sector: asText(get(row, map, 'Sector', 'القطاع')),
+        department: asText(get(row, map, 'Department', 'القسم')),
+        title: asText(get(row, map, 'Title', 'المسمى الوظيفي')),
+        // Newer files carry the manager's name beside their job ("Direct
+        // Manager" = "CEO", "Direct Manager Name" = "Eng-Taha").
+        directManager: asText(get(row, map, 'Direct Manager Name')) || asText(get(row, map, 'Direct Manager')),
+        directManagerTitle: map.has(headerKey('Direct Manager Name')) ? asText(get(row, map, 'Direct Manager')) : '',
         hiringDate: asDate(get(row, map, 'Hiring Date')),
         status: asStatus(get(row, map, 'Employee Status')),
         resignationDate: asDate(get(row, map, 'Resgnation Date', 'Resignation Date')),
-        workType: cleanText(get(row, map, 'Work Type')),
+        workType: asWorkType(get(row, map, 'Work Type')),
         shiftStart: asTime(get(row, map, 'Shift Start')),
         shiftEnd: asTime(get(row, map, 'Shift end')),
-        weeklyHours: asNumber(get(row, map, 'Weekly hours')),
+        weeklyHours: asCount(get(row, map, 'Weekly hours')),
         daysOff,
-        companyEmail: cleanText(getFirstMeaningful(row, map, 'Company Email address', 'Company Email address Form')).toLowerCase(),
-        bankName: cleanText(get(row, map, 'CIB Name')),
-        bankStatus: cleanText(get(row, map, 'CIB Status')),
-        bankAccount: asId(get(row, map, 'CIB Number')),
+        companyEmail: firstEmail(row, map, 'Company Email address', 'Company Email address Form'),
+        bankName: asText(get(row, map, 'CIB Name')),
+        bankStatus: asText(get(row, map, 'CIB Status')),
+        bankAccount: asText(asId(get(row, map, 'CIB Number'))),
         companyPhoneEgypt: asPhone(getFirstMeaningful(row, map, 'company phone number Egypt', 'company phone number Egypt Form')),
         companyPhoneKsa: asPhone(getFirstMeaningful(row, map, 'company phone number KSA', 'company phone number KSA Form')),
-        personalEmail: cleanText(getFirstMeaningful(row, map, 'Personal Mail', 'Personal Mail Form')).toLowerCase(),
+        personalEmail: firstEmail(row, map, 'Personal Mail', 'Personal Mail Form'),
         mobile: asPhone(getFirstMeaningful(row, map, 'Mobile Number', 'Mobile Number Form')),
         nationalId: asId(getFirstMeaningful(row, map, 'National ID', 'National ID Form')),
-        gender: cleanText(get(row, map, 'Gender')),
-        birthDate: asDate(get(row, map, 'Birth Date')),
-        address: cleanText(get(row, map, 'Address')),
-        maritalStatus: cleanText(get(row, map, 'Marital Status')),
+        gender: asLabel(get(row, map, 'Gender')),
+        birthDate: asPastDate(get(row, map, 'Birth Date')),
+        address: asText(get(row, map, 'Address')) || asText(get(row, map, 'Address Form')),
+        maritalStatus: asLabel(get(row, map, 'Marital Status')),
         children: asNumber(get(row, map, 'children')),
-        nationality: cleanText(get(row, map, 'Nationality')),
-        education: cleanText(get(row, map, 'Education')),
-        graduationYear: asNumber(get(row, map, 'Graduation Year')),
-        religion: cleanText(get(row, map, 'Religion')),
-        militaryStatus: cleanText(get(row, map, 'Military Status')),
-        socialInsuranceNumber: asId(get(row, map, 'رقم تأميني')),
+        nationality: asLabel(get(row, map, 'Nationality')),
+        education: asText(get(row, map, 'Education')),
+        graduationYear: graduationYear && graduationYear > 1900 ? graduationYear : null,
+        religion: asLabel(get(row, map, 'Religion')),
+        militaryStatus: asLabel(get(row, map, 'Military Status')),
+        socialInsuranceNumber: insurance.number,
         documents: {
+          socialInsurance: insurance.onFile,
           id: Boolean(asNumber(get(row, map, 'ID'))),
           photo: Boolean(asNumber(get(row, map, 'Photo'))),
           graduation: Boolean(asNumber(get(row, map, 'Graduation'))),
@@ -384,7 +465,7 @@ function normalizeMaster(sheets) {
           contract: Boolean(asNumber(get(row, map, 'Contract'))),
           application: Boolean(asNumber(get(row, map, 'Applcation'))),
           cv: Boolean(asNumber(get(row, map, 'CV'))),
-          collectionStatus: cleanText(get(row, map, 'Document Collection')),
+          collectionStatus: asText(get(row, map, 'Document Collection')),
           completionRate: asNumber(get(row, map, 'Document Rate')),
         },
       };
@@ -397,6 +478,8 @@ function normalizeMaster(sheets) {
       rows: employees.length,
       active: employees.filter((employee) => employee.status === 'active').length,
       inactive: employees.filter((employee) => employee.status === 'inactive').length,
+      sectors: new Set(employees.map((employee) => employee.sector).filter(Boolean)).size,
+      withSector: employees.filter((employee) => employee.sector).length,
     },
     warnings: duplicateIds(employees, 'employeeCode').map((id) => ({ code: 'duplicate_employee_code', id })),
   };
@@ -814,8 +897,19 @@ export async function parseHRWorkbook(bytes, requestedSource = 'auto') {
   if (requestedSource !== 'auto' && !HR_IMPORT_SOURCES.includes(requestedSource)) {
     throw new HRWorkbookError('hr_source_invalid');
   }
-  const sheets = await readHRWorkbook(bytes);
-  const detectedSource = detectHRSource(sheets);
+  let sheets = await readHRWorkbook(bytes);
+  let detectedSource;
+  try {
+    detectedSource = detectHRSource(sheets);
+  } catch (error) {
+    // A full employee database with photos or many sheets passes the 2 MB
+    // in-memory limit, and the streaming reader then loses text cells kept in
+    // sharedStrings.xml — the headers vanish. Retry once with the full reader.
+    const size = Buffer.isBuffer(bytes) ? bytes.length : Buffer.byteLength(bytes ?? []);
+    if (size <= IN_MEMORY_FALLBACK_BYTES || size > FULL_READ_RETRY_BYTES) throw error;
+    sheets = await readSmallWorkbook(Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes));
+    detectedSource = detectHRSource(sheets);
+  }
   if (requestedSource !== 'auto' && requestedSource !== detectedSource) {
     throw new HRWorkbookError('hr_source_mismatch', 409, { requestedSource, detectedSource });
   }
