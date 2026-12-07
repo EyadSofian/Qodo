@@ -1,0 +1,17 @@
+{
+  "$schema": "https://railway.app/railway.schema.json",
+  "//": "Qodo Chat as its own Railway service (docs/QODO_CHAT.md §٤). Point the service's Config-as-code path at /railway.chat.json; the workspace service keeps /railway.json.",
+  "//1": "Same install as railway.json, for the same two reasons: npm ci cannot delete the in-use node_modules/.cache mount, and the build tools live in devDependencies.",
+  "build": {
+    "builder": "NIXPACKS",
+    "buildCommand": "npm install --include=dev --no-audit --no-fund && npm run build:chat",
+    "watchPatterns": ["src/chat/**", "server/chat/**", "shared/chat/**", "tailwind.config.js", "tailwind.chat.config.js", "vite.chat.config.ts", "package.json", "package-lock.json", "railway.chat.json"]
+  },
+  "deploy": {
+    "startCommand": "npm run start:chat",
+    "healthcheckPath": "/api/health",
+    "healthcheckTimeout": 100,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 10
+  }
+}
