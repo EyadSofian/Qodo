@@ -13,7 +13,7 @@
  */
 
 /** `prefix*` matches a path prefix; anything else must match exactly. */
-const matches = (path, patterns) =>
+export const matches = (path, patterns) =>
   patterns.some((pattern) => (pattern.endsWith('*') ? path.startsWith(pattern.slice(0, -1)) : path === pattern));
 
 export const SECTIONS = {
@@ -239,6 +239,12 @@ export function filterListing(scopes, toolName, data) {
   if (toolName === 'insights_list_surfaces' && Array.isArray(data.surfaces)) {
     return { ...data, surfaces: data.surfaces.filter((surface) => surfaceAllowed(scopes, surface.id, '')) };
   }
+  return filterEndpoints(data, keep);
+}
+
+/** Keeps only the endpoints `keep(path)` accepts, in any of the listing shapes the dashboards answer with. */
+export function filterEndpoints(data, keep) {
+  if (!data || typeof data !== 'object') return data;
   if (Array.isArray(data.endpoints)) {
     const endpoints = data.endpoints.filter((entry) => keep(typeof entry === 'string' ? entry : entry.path));
     return { ...data, endpoints, count: endpoints.length };

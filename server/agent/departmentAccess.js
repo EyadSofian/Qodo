@@ -1,89 +1,149 @@
 /**
  * What of the dashboards behind the gateway a non-admin may read through the agent.
  *
- * Insights Hub, Mobde3 and BiBo are reached with one shared service token, not
- * as the person, so the agent gave them to admins only — and a sales manager
- * had no way to ask "who is on target" or "why are we losing deals", nor a
- * marketing manager "how is our organic reach". This is the narrow slice a
- * department needs, enforced here in code (not only in the prompt):
+ * Insights Hub and Mobde3 are reached with one shared service token, not as the
+ * person, so the agent itself decides what each person may read — by their
+ * department, the same way the company already divides the work. No per-person
+ * keys and no home-screen app tiles: a marketing person whose workspace does
+ * not show the Insights Hub tile is still in marketing.
  *
- *   sales      insights_read on the sales screens
- *   marketing  insights_read on the marketing screens, and Mobde3's read tools
+ *   sales      Insights Hub: leads and CRM, Lost, teams and targets, sales,
+ *              collections, courses and pricing (never the P&L)
+ *   marketing  Insights Hub: ads, campaigns, creatives, website, organic and
+ *              social, media plan and buyers, attribution;
+ *              Mobde3: analytics, posts, calendar, content and competitors
+ *   both       the overview, courses, year-on-year and weekend screens
  *
- * Both are for people who manage a team (who assign or review its work — the
- * same rule as the team check-ins screen), because those screens rank and
- * compare colleagues; and both need the person to be able to open the
- * dashboard's app (as for insights_metrics). Never offered to a non-admin, whatever the department:
- * raw rows (insights_get / *_get / list_endpoints), accounting and P&L
- * (customer names), BiBo (monitoring individual employees), content files, and
- * anything that writes or refreshes. Admins keep everything.
+ * The sections are the same ones MCP keys use (../mcpScopes.js), enforced here
+ * in code, not only in the prompt: a listing is narrowed to them, and a read
+ * outside them is refused even if the model asks for it. Never for a
+ * non-admin, whatever the department: anything that writes or refreshes, BiBo
+ * (monitoring individual employees), the P&L, Mobde3's team and settings, and
+ * the dashboards' whole-app search. Admins keep everything; other departments
+ * get nothing from the gateway (their own Qodo tools are untouched).
  */
 
-import { PERMISSIONS, can, canOpenApp } from '../../shared/permissions.js';
 import { RAW_RESULT } from '../mcp.js';
+import { SECTIONS, filterEndpoints, matches, pathAllowed } from '../mcpScopes.js';
 
-const SALES_SURFACES = ['overview', 'leads', 'lost', 'teams', 'courses', 'quarter_leads_review', 'yoy', 'weekend'];
-const MARKETING_SURFACES = ['overview', 'campaigns', 'ads', 'website', 'organic', 'social_media', 'media_buyers', 'media_plan', 'acquisition_performance', 'attribution', 'courses', 'weekend', 'yoy'];
+/** The sections of each dashboard a department reads. */
+export const DEPARTMENT_SCOPES = {
+  sales: { insights: ['crm', 'sales'], pulse: [] },
+  marketing: { insights: ['marketing'], pulse: ['analytics', 'calendar', 'content'] },
+};
+
+/** Screens both departments live in. */
+const COMMON = {
+  paths: ['/api/overview', '/api/overview-revenue-source', '/api/courses', '/api/agent-course-*', '/api/products', '/api/yoy', '/api/weekend'],
+  surfaces: ['overview', 'courses', 'yoy', 'weekend'],
+};
+
+/** Mobde3 tools a marketing person may use: reads only (no drafts, no media files). */
 const MOBDE3_READS = ['pulse_overview', 'pulse_list_posts', 'pulse_calendar', 'pulse_alerts', 'pulse_website'];
 
-export const SURFACES_BY_DEPARTMENT = { sales: SALES_SURFACES, marketing: MARKETING_SURFACES };
+const scopesOf = (user) => (user?.role === 'admin' ? null : DEPARTMENT_SCOPES[user?.department] ?? null);
+const cleanPath = (endpoint) => String(endpoint ?? '').trim().split('?')[0].replace(/\/+$/, '');
 
-/** The Insights Hub surfaces this person may read through the agent (admins: all). */
+/** The Insights Hub surfaces this person may read through the agent (admins: null = all). */
 export function allowedSurfaces(user) {
-  if (user?.role === 'admin') return null; // everything
-  if (!canOpenApp(user, 'insights')) return [];
-  const manages = can(user, PERMISSIONS.TASKS_ASSIGN) || can(user, PERMISSIONS.TASKS_REVIEW);
-  return manages ? SURFACES_BY_DEPARTMENT[user?.department] ?? [] : [];
+  if (user?.role === 'admin') return null;
+  const scopes = scopesOf(user);
+  if (!scopes?.insights?.length) return [];
+  const own = scopes.insights.flatMap((id) => SECTIONS.insights[id]?.surfaces ?? []).filter((surface) => !surface.includes('/'));
+  return [...new Set([...COMMON.surfaces, ...own])];
 }
 
-const refuse = (surface, allowed) => {
-  throw new Error(`لا تملك صلاحية قراءة شاشة «${surface}» عن طريق المساعد. المتاح لقسمك: ${allowed.join('، ')}.`);
+/**
+ * One line for the system prompt: what this person reads through the agent
+ * because of their department, whatever their home screen shows — otherwise
+ * the model sees "apps: Tasks" and tells a marketing person it cannot read
+ * Mobde3, with the tools right there.
+ */
+export function departmentReach(user) {
+  if (user?.role === 'admin') return null;
+  const scopes = scopesOf(user);
+  if (!scopes) return null;
+  const parts = [];
+  if (scopes.insights.length) parts.push(`Insights Hub — ${['overview', ...scopes.insights.map((id) => SECTIONS.insights[id].en)].join('; ')} (screens: ${allowedSurfaces(user).join(', ')})`);
+  if (scopes.pulse.length) parts.push(`Mobde3 — ${scopes.pulse.map((id) => SECTIONS.pulse[id].en).join('; ')}`);
+  return parts.join(' | ');
+}
+
+/** Whether this person may read one endpoint of a dashboard ('insights' or 'pulse') through the agent. */
+export function departmentMayRead(user, app, endpoint) {
+  if (user?.role === 'admin') return true;
+  const scopes = scopesOf(user);
+  const sections = scopes?.[app];
+  if (!sections?.length) return false;
+  const path = cleanPath(endpoint);
+  if (pathAllowed({ [app]: sections }, app, path)) return true;
+  return app === 'insights' && matches(path, COMMON.paths);
+}
+
+const refuse = (what, allowed) => {
+  throw new Error(`لا تملك صلاحية قراءة «${what}» عن طريق المساعد — خارج نطاق قسمك.${allowed ? ` المتاح لقسمك: ${allowed}.` : ''}`);
 };
+
+/** Rewrites the JSON inside a gateway answer; leaves anything else as it was. */
+async function rewrite(result, change) {
+  const raw = result?.[RAW_RESULT];
+  try {
+    const parsed = JSON.parse((raw?.content ?? []).map((part) => part.text ?? '').join(''));
+    return { [RAW_RESULT]: { ...raw, content: [{ type: 'text', text: JSON.stringify(change(parsed)) }] } };
+  } catch {
+    return result;
+  }
+}
 
 /**
  * The gateway tools this non-admin may use, wrapped so the limits hold even if
  * the model asks for more than it was offered.
  */
 export function departmentGatewayTools(user, gateway) {
-  const surfaces = allowedSurfaces(user);
-  if (!surfaces || !surfaces.length) return [];
+  const scopes = scopesOf(user);
+  if (!scopes) return [];
   const byName = new Map(gateway.map((definition) => [definition.name, definition]));
   const out = [];
+  const wrap = (name, run, extra = {}) => {
+    const definition = byName.get(name);
+    if (definition) out.push({ ...definition, ...extra, run: (args, ctx) => run(definition, args ?? {}, ctx) });
+  };
 
-  const list = byName.get('insights_list_surfaces');
-  if (list) {
-    out.push({
-      ...list,
-      run: async (args, ctx) => {
-        const result = await list.run(args, ctx);
-        const raw = result?.[RAW_RESULT];
-        try {
-          const parsed = JSON.parse((raw?.content ?? []).map((part) => part.text ?? '').join(''));
-          if (!Array.isArray(parsed?.surfaces)) return result;
-          // Narrow the listing to this department's surfaces.
-          parsed.surfaces = parsed.surfaces.filter((surface) => surfaces.includes(surface.id));
-          return { [RAW_RESULT]: { ...raw, content: [{ type: 'text', text: JSON.stringify(parsed) }] } };
-        } catch {
-          return result; // the read itself is still limited below
-        }
+  if (scopes.insights.length) {
+    const surfaces = allowedSurfaces(user);
+    wrap('insights_list_surfaces', async (definition, args, ctx) =>
+      rewrite(await definition.run(args, ctx), (data) =>
+        Array.isArray(data?.surfaces) ? { ...data, surfaces: data.surfaces.filter((surface) => surfaces.includes(surface.id)) } : data
+      )
+    );
+    wrap(
+      'insights_read',
+      async (definition, args, ctx) => {
+        const surface = String(args.surface ?? '');
+        if (!surfaces.includes(surface)) refuse(`شاشة ${surface}`, surfaces.join('، '));
+        if (surface === 'accounting' && /profit/i.test(String(args.view ?? ''))) refuse('الأرباح والخسائر (P&L)');
+        return definition.run(args, ctx);
       },
+      { description: `${byName.get('insights_read')?.description ?? ''} Screens for this person: ${surfaces.join(', ')}.` }
+    );
+    wrap('insights_list_endpoints', async (definition, args, ctx) =>
+      rewrite(await definition.run(args, ctx), (data) => filterEndpoints(data, (path) => departmentMayRead(user, 'insights', path)))
+    );
+    wrap('insights_get', async (definition, args, ctx) => {
+      if (!departmentMayRead(user, 'insights', args.endpoint)) refuse(cleanPath(args.endpoint) || 'هذه الصفحة');
+      return definition.run(args, ctx);
     });
   }
 
-  const read = byName.get('insights_read');
-  if (read) {
-    out.push({
-      ...read,
-      description: `${read.description} Your screens: ${surfaces.join(', ')}.`,
-      run: async (args, ctx) => {
-        if (!surfaces.includes(String(args?.surface ?? ''))) refuse(String(args?.surface ?? ''), surfaces);
-        return read.run(args, ctx);
-      },
+  if (scopes.pulse.length) {
+    for (const name of MOBDE3_READS) wrap(name, (definition, args, ctx) => definition.run(args, ctx));
+    wrap('pulse_list_endpoints', async (definition, args, ctx) =>
+      rewrite(await definition.run(args, ctx), (data) => filterEndpoints(data, (path) => departmentMayRead(user, 'pulse', path)))
+    );
+    wrap('pulse_get', async (definition, args, ctx) => {
+      if (!departmentMayRead(user, 'pulse', args.endpoint)) refuse(cleanPath(args.endpoint) || 'هذه الصفحة');
+      return definition.run(args, ctx);
     });
-  }
-
-  if (user.department === 'marketing') {
-    for (const name of MOBDE3_READS) if (byName.has(name)) out.push(byName.get(name));
   }
   return out;
 }

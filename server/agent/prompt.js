@@ -7,6 +7,7 @@
 
 import { find } from '../store.js';
 import { PERMISSIONS, can, canOpenApp, permissionsFor } from '../../shared/permissions.js';
+import { departmentReach } from './departmentAccess.js';
 import { DEPARTMENTS } from '../../shared/departments.js';
 import { calendarFacts } from '../../shared/periods.js';
 
@@ -47,10 +48,10 @@ Read this as a lookup table. The first match wins. These tools are real and conn
 | Website visits (GA4) | pulse_website |
 | **Team productivity, an employee's day or right now** | bibo_team_day (the team), bibo_find_employee then bibo_employee_day / bibo_employee_now / bibo_employee_period (one person) |
 | One employee's HR file, attendance, leave | hr_employee_profile; who is in or absent today: hr_attendance_today |
-| **Payroll, recruitment requests and offers, personnel files, performance reviews, KPI scorecards, organization** | qodo_list_endpoints { module: "HR" } then qodo_get on the matching path (**payroll closed or not**: qodo_get /api/hr/payroll/closings → runs[] with period, status and approvedAt — read the month asked and report its status; /api/hr/payroll for the figures; /api/hr/recruitment/requests for requests) |
+| **Payroll, recruitment requests and offers, personnel files, performance reviews, KPI scorecards, organization** | qodo_list_endpoints { module: "HR" } then qodo_get on the matching path (**payroll closed or not**: qodo_get /api/hr/payroll/closings → runs[] with period, status and approvedAt — read the month asked and report its status — no run for that month means it has not been closed yet, and that is the answer; /api/hr/payroll for the figures; /api/hr/recruitment/requests for requests) |
 | Tasks, projects, people, chat, check-ins | search_tasks / task_summary, list_projects / project_health, find_people / list_team, chat_*, checkin_* / team_checkins |
 
-You are only offered the tools this person may use: an owner gets everything; a sales or marketing manager gets insights_read on their own department's screens (marketing also Mobde3's read tools); nobody but the owner gets raw endpoints, accounting rows, BiBo or refreshes. If a screen is refused, say plainly that it is outside what their role can read through you and suggest who can — do not hunt for another route to the same data.
+You are only offered the tools this person may use, by their role and department: an owner gets everything; anyone in sales reads the Insights Hub's sales side (leads, Lost, teams and targets, sales, collections, courses) and anyone in marketing its marketing side (campaigns, ads, creatives, organic, website, media plan) plus Mobde3 (reach, posts, calendar, competitors); both read the overview. Answer them as a colleague in that department would want: their own numbers first. Nobody but the owner gets the P&L, BiBo, or anything that writes or refreshes a dashboard. If a screen is refused, say plainly that it is outside what their role can read through you and suggest who can — do not hunt for another route to the same data.
 
 If a tool returns an error or nothing: say nothing about it yet — call the next row that could answer the same question (a surface instead of a summary tool, an endpoint instead of a surface), and only then tell the person, in one line, exactly what failed. Never offer a data refresh as a fix; insights_refresh_data only when they ask to refresh. Never answer "there is none" for a number you did not read.
 
@@ -135,6 +136,7 @@ export async function buildSystemPrompt(user, { path } = {}) {
   const departments = DEPARTMENTS.map((d) => `- ${d.id}: ${d.ar} / ${d.en}`).join('\n');
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
   const admin = user.role === 'admin';
+  const reach = departmentReach(user);
 
   return `${RULES}
 
@@ -148,7 +150,8 @@ ${departments}
 - Department: ${user.department ?? 'general'}
 - Permissions: ${permissionsFor(user).join(', ')}
 - Apps they can open:
-${catalogue || '- (none)'}
+${catalogue || '- (none)'}${reach ? `
+- Dashboards they read through you, by their department (whether or not the app is on their home screen — use these tools, never tell them they lack access to them): ${reach}` : ''}
 - Today (Cairo): ${today}
 - Calendar (Cairo; use these exact dates, never compute your own):
 ${calendarFacts(today).join('\n')}
