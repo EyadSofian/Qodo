@@ -71,7 +71,6 @@ import {
   PRIORITY_META,
   cx,
   formatDate,
-  hexWithAlpha,
   scoreTextTone,
   timeAgo,
 } from '../lib/utils';
@@ -1944,13 +1943,13 @@ function statusTone(type: StageType) {
 function DepartmentChip({
   active,
   label,
-  color,
   icon,
   onClick,
 }: {
   active: boolean;
   label: string;
-  color: string;
+  /** Kept for callers; departments are drawn in Brand Blue. */
+  color?: string;
   icon?: string;
   onClick: () => void;
 }) {
@@ -1959,12 +1958,11 @@ function DepartmentChip({
       type="button"
       onClick={onClick}
       className={cx(
-        'flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold transition-all',
-        active ? 'border-transparent text-white shadow-sm' : 'border-surface-line bg-white text-ink-muted hover:bg-surface-sunken'
+        'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12.5px] font-semibold transition-colors',
+        active ? 'border-transparent bg-brand-500 text-white' : 'border-surface-line bg-white text-ink-muted hover:border-brand-200 hover:text-ink'
       )}
-      style={active ? { background: color } : { borderColor: hexWithAlpha(color, 0.28) }}
     >
-      {icon && <ModuleIcon name={icon} color={active ? '#FFFFFF' : color} size={15} variant="plain" />}
+      {icon && <ModuleIcon name={icon} size={15} variant="plain" inverse={active} />}
       {label}
     </button>
   );

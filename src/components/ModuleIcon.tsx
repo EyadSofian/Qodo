@@ -2,18 +2,18 @@
  * The module icon set.
  *
  * One geometric glyph per module, drawn in two tones — solid for the main
- * shape, 40% for the supporting one. Every glyph sits on the same rounded tile
- * with the same padding and stroke weight, so a grid of them reads as one
- * family without borrowing anyone's artwork.
+ * shape, a lighter stroke for the supporting one. Every glyph sits on the
+ * same rounded tile with the same padding and stroke weight, so a grid of
+ * them reads as one family without borrowing anyone's artwork.
  *
- * Design system (docs/DESIGN_SYSTEM.md): a module is told apart by its glyph
- * and its name, never by a colour of its own. Every icon is drawn in Brand
- * Blue whatever colour the app record carries, so the launcher is one calm
- * shelf instead of a rainbow. `color` is still accepted so callers that pass
- * a record's colour keep compiling; it no longer changes the drawing.
+ * Design system (docs/DESIGN_SYSTEM.md): a module wears one of the brand's
+ * app tones (src/lib/appTones.ts) — the workspace decides which, through
+ * `useWorkspace().appTone(id)`. `color` is still accepted so older callers
+ * keep compiling; it no longer changes the drawing.
  */
 
 import type { ReactElement } from 'react';
+import { APP_TONES, type AppTone } from '../lib/appTones';
 
 export const ICON_KEYS = [
   'gauge', 'funnel', 'people', 'chat', 'headset', 'mail', 'kanban',
@@ -24,31 +24,31 @@ export type IconKey = (typeof ICON_KEYS)[number];
 
 interface Props {
   name: string;
-  /** Ignored: modules are drawn in Brand Blue (see above). */
+  /** The brand tone to draw in; Brand Blue when omitted. */
+  tone?: AppTone;
+  /** Ignored: kept for older callers (see above). */
   color?: string;
   size?: number;
   /**
-   * `plain` drops the tile — for dense lists where the glyph alone is enough.
-   * `solid` is a filled Brand Blue tile with a white glyph, for the one place
-   * a module needs to stand out (the home screen card).
+   * `tile` is the glyph on the tone's soft wash; `solid` fills the tile with
+   * the tone and draws the glyph on it; `plain` is the glyph alone, for dense
+   * lists.
    */
   variant?: 'tile' | 'plain' | 'solid';
+  /** `plain` only: draw the glyph in white, for a filled (selected) chip. */
+  inverse?: boolean;
   className?: string;
 }
 
-const BLUE = '#0046FF'; // brand-500
-const BLUE_SOFT = '#85C5FF'; // brand-300
-const TILE = '#E8F5FF'; // brand-50
-const TILE_EDGE = '#D5EDFF'; // brand-100
-
-export function ModuleIcon({ name, size = 56, variant = 'tile', className }: Props) {
+export function ModuleIcon({ name, tone = 'brand', size = 56, variant = 'tile', inverse = false, className }: Props) {
   const glyph = GLYPHS[name as IconKey] ?? GLYPHS.grid;
+  const colors = APP_TONES[tone];
   const inner = Math.round(size * (variant === 'plain' ? 1 : variant === 'solid' ? 0.54 : 0.58));
 
   if (variant === 'plain') {
     return (
       <svg width={inner} height={inner} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-        {glyph(BLUE, BLUE_SOFT)}
+        {inverse ? glyph('#FFFFFF', 'rgba(255,255,255,0.6)') : glyph(colors.glyph, colors.glyphSoft)}
       </svg>
     );
   }
@@ -63,13 +63,13 @@ export function ModuleIcon({ name, size = 56, variant = 'tile', className }: Pro
         borderRadius: size * 0.28,
         display: 'inline-grid',
         placeItems: 'center',
-        background: solid ? BLUE : TILE,
-        boxShadow: solid ? undefined : `inset 0 0 0 1px ${TILE_EDGE}`,
+        background: solid ? colors.solid : colors.tint,
+        boxShadow: solid ? undefined : `inset 0 0 0 1px ${colors.edge}`,
         flexShrink: 0,
       }}
     >
       <svg width={inner} height={inner} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        {solid ? glyph('#FFFFFF', 'rgba(255,255,255,0.55)') : glyph(BLUE, BLUE_SOFT)}
+        {solid ? glyph(colors.onSolid, colors.onSolidSoft) : glyph(colors.glyph, colors.glyphSoft)}
       </svg>
     </span>
   );

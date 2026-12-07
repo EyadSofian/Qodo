@@ -43,7 +43,7 @@ interface EmbedCheck {
 export function AppFrame() {
   const { appId } = useParams<{ appId: string }>();
   const location = useLocation();
-  const { apps, loading, notifications } = useWorkspace();
+  const { apps, loading, notifications, appTone } = useWorkspace();
   const { t, lang, dir } = useI18n();
   const { can } = useAuth();
   // The repo link and the raw host are for whoever maintains the apps; to
@@ -215,26 +215,26 @@ export function AppFrame() {
       {slot &&
         createPortal(
           <>
-            <span className="hidden h-7 w-px shrink-0 bg-white/10 md:block" aria-hidden="true" />
+            <span className="hidden h-7 w-px shrink-0 bg-surface-line md:block" aria-hidden="true" />
             <Link
               to="/"
-              className="sh-icon-btn !h-9 !w-9 bg-white/[0.06]"
+              className="sh-icon-btn !h-9 !w-9"
               aria-label={t("common.back")}
               title={t("common.back")}
             >
               <BackIcon size={17} />
             </Link>
 
-            <ModuleIcon name={app.icon} color={app.color} size={30} variant="solid" />
+            <ModuleIcon name={app.icon} tone={appTone(app.id)} size={30} variant="solid" />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-display text-[13.5px] font-medium leading-tight text-white">
+              <p className="truncate font-display text-[13.5px] font-semibold leading-tight text-ink">
                 {appName}
               </p>
-              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-white/50">
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-ink-faint">
                 <span
                   className={cx(
                     "h-1.5 w-1.5 shrink-0 rounded-full",
-                    blocked ? "bg-warning-400" : frameLoaded ? "bg-success-400" : "animate-pulse bg-white",
+                    blocked ? "bg-warning-500" : frameLoaded ? "bg-success-500" : "animate-pulse bg-neutral-300",
                   )}
                 />
                 <span className="truncate">
@@ -243,7 +243,7 @@ export function AppFrame() {
                 {isMaintainer && (
                   <span className="hidden min-w-0 items-center gap-1.5 lg:flex">
                     <span aria-hidden="true">·</span>
-                    <span className="ltr truncate text-white/40">{new URL(app.url).host}</span>
+                    <span className="ltr truncate text-ink-faint">{new URL(app.url).host}</span>
                   </span>
                 )}
               </p>

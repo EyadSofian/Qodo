@@ -197,3 +197,21 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── Phones ────────────────────────────────────────────────────────────
+   Fields are 16px under 768px: anything smaller makes iOS zoom the whole
+   page in when the field takes focus, and it stays zoomed after. Taps
+   answer at once (no double-tap-zoom wait) and don't flash grey. */
+.qc-root {
+  -webkit-tap-highlight-color: transparent;
+}
+.qc-root :is(button, a, [role='button'], summary) {
+  touch-action: manipulation;
+}
+@media (max-width: 767px) {
+  .qc-root input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  .qc-root textarea,
+  .qc-root select {
+    font-size: 16px;
+  }
+}

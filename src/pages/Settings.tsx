@@ -15,6 +15,7 @@ import { api, errorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n, type StringKey } from '../lib/i18n';
 import { useWorkspace } from '../lib/workspace';
+import { TONE_SWATCHES, toneFromColor } from '../lib/appTones';
 import { PERMISSIONS } from '@shared/permissions';
 import { ICON_KEYS, ModuleIcon } from '../components/ModuleIcon';
 import { Avatar, EmptyState, Field, Modal, Segmented, Spinner, useToast } from '../components/ui';
@@ -22,10 +23,6 @@ import { cx, timeAgo } from '../lib/utils';
 import type { ActivityEntry, ActorMap, EmbedMode, WorkspaceApp } from '../lib/types';
 import { McpKeys } from './McpKeys';
 
-const TILE_COLORS = [
-  '#0046FF', '#272727', '#FF6600', '#2EA3FF',
-  '#3F74FF', '#27975C', '#1444FF', '#CF3036',
-];
 
 export function Settings() {
   const { can } = useAuth();
@@ -70,7 +67,7 @@ export function Settings() {
 /* ── Apps ────────────────────────────────────────────────────────── */
 
 function AppsSettings() {
-  const { reloadApps } = useWorkspace();
+  const { reloadApps, appTone } = useWorkspace();
   const { t, lang } = useI18n();
   const { push } = useToast();
   const [editing, setEditing] = useState<WorkspaceApp | null>(null);
@@ -150,7 +147,7 @@ function AppsSettings() {
               !app.enabled && 'opacity-60'
             )}
           >
-            <ModuleIcon name={app.icon} color={app.color} size={40} />
+            <ModuleIcon name={app.icon} tone={appTone(app.id)} size={40} />
 
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2">
@@ -253,13 +250,15 @@ function AppDialog({
 }) {
   const { t, lang } = useI18n();
   const { push } = useToast();
+  const { appTone } = useWorkspace();
   const [nameAr, setNameAr] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [descAr, setDescAr] = useState('');
   const [url, setUrl] = useState('');
   const [repo, setRepo] = useState('');
   const [icon, setIcon] = useState<string>('grid');
-  const [color, setColor] = useState(TILE_COLORS[0]);
+  // '' = automatic: the app takes the next tone in the rotation (appTones.ts).
+  const [color, setColor] = useState('');
   const [embed, setEmbed] = useState<EmbedMode>('auto');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -273,11 +272,13 @@ function AppDialog({
     setUrl(app?.url ?? 'https://');
     setRepo(app?.repo ?? '');
     setIcon(app?.icon ?? 'grid');
-    setColor(app?.color ?? TILE_COLORS[0]);
+    setColor(toneFromColor(app?.color) ? (app?.color ?? '') : '');
     setEmbed(app?.embed === 'internal' ? 'auto' : (app?.embed ?? 'auto'));
   }, [open, app]);
 
   const isInternal = app?.kind === 'internal';
+  // What the icon will wear: the picked tone, or the one it has today.
+  const previewTone = toneFromColor(color) ?? (app ? appTone(app.id) : 'brand');
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -332,7 +333,7 @@ function AppDialog({
     >
       <form id="app-form" onSubmit={submit} className="grid gap-3.5">
         <div className="flex items-center gap-3 rounded-xl bg-surface-sunken px-3 py-3">
-          <ModuleIcon name={icon} color={color} size={52} />
+          <ModuleIcon name={icon} tone={previewTone} size={52} />
           <div className="min-w-0">
             <p className="text-[14px] font-bold text-ink">{nameAr || t('settings.appNamePreview')}</p>
             <p className="text-[12px] text-ink-muted">{descAr || t('settings.descPreview')}</p>
@@ -387,7 +388,7 @@ function AppDialog({
                 aria-pressed={icon === key}
                 className={cx('rounded-xl p-1 transition-all', icon === key ? 'ring-2 ring-brand-500' : 'hover:bg-surface-sunken')}
               >
-                <ModuleIcon name={key} color={color} size={36} />
+                <ModuleIcon name={key} tone={previewTone} size={36} />
               </button>
             ))}
           </div>
@@ -395,22 +396,34 @@ function AppDialog({
 
         <fieldset>
           <legend className="label">{t('settings.color')}</legend>
-          <div className="flex flex-wrap gap-2">
-            {TILE_COLORS.map((value) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setColor('')}
+              aria-pressed={color === ''}
+              className={cx(
+                'h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors',
+                color === '' ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-surface-line text-ink-muted hover:border-neutral-300'
+              )}
+            >
+              {t('settings.colorAuto')}
+            </button>
+            {TONE_SWATCHES.map(({ tone, color: value }) => (
               <button
-                key={value}
+                key={tone}
                 type="button"
                 onClick={() => setColor(value)}
-                aria-label={value}
-                aria-pressed={color === value}
+                aria-label={tone}
+                aria-pressed={color.toLowerCase() === value.toLowerCase()}
                 className={cx(
-                  'h-8 w-8 rounded-full transition-transform',
-                  color === value ? 'scale-110 ring-2 ring-ink ring-offset-2' : 'hover:scale-105'
+                  'h-8 w-8 rounded-full transition-shadow',
+                  color.toLowerCase() === value.toLowerCase() ? 'ring-2 ring-ink ring-offset-2' : 'hover:ring-2 hover:ring-neutral-300 hover:ring-offset-2'
                 )}
                 style={{ background: value }}
               />
             ))}
           </div>
+          <p className="mt-1.5 text-[11.5px] text-ink-faint">{t('settings.colorHint')}</p>
         </fieldset>
 
         {!isInternal && (
@@ -621,7 +634,7 @@ function ActivityLog() {
 /* ── System ──────────────────────────────────────────────────────── */
 
 function SystemInfo() {
-  const { apps } = useWorkspace();
+  const { apps, appTone } = useWorkspace();
   const { t, lang } = useI18n();
   const [health, setHealth] = useState<{ storage: string; uptime: number } | null>(null);
 
@@ -675,7 +688,7 @@ function SystemInfo() {
         <ul className="grid gap-1.5">
           {external.map((app) => (
             <li key={app.id} className="flex items-center gap-2 text-[12.5px]">
-              <ModuleIcon name={app.icon} color={app.color} size={18} variant="plain" />
+              <ModuleIcon name={app.icon} tone={appTone(app.id)} size={18} variant="plain" />
               <span className="font-semibold text-ink">
                 {lang === 'en' && app.nameEn ? app.nameEn : app.nameAr}
               </span>

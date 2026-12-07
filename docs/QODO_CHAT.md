@@ -159,6 +159,43 @@ npm run dev:chat       # للتطوير: الخادم على :3100 والواج�
 | `CHAT_REALTIME_FANOUT` | — | `postgres` عند تشغيل أكثر من نسخة (انظر §١٠) |
 | `CHAT_AI_BASE_URL` / `CHAT_AI_API_KEY` / `CHAT_AI_MODEL` | — | الذكاء الاصطناعي (انظر §٨) |
 
+### على Railway كخدمة منفصلة
+
+الريبو فيه ملفّا إعداد: `railway.json` للمساحة و`railway.chat.json` للشات. الشات
+خدمة تانية في نفس مشروع Railway (أو مشروع لوحده)، بنفس الريبو:
+
+1. **New → GitHub Repo** واختار نفس الريبو، فتتعمل خدمة جديدة (سمّيها `qodo-chat`).
+2. في **Settings → Config-as-code** حط المسار `/railway.chat.json`. ده بيخلّيها تبني
+   بـ `npm run build:chat` وتشتغل بـ `npm run start:chat` وتتأكد من `/api/health`،
+   وما تتبنيش من جديد إلا لما يتغيّر كود الشات (`watchPatterns`).
+3. **قاعدة البيانات:** ضيف PostgreSQL جديدة للشات واربطها بـ
+   `CHAT_DATABASE_URL=${{Postgres-Chat.DATABASE_URL}}`. قاعدة لوحده = تطبيق مستقل
+   فعلًا؛ الجداول بتتعمل لوحدها أول تشغيل (schema `qodo_chat`).
+4. **المتغيرات:** `CHAT_SESSION_SECRET` (عشوائي 32 حرف)، `CHAT_ADMIN_EMAIL` /
+   `CHAT_ADMIN_PASSWORD` / `CHAT_ADMIN_NAME` لأول مدير، `CHAT_ORG_NAME`. وللإشعارات
+   على الموبايل `CHAT_VAPID_PUBLIC_KEY` / `CHAT_VAPID_PRIVATE_KEY` /
+   `CHAT_VAPID_SUBJECT` (تتولّد مرة واحدة بـ `npx web-push generate-vapid-keys`).
+5. **Settings → Networking → Generate Domain** (أو دومين خاص زي `chat.engosoft.com`).
+
+`PORT` بيحطه Railway بنفسه. لو عايز الدخول من Qodo بنفس الحساب، كمّل بقسم «الدخول
+الموحّد» تحت.
+
+### على الموبايل
+
+النسخة المستقلة تطبيق ويب قابل للتثبيت (PWA): بتفتح بشاشة كاملة من غير شريط
+المتصفح، بأيقونتها على الشاشة الرئيسية، وبتوصلها الإشعارات.
+
+- **أندرويد (Chrome):** أول ما تفتح الرابط على الموبايل يظهر كارت «ثبّت Qodo Chat على
+  موبايلك» بزر **تثبيت**، أو من قائمة المتصفح ← «تثبيت التطبيق».
+- **آيفون (Safari):** الكارت بيقول الخطوتين: زر المشاركة ← «إضافة إلى الشاشة
+  الرئيسية». إشعارات آيفون بتشتغل بس بعد التثبيت ده (iOS 16.4+).
+- الكارت بيظهر على الموبايل بس، ويختفي بعد التثبيت أو «بعدين».
+- الملفات: `src/chat/standalone/public/` — `chat.webmanifest`، الأيقونات
+  (`chat-icon-180/192/512.png` و`chat-icon-maskable-512.png`)، و`chat-sw.js` (الإشعارات
+  وفتح المحادثة عند الضغط). الـ service worker بيتسجّل أول ما الصفحة تفتح.
+- الحقول على الموبايل 16px عشان iOS ما يعملش zoom للصفحة لما تكتب، والضغطات بترد
+  فورًا من غير انتظار الـ double-tap.
+
 ### الحسابات والدخول
 
 - الحسابات في `qodo_chat.accounts`، وكلمات المرور bcrypt.

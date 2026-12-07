@@ -24,7 +24,7 @@ export function AppSwitcher({
   onClose: () => void;
   onOpenApp: (app: WorkspaceApp) => void;
 }) {
-  const { apps } = useWorkspace();
+  const { apps, appTone } = useWorkspace();
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -97,7 +97,7 @@ export function AppSwitcher({
               className="group flex flex-col items-center gap-2 rounded-2xl px-1 py-3 text-center transition-colors hover:bg-neutral-50"
             >
               <span className="relative transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:scale-105">
-                <ModuleIcon name={app.icon} color={app.color} size={44} variant="solid" />
+                <ModuleIcon name={app.icon} tone={appTone(app.id)} size={44} variant="solid" />
                 {app.kind === 'external' && (
                   <ArrowUpRight
                     size={11}

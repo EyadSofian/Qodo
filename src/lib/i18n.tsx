@@ -1267,6 +1267,11 @@ const CORE_STRINGS = {
   'settings.repoLink': { ar: 'رابط المستودع (اختياري)', en: 'Repository link (optional)' },
   'settings.icon': { ar: 'الأيقونة', en: 'Icon' },
   'settings.color': { ar: 'اللون', en: 'Colour' },
+  'settings.colorAuto': { ar: 'تلقائي', en: 'Automatic' },
+  'settings.colorHint': {
+    ar: 'تلقائي يدّي كل تطبيق لون مختلف عن اللي جنبه من ألوان البراند. اختار لون لو عايز تثبّته.',
+    en: 'Automatic gives each app a brand colour different from its neighbours. Pick one to pin it.',
+  },
   'settings.openMode': { ar: 'طريقة الفتح', en: 'How it opens' },
   'settings.openModeHint': {
     ar: '«تلقائي» يحاول فتحه داخل المساحة، وإذا رفض التطبيق يحوّله إلى تبويب جديد.',
