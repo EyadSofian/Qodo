@@ -23,6 +23,7 @@
 import { tool } from '@langchain/core/tools';
 import { QODO_MCP } from '../routes/mcp.js';
 import { gatewayTools } from '../mcpGateway.js';
+import { RAW_RESULT } from '../mcp.js';
 import { chatTools } from './chatTools.js';
 import { checkinTools } from './checkinTools.js';
 import { peopleTools } from './people.js';
@@ -40,7 +41,17 @@ function serialise(value) {
 }
 
 /** MCP tool results are `{ content: [{ type:'text', text }] }` or plain values. */
-function unwrap(output) {
+export function unwrap(output) {
+  // Gateway tools (Insights Hub, Mobde3, BiBo) hand back the upstream MCP result
+  // under a Symbol key. JSON.stringify drops Symbol keys, so without this every
+  // gateway answer reached the model as "{}".
+  if (output && typeof output === 'object' && output[RAW_RESULT]) {
+    const raw = output[RAW_RESULT];
+    const text = unwrap(raw);
+    if (raw?.isError) return { error: typeof text === 'string' && text ? text : 'The dashboard reported an error.' };
+    if ((text === '' || text === undefined) && raw?.structuredContent) return raw.structuredContent;
+    return text;
+  }
   if (output && Array.isArray(output.content)) {
     return output.content
       .map((part) => (part.type === 'text' ? part.text : part.type === 'image' ? '[image]' : `[${part.type}]`))
