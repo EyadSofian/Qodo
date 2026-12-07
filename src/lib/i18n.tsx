@@ -37,6 +37,8 @@ const CORE_STRINGS = {
   'common.openNewTab': { ar: 'فتح في تبويب جديد', en: 'Open in a new tab' },
   'common.back': { ar: 'رجوع', en: 'Back' },
   'common.home': { ar: 'الصفحة الرئيسية', en: 'Home' },
+  'assistant.approve': { ar: 'موافق، نفّذ', en: 'Approve and run' },
+  'assistant.rateLimited': { ar: 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني.', en: 'Too many requests in a short time — wait a minute and try again.' },
   'sso.signingIn': { ar: 'بندخّلك بحسابك…', en: 'Signing you in…' },
   'sso.failedTitle': { ar: 'مقدرناش ندخّلك', en: 'We could not sign you in' },
   'sso.failedBody': {

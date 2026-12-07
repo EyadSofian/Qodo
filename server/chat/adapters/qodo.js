@@ -13,13 +13,13 @@
  *     do to one raised from the board
  */
 
+import { deliverNotification } from '../../notify.js';
 import { find, findOne } from '../../store.js';
 import { can, hrWorkspaceOnly, isActiveUser, PERMISSIONS } from '../../../shared/permissions.js';
 import { organizationOf } from '../../../shared/organization.js';
 import { getDepartment, getStage, isSettledStage } from '../../../shared/departments.js';
 import { notifyUser, pushConfigured, publicKey } from '../../push.js';
 import { create } from '../../store.js';
-import { publishNotification } from '../../notificationStream.js';
 import { internalHeaders, selfOrigin } from '../../internalCaller.js';
 
 const DIRECTORY_TTL_MS = 15_000;
@@ -29,7 +29,7 @@ function departmentName(id) {
   return department?.id === id ? department.ar ?? department.nameAr ?? department.name ?? id : id;
 }
 
-function chatUser(user) {
+export function chatUser(user) {
   return {
     id: user.id,
     orgId: organizationOf(user),
@@ -96,19 +96,7 @@ export function createQodoAdapter() {
      * already decided about the phone.
      */
     async inbox(target, { type, actorId, title, body, link }) {
-      const recipient = await findOne('users', (user) => user.id === target.id);
-      if (!recipient || !isActiveUser(recipient)) return;
-      const row = await create('notifications', {
-        organizationId: organizationOf(recipient),
-        userId: recipient.id,
-        actorId: actorId ?? null,
-        type,
-        title,
-        body,
-        link,
-        read: false,
-      });
-      publishNotification(recipient.id, row.id);
+      await deliverNotification({ userId: target.id, actorId, type, title, body, link, push: false });
     },
 
     async createTask(actor, { title, details, dueDate, priority, assignee }) {

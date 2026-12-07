@@ -28,11 +28,10 @@
  * can correct.
  */
 
+import { deliverNotification } from './notify.js';
 import { create, find, findOne, getStore } from './store.js';
 import { DEPARTMENT_IDS } from '../shared/departments.js';
 import { organizationOf } from '../shared/organization.js';
-import { publishNotification } from './notificationStream.js';
-import { notifyUser } from './push.js';
 import {
   CALENDAR_KINDS,
   CALENDAR_VISIBILITIES,
@@ -312,20 +311,7 @@ export function whenLabel(event, locale = 'ar-EG') {
 
 export async function notifyCalendar(userId, actorId, { type, title, body, link }) {
   if (!userId || userId === actorId) return;
-  const user = await findOne('users', (row) => row.id === userId);
-  if (!user) return;
-  const notification = await create('notifications', {
-    organizationId: organizationOf(user),
-    userId,
-    actorId: actorId ?? null,
-    type,
-    title,
-    body,
-    link,
-    read: false,
-  });
-  publishNotification(userId, notification.id);
-  await notifyUser(userId, { title, body, link });
+  await deliverNotification({ userId, actorId, type, title, body, link });
 }
 
 const linkTo = (event) => `/calendar?event=${encodeURIComponent(event.id)}`;

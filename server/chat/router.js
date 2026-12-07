@@ -62,7 +62,7 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
     // Ask the browser to retry quickly after a deploy drops the connection.
-    res.write(`retry: 3000\nevent: ready\ndata: ${JSON.stringify({ serverTime: new Date().toISOString() })}\n\n`);
+    res.write(`retry: 10000\nevent: ready\ndata: ${JSON.stringify({ serverTime: new Date().toISOString() })}\n\n`);
     const unsubscribe = realtime.subscribe(me(req), res);
     const heartbeat = setInterval(() => {
       if (!res.writableEnded && !res.destroyed) res.write(': keep-alive\n\n');

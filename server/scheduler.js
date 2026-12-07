@@ -27,7 +27,7 @@ import {
 import { budgetsCrossingThreshold } from "./projects/budgetService.js";
 import * as projectNotifications from "./projects/notificationService.js";
 import { notifyUser, pushConfigured } from "./push.js";
-import { publishNotification } from "./notificationStream.js";
+import { deliverNotification } from "./notify.js";
 import { mailConfigured, renderEmail, sendMail } from "./mail.js";
 import { assigneesOf, isAssignee, taskState } from "../shared/workflow.js";
 import { PERMISSIONS, can, isActiveUser } from "../shared/permissions.js";
@@ -53,6 +53,11 @@ import {
 const TICK_MS = 60 * 1000;
 const DIGEST_HOUR = Number(process.env.DIGEST_HOUR ?? 9);
 const TIMEZONE = process.env.DIGEST_TIMEZONE || "Africa/Cairo";
+
+/** Today's date in the workspace's time zone, as YYYY-MM-DD (dedupe keys). */
+function dayKey(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(date);
+}
 const INSIGHTS_POLL_MINUTES = Number(process.env.INSIGHTS_POLL_MINUTES ?? 30);
 const INSIGHTS_BRIEF_TIMES = parseBriefTimes(
   process.env.INSIGHTS_BRIEF_TIMES || "11:30,19:00",
@@ -150,6 +155,7 @@ async function buildDigest(organizationId) {
 
 async function sendDigest() {
   const users = await find("users", isActiveUser);
+  const digestDay = dayKey();
   const digests = new Map();
 
   for (const user of users) {
@@ -191,6 +197,7 @@ async function sendDigest() {
         );
 
       await notifyAndRecord(user.id, {
+        id: `digest.daily:${user.id}:${digestDay}`,
         type: "digest.daily",
         title: {
           ar: `ملخص اليوم — ${digest.totalOpen} مهمة مفتوحة`,
@@ -214,6 +221,7 @@ async function sendDigest() {
       const late = team.filter(digest.isOverdue).length;
       const label = DEPARTMENTS.find((item) => item.id === department);
       await notifyAndRecord(user.id, {
+        id: `digest.daily:${user.id}:${digestDay}`,
         type: "digest.daily",
         title: {
           ar: `${label?.ar ?? "فريقك"} — ${team.length} مهمة مفتوحة`,
@@ -237,6 +245,7 @@ async function sendDigest() {
     const late = mine.filter(digest.isOverdue).length;
 
     await notifyAndRecord(user.id, {
+      id: `digest.daily:${user.id}:${digestDay}`,
       type: "digest.daily",
       title: {
         ar: `لديك ${mine.length} مهمة مفتوحة اليوم`,
@@ -335,15 +344,18 @@ async function checkInsights() {
       user.appIds.includes("insights");
     if (!allowed || !can(user, PERMISSIONS.APPS_VIEW)) continue;
 
+    // Quiet and once a day: the dashboard syncs every half hour, and a pop-up,
+    // a chime and a phone buzz for every sync was the "notifications all the
+    // time" people complained about. The bell keeps one entry per day.
     await notifyAndRecord(user.id, {
+      id: `insights.data_updated:${user.id}:${dayKey()}`,
+      quiet: true,
       type: "insights.data_updated",
       title: `تحديث جديد في التسويق والمبيعات — ${monthName}`,
       body: summary.length
         ? `${summary.join("، ")}. اضغط لعرض أحدث الأرقام.`
         : "تم تحديث بيانات التسويق والمبيعات. اضغط لعرض أحدث الأرقام.",
       link: "/app/insights",
-      pushViaPopup: true,
-      tag: "insights-live-update",
     });
   }
 }
@@ -416,57 +428,18 @@ async function sendManagementInsightsBrief(slot, bounds) {
 
 /* ── shared delivery ─────────────────────────────────────────────── */
 
-/** Writes the in-app notification and sends the push, so both stay in step. */
-async function notifyAndRecord(
-  userId,
-  { type, title, body, link, pushViaPopup = false, tag },
-) {
-  const user = await findOne("users", (candidate) => candidate.id === userId);
-  const row = await create("notifications", {
-    organizationId: organizationOf(user),
-    userId,
-    type,
-    title,
-    body,
-    link,
-    read: false,
-  });
-  // The live stream is what turns a stored notification into the alert that
-  // slides in while somebody is looking at the app. Without it a scheduled
-  // notice only appears on the next page load, which for "this is late today"
-  // is too late to be the point.
-  publishNotification(userId, row.id);
-  await notifyUser(userId, {
-    title,
-    body,
-    link: pushViaPopup ? `/?notice=${encodeURIComponent(row.id)}` : link,
-    tag,
-  });
-  return row;
+/**
+ * Scheduled notices go through the workspace's one delivery path
+ * (server/notify.js). `id` makes a notice idempotent, so two instances or an
+ * overlapping tick never send it twice.
+ */
+async function notifyAndRecord(userId, { type, title, body, link, tag, id, quiet }) {
+  return deliverNotification({ userId, type, title, body, link, tag, id, quiet });
 }
 
 /** Same delivery with a deterministic id, safe across two Railway instances. */
-async function notifyAndRecordOnce(
-  id,
-  userId,
-  { type, title, body, link, pushLink, tag, context },
-) {
-  const user = await findOne("users", (candidate) => candidate.id === userId);
-  const result = await createIfAbsent("notifications", {
-    id,
-    organizationId: organizationOf(user),
-    userId,
-    type,
-    title,
-    body,
-    link,
-    ...(context ? { context } : {}),
-    read: false,
-  });
-  if (!result.created) return null;
-  publishNotification(userId, result.doc.id);
-  await notifyUser(userId, { title, body, link: pushLink ?? link, tag });
-  return result.doc;
+async function notifyAndRecordOnce(id, userId, { type, title, body, link, pushLink, tag, context }) {
+  return deliverNotification({ id, userId, type, title, body, link, pushLink, tag, context });
 }
 
 /* ── job 3: work that has gone past its date ─────────────────────── */

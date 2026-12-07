@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "../lib/i18n";
 import { useWorkspace } from "../lib/workspace";
+import { claimChime } from "../lib/notificationCenter";
 import { cx, timeAgo } from "../lib/utils";
 import type { LocalisedText, Notification } from "../lib/types";
 import { Avatar } from "./ui";
@@ -40,6 +41,8 @@ const AUTO_DISMISS_MS = 9000;
  * silence rather than an unhandled rejection, and the alert itself never
  * depends on the sound having played.
  */
+let sharedContext: AudioContext | null = null;
+
 function chime() {
   try {
     const Ctor =
@@ -47,7 +50,9 @@ function chime() {
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
     if (!Ctor) return;
-    const context = new Ctor();
+    // One context for the life of the tab: browsers cap how many may exist.
+    sharedContext ??= new Ctor();
+    const context = sharedContext;
     if (context.state === "suspended") void context.resume();
 
     // Rising, because this is an arrival and not an error.
@@ -73,8 +78,6 @@ function chime() {
       osc.start(context.currentTime + at);
       osc.stop(context.currentTime + at + 0.18);
     });
-
-    setTimeout(() => void context.close(), 600);
   } catch {
     /* Audio blocked or unavailable — the alert is still on screen. */
   }
@@ -90,17 +93,13 @@ export function IncomingNotificationPopup() {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
 
-  // Sounded once per arrival, keyed by id, so a re-render never re-rings and a
-  // second alert landing while the first is up still gets its own chime.
-  const soundedRef = useRef<Set<string>>(new Set());
+  // One chime per item per browser, and only from the window being looked at:
+  // the claim is shared by every tab (claimChime), so two windows side by side
+  // never both ring, and a background tab never rings at all.
   useEffect(() => {
     const notification = incomingNotifications[0];
-    if (notification && !soundedRef.current.has(notification.id)) {
-      soundedRef.current.add(notification.id);
-      chime();
-    }
-    // The set would otherwise grow for the life of the tab.
-    if (soundedRef.current.size > 50) soundedRef.current = new Set();
+    if (!notification || !document.hasFocus()) return;
+    if (claimChime(notification.id)) chime();
   }, [incomingNotifications]);
 
   if (incomingNotifications.length === 0) return null;

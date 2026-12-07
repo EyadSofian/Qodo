@@ -12,6 +12,7 @@
  * no reply, no mentions.
  */
 
+import { deliverNotification } from './notify.js';
 import { create, getStore } from './store.js';
 import {
   audienceForConversation,
@@ -19,27 +20,19 @@ import {
   ensureMembership,
 } from './mailAccess.js';
 import { publishMail } from './mailStream.js';
-import { publishNotification } from './notificationStream.js';
-import { notifyUser } from './push.js';
 import { organizationOf } from '../shared/organization.js';
 import { isActiveUser } from '../shared/permissions.js';
 
 /** The bell, the badge and the phone — the one delivery every alert here uses. */
 async function deliver(target, actor, conversation, { type, title, preview }) {
-  const body = preview.slice(0, 180);
-  const link = `/mail?conversation=${encodeURIComponent(conversation.id)}`;
-  const notification = await create('notifications', {
-    organizationId: organizationOf(target),
+  await deliverNotification({
     userId: target.id,
     actorId: actor.id,
     type,
     title,
-    body,
-    link,
-    read: false,
+    body: preview.slice(0, 180),
+    link: `/mail?conversation=${encodeURIComponent(conversation.id)}`,
   });
-  publishNotification(target.id, notification.id);
-  await notifyUser(target.id, { title, body, link });
 }
 
 /** What to call the place a message landed, when telling somebody about it. */
@@ -101,18 +94,7 @@ export async function notifyChannelMembership(target, actor, conversation) {
   };
   const body = conversation.descriptionAr || conversation.descriptionEn || '';
   const link = `/mail?conversation=${encodeURIComponent(conversation.id)}`;
-  const notification = await create('notifications', {
-    organizationId: organizationOf(target),
-    userId: target.id,
-    actorId: actor.id,
-    type: 'mail.channel.member',
-    title,
-    body,
-    link,
-    read: false,
-  });
-  publishNotification(target.id, notification.id);
-  await notifyUser(target.id, { title, body, link });
+  await deliverNotification({ userId: target.id, actorId: actor.id, type: 'mail.channel.member', title, body, link });
 }
 
 /**

@@ -7,7 +7,7 @@ import {
   removeSubscription,
   saveSubscription,
 } from "../push.js";
-import { notify } from "../notify.js";
+import { notify, deliverNotification } from "../notify.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -61,7 +61,9 @@ router.post("/test", async (req, res) => {
     return res.status(409).json({ error: "not_subscribed" });
   }
 
-  const notification = await notify(req.user.id, null, {
+  const notification = await deliverNotification({
+    userId: req.user.id,
+    pushAlways: true,
     type: "system.push_test",
     title: { ar: "الإشعارات تعمل ✅", en: "Notifications are working ✅" },
     body: {

@@ -59,7 +59,8 @@ router.get('/', async (req, res) => {
   res.json({
     notifications: mine,
     actors,
-    unread: mine.filter((n) => !n.read).length,
+    // Every unread row counts, not only the newest fifty on the page.
+    unread: allMine.filter((n) => !n.read).length,
   });
 });
 

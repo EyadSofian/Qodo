@@ -21,12 +21,11 @@
  * anybody's name on the internet.
  */
 
+import { deliverNotification } from './notify.js';
 import crypto from 'node:crypto';
 import { create, find, findOne, getStore } from './store.js';
 import { organizationOf } from '../shared/organization.js';
 import { isActiveUser } from '../shared/permissions.js';
-import { publishNotification } from './notificationStream.js';
-import { notifyUser } from './push.js';
 import { sendMail, mailConfigured } from './mail.js';
 import { busyForUsers, whenLabel } from './calendar.js';
 import {
@@ -425,19 +424,8 @@ export async function cancelBooking(booking, { by, owner, page }) {
 }
 
 async function notifyOwner(owner, { type, title, body, link }) {
-  if (!owner || !isActiveUser(owner)) return;
-  const notification = await create('notifications', {
-    organizationId: organizationOf(owner),
-    userId: owner.id,
-    actorId: null,
-    type,
-    title,
-    body,
-    link,
-    read: false,
-  });
-  publishNotification(owner.id, notification.id);
-  await notifyUser(owner.id, { title, body, link });
+  if (!owner) return;
+  await deliverNotification({ userId: owner.id, type, title, body, link });
 }
 
 /**

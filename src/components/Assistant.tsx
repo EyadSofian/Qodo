@@ -32,11 +32,59 @@ interface ChatMessage {
   sources?: string[];
 }
 
+/** One action the agent wants to take, described for a person to approve. */
+interface AgentAction {
+  name: string;
+  title: string;
+  details: [string, string][];
+}
+
+/**
+ * Legacy assistant: one create_task with an action id. Agent (LangGraph): the
+ * run is paused on its thread with a list of actions, resumed by approving.
+ */
 interface PendingConfirmation {
-  actionId: string;
-  tool: 'create_task';
-  message: string;
-  arguments: Record<string, string>;
+  actionId?: string;
+  tool?: string;
+  message?: string;
+  arguments?: Record<string, string>;
+  actions?: AgentAction[];
+}
+
+type StreamEvent = {
+  type: string;
+  delta?: string;
+  label?: string;
+  message?: string;
+  actionId?: string;
+  tool?: string;
+  arguments?: Record<string, string>;
+  source?: string;
+  threadId?: string;
+  actions?: AgentAction[];
+};
+
+/** Read an SSE response frame by frame; a chunk can split a frame in half. */
+async function readEvents(response: Response, onEvent: (event: StreamEvent) => void) {
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() ?? '';
+    for (const frame of frames) {
+      const line = frame.split('\n').find((l) => l.startsWith('data: '));
+      if (!line) continue;
+      try {
+        onEvent(JSON.parse(line.slice(6)));
+      } catch {
+        /* a malformed frame is skipped, not fatal */
+      }
+    }
+  }
 }
 
 const FALLBACK_SUGGESTION_KEYS: StringKey[] = [
@@ -67,6 +115,9 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
+  // 'agent' = the LangGraph agent (/api/agent), 'legacy' = the older assistant.
+  const [engine, setEngine] = useState<'agent' | 'legacy' | null>(null);
+  const threadRef = useRef<string | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
   const [liveSources, setLiveSources] = useState<string[]>([]);
 
@@ -76,10 +127,21 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
 
   useEffect(() => {
     if (!open) return;
-    fetch('/api/assistant/status', { credentials: 'same-origin' })
-      .then((r) => r.json())
-      .then((data) => setAvailable(Boolean(data.available)))
-      .catch(() => setAvailable(false));
+    (async () => {
+      const agent = await fetch('/api/agent/status', { credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (agent?.available) {
+        setEngine('agent');
+        setAvailable(true);
+        return;
+      }
+      const legacy = await fetch('/api/assistant/status', { credentials: 'same-origin' })
+        .then((r) => r.json())
+        .catch(() => null);
+      setEngine('legacy');
+      setAvailable(Boolean(legacy?.available));
+    })();
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
 
@@ -122,87 +184,56 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
       const answerSources = new Set<string>();
 
       try {
-        const response = await fetch('/api/assistant/chat', {
+        const response = await fetch(engine === 'agent' ? '/api/agent/chat' : '/api/assistant/chat', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messages: next.map(({ role, content }) => ({ role, content })),
-            lang,
-            context: { path: location.pathname },
-          }),
+          body: JSON.stringify(
+            engine === 'agent'
+              ? { message: text, threadId: threadRef.current, lang, context: { path: location.pathname } }
+              : { messages: next.map(({ role, content }) => ({ role, content })), lang, context: { path: location.pathname } }
+          ),
           signal: controller.signal,
         });
 
         if (!response.ok || !response.body) {
           const payload = await response.json().catch(() => ({}));
           throw new Error(
-            payload.error === 'assistant_not_configured'
+            payload.error === 'assistant_not_configured' || payload.error === 'agent_not_configured'
               ? t('assistant.notConfigured')
-              : t('assistant.unreachable')
+              : payload.error === 'rate_limited'
+                ? t('assistant.rateLimited')
+                : t('assistant.unreachable')
           );
         }
 
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        // SSE frames are separated by a blank line; a chunk can split one in
-        // half, so anything after the last separator stays in the buffer.
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          const frames = buffer.split('\n\n');
-          buffer = frames.pop() ?? '';
-
-          for (const frame of frames) {
-            const line = frame.split('\n').find((l) => l.startsWith('data: '));
-            if (!line) continue;
-            let event: {
-              type: string;
-              delta?: string;
-              label?: string;
-              message?: string;
-              actionId?: string;
-              tool?: string;
-              arguments?: Record<string, string>;
-              source?: string;
-            };
-            try {
-              event = JSON.parse(line.slice(6));
-            } catch {
-              continue;
-            }
-
-            if (event.type === 'text' && event.delta) {
-              answer += event.delta;
-              setActivity(null);
-              setStreaming(answer);
-            } else if (event.type === 'tool') {
-              setActivity(event.label ?? null);
-            } else if (event.type === 'source' && event.source) {
-              answerSources.add(event.source);
-              setLiveSources([...answerSources]);
-            } else if (
-              event.type === 'confirmation' &&
-              event.actionId &&
-              event.tool === 'create_task' &&
-              event.message
-            ) {
-              setPendingConfirmation({
-                actionId: event.actionId,
-                tool: 'create_task',
-                message: event.message,
-                arguments: event.arguments ?? {},
-              });
-              setActivity(null);
-            } else if (event.type === 'error') {
-              setError(event.message ?? t('assistant.connError'));
-            }
+        await readEvents(response, (event) => {
+          if (event.type === 'thread' && event.threadId) {
+            threadRef.current = event.threadId;
+          } else if (event.type === 'text' && event.delta) {
+            answer += event.delta;
+            setActivity(null);
+            setStreaming(answer);
+          } else if (event.type === 'tool') {
+            setActivity(event.label ?? null);
+          } else if (event.type === 'source' && event.source) {
+            answerSources.add(event.source);
+            setLiveSources([...answerSources]);
+          } else if (event.type === 'confirmation' && event.actions?.length) {
+            setPendingConfirmation({ actions: event.actions });
+            setActivity(null);
+          } else if (event.type === 'confirmation' && event.actionId && event.tool === 'create_task' && event.message) {
+            setPendingConfirmation({
+              actionId: event.actionId,
+              tool: 'create_task',
+              message: event.message,
+              arguments: event.arguments ?? {},
+            });
+            setActivity(null);
+          } else if (event.type === 'error') {
+            setError(event.message ?? t('assistant.connError'));
           }
-        }
+        });
 
         if (answer.trim()) {
           setMessages([...next, { role: 'assistant', content: answer, sources: [...answerSources] }]);
@@ -222,11 +253,56 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
         abortRef.current = null;
       }
     },
-    [messages, busy, lang, t, location.pathname]
+    [messages, busy, lang, t, location.pathname, engine]
+  );
+
+  /** Agent: resume the paused run with the person's decision, streaming the rest. */
+  const resumeAgent = useCallback(
+    async (approved: boolean) => {
+      const threadId = threadRef.current;
+      if (!threadId) return;
+      setConfirming(true);
+      setError('');
+      setPendingConfirmation(null);
+      setBusy(true);
+      let answer = '';
+      try {
+        const response = await fetch('/api/agent/resume', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ threadId, approved, lang }),
+        });
+        if (!response.ok || !response.body) throw new Error(t('assistant.confirmFailed'));
+        await readEvents(response, (event) => {
+          if (event.type === 'text' && event.delta) {
+            answer += event.delta;
+            setActivity(null);
+            setStreaming(answer);
+          } else if (event.type === 'tool') {
+            setActivity(event.label ?? null);
+          } else if (event.type === 'confirmation' && event.actions?.length) {
+            setPendingConfirmation({ actions: event.actions });
+          } else if (event.type === 'error') {
+            setError(event.message ?? t('assistant.connError'));
+          }
+        });
+      } catch (err) {
+        setError((err as Error)?.message || t('assistant.confirmFailed'));
+      } finally {
+        if (answer.trim()) setMessages((current) => [...current, { role: 'assistant', content: answer }]);
+        setStreaming('');
+        setActivity(null);
+        setBusy(false);
+        setConfirming(false);
+      }
+    },
+    [lang, t]
   );
 
   const confirmPending = useCallback(async () => {
     if (!pendingConfirmation || confirming) return;
+    if (pendingConfirmation.actions) return resumeAgent(true);
     setConfirming(true);
     setError('');
     try {
@@ -248,10 +324,11 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
     } finally {
       setConfirming(false);
     }
-  }, [confirming, lang, pendingConfirmation, t]);
+  }, [confirming, lang, pendingConfirmation, t, resumeAgent]);
 
   const cancelPending = useCallback(async () => {
     if (!pendingConfirmation || confirming) return;
+    if (pendingConfirmation.actions) return resumeAgent(false);
     const actionId = pendingConfirmation.actionId;
     setPendingConfirmation(null);
     await fetch('/api/assistant/cancel', {
@@ -260,7 +337,7 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ actionId }),
     }).catch(() => undefined);
-  }, [confirming, pendingConfirmation]);
+  }, [confirming, pendingConfirmation, resumeAgent]);
 
   if (!open) return null;
 
@@ -297,6 +374,7 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
               type="button"
               onClick={() => {
                 setMessages([]);
+                threadRef.current = null;
                 setError('');
                 setPendingConfirmation(null);
               }}
@@ -396,13 +474,31 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
                   {lang === 'ar' ? 'تنفيذ ينتظر موافقتك' : 'Action awaiting your approval'}
                 </div>
                 <div className="p-3.5">
-                <p className="text-[13.5px] font-semibold leading-relaxed text-ink">
-                  {pendingConfirmation.message}
-                </p>
-                {pendingConfirmation.arguments.dueDate && (
-                  <p className="mt-1 text-[12px] text-ink-muted">
-                    {t('assistant.dueDate')}: {pendingConfirmation.arguments.dueDate}
-                  </p>
+                {pendingConfirmation.actions ? (
+                  <div className="space-y-3">
+                    {pendingConfirmation.actions.map((action, index) => (
+                      <div key={`${action.name}-${index}`}>
+                        <p className="text-[13.5px] font-bold text-ink">{action.title}</p>
+                        <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-surface-bg px-3 py-2 text-[12.5px]">
+                          {action.details.map(([label, value]) => (
+                            <div key={label} className="contents">
+                              <dt className="text-ink-faint">{label}</dt>
+                              <dd className="whitespace-pre-wrap break-words font-semibold text-ink">{value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-[13.5px] font-semibold leading-relaxed text-ink">{pendingConfirmation.message}</p>
+                    {pendingConfirmation.arguments?.dueDate && (
+                      <p className="mt-1 text-[12px] text-ink-muted">
+                        {t('assistant.dueDate')}: {pendingConfirmation.arguments.dueDate}
+                      </p>
+                    )}
+                  </>
                 )}
                 <div className="mt-3 flex gap-2">
                   <button
@@ -411,7 +507,7 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
                     disabled={confirming}
                     onClick={confirmPending}
                   >
-                    {confirming ? t('assistant.confirming') : t('assistant.confirm')}
+                    {confirming ? t('assistant.confirming') : pendingConfirmation.actions ? t('assistant.approve') : t('assistant.confirm')}
                   </button>
                   <button
                     type="button"
