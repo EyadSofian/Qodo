@@ -29,7 +29,7 @@ function departmentName(id) {
   return department?.id === id ? department.ar ?? department.nameAr ?? department.name ?? id : id;
 }
 
-function chatUser(user) {
+export function chatUser(user) {
   return {
     id: user.id,
     orgId: organizationOf(user),

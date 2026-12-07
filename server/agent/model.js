@@ -1,0 +1,72 @@
+/**
+ * Which language model the Qodo agent runs on.
+ *
+ * Provider-agnostic on purpose: the key the owner brings decides the provider,
+ * and nothing else in the agent changes. Configured only from the environment
+ * (Railway variables), never from a request.
+ *
+ *   AGENT_PROVIDER   openai | anthropic   (default: anthropic when only an
+ *                                          Anthropic key is present, else openai)
+ *   AGENT_API_KEY    the key; falls back to OPENAI_API_KEY / ANTHROPIC_API_KEY
+ *   AGENT_MODEL      model id; defaults below
+ *   AGENT_BASE_URL   an OpenAI-compatible endpoint (OpenRouter, Azure, a gateway)
+ *   AGENT_TEMPERATURE  sampling temperature for non-reasoning models (default 0.2)
+ *
+ * The agent is off until a key is present — the in-app assistant then answers
+ * "not configured" instead of failing.
+ */
+
+import { ChatAnthropic } from '@langchain/anthropic';
+import { ChatOpenAI } from '@langchain/openai';
+
+const DEFAULT_MODEL = {
+  anthropic: 'claude-sonnet-5-5',
+  openai: 'gpt-4o-mini',
+};
+
+export function agentConfig(env = process.env) {
+  const explicit = String(env.AGENT_PROVIDER || '').trim().toLowerCase();
+  const provider =
+    explicit === 'anthropic' || explicit === 'openai'
+      ? explicit
+      : !env.AGENT_API_KEY && !env.OPENAI_API_KEY && env.ANTHROPIC_API_KEY
+        ? 'anthropic'
+        : 'openai';
+  const apiKey =
+    env.AGENT_API_KEY || (provider === 'anthropic' ? env.ANTHROPIC_API_KEY : env.OPENAI_API_KEY) || '';
+  const model = String(env.AGENT_MODEL || (provider === 'openai' ? env.OPENAI_MODEL : '') || DEFAULT_MODEL[provider]).trim();
+  const temperature = Number.isFinite(Number(env.AGENT_TEMPERATURE)) ? Number(env.AGENT_TEMPERATURE) : 0.2;
+  return {
+    enabled: Boolean(apiKey),
+    provider,
+    model,
+    apiKey,
+    baseURL: env.AGENT_BASE_URL || undefined,
+    temperature,
+  };
+}
+
+/** Reasoning models reject a temperature; leave sampling to them. */
+const isReasoningModel = (model) => /^(o\d|gpt-5)/i.test(model);
+
+export function createChatModel(config = agentConfig()) {
+  if (!config.enabled) throw Object.assign(new Error('agent_not_configured'), { code: 'agent_not_configured' });
+  if (config.provider === 'anthropic') {
+    return new ChatAnthropic({
+      apiKey: config.apiKey,
+      model: config.model,
+      maxTokens: 4096,
+      temperature: config.temperature,
+      streaming: true,
+      maxRetries: 2,
+    });
+  }
+  return new ChatOpenAI({
+    apiKey: config.apiKey,
+    model: config.model,
+    streaming: true,
+    maxRetries: 2,
+    ...(isReasoningModel(config.model) ? {} : { temperature: config.temperature }),
+    ...(config.baseURL ? { configuration: { baseURL: config.baseURL } } : {}),
+  });
+}

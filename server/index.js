@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import express from 'express';
+import { createAgentRouter } from './routes/agent.js';
 import cookieParser from 'cookie-parser';
 
 import { attachUser } from './auth.js';
@@ -138,6 +139,9 @@ app.use('/api/mcp-keys', mcpKeyRoutes);
 // without one. See docs/QODO_CHAT.md.
 const chat = createChatModule({ adapter: createQodoAdapter() });
 app.use('/api/chat', chat.router);
+// The Qodo agent (LangGraph): answers and acts across the workspace as the
+// signed-in person, with the MCP tools plus Qodo Chat. See docs/AGENT.md.
+app.use('/api/agent', createAgentRouter({ chat }));
 
 app.get('/api/health', async (_req, res) => {
   const store = await getStore();
