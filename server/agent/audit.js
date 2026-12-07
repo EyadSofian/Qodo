@@ -16,6 +16,7 @@ import { isActiveUser } from '../../shared/permissions.js';
 import { readableRoutes } from '../mcpCatalog.js';
 import { cairoToday, resolvePeriod } from '../../shared/periods.js';
 import { toolDefinitionsFor, unwrap } from './tools.js';
+import { runAgentEval } from './eval.js';
 
 const NEVER = /(^|_)(create|send|refresh|publish|delete|update|draft|post|approve|dispatch|set|record|ingest|import|sync|run)(_|$)/;
 const CALL_TIMEOUT_MS = 150_000;
@@ -38,9 +39,13 @@ export function classify(result) {
     }
   }
   if (value && typeof value === 'object' && !Array.isArray(value)) {
-    if (value.error || value.isError) return { outcome: 'error', detail: String(value.error?.message ?? value.error ?? 'isError').slice(0, 200), chars: text.length };
     const status = Number(value.httpStatus);
-    if (status >= 400) return { outcome: 'error', detail: `HTTP ${status} ${JSON.stringify(value.data ?? '').slice(0, 160)}`, chars: text.length };
+    const message = value.error || value.isError ? String(value.error?.message ?? value.error ?? 'isError') : status >= 400 ? `HTTP ${status} ${JSON.stringify(value.data ?? '').slice(0, 160)}` : null;
+    if (message) {
+      // The endpoint asking for an argument (a course, a month, an id) is working as designed.
+      const needsInput = /required|choose|select|pick|name a|pass (key|a)|valid .*(id|extension|name|window|account)|invalid .*(id|request|code)|اختر|حدد/i.test(message) && !/HTTP 5\d\d(?! \{"error":"invalid)/i.test(message.replace(/Invalid call id/i, 'invalid'));
+      return { outcome: needsInput ? 'needs-input' : 'error', detail: message.slice(0, 200), chars: text.length };
+    }
   }
   if (!text || text === 'null' || text === '{}' || text === '[]') return { outcome: 'empty', detail: 'nothing returned', chars: text.length };
   const lists = text.match(/"[A-Za-z]+":\[(\]|\{)/g) ?? [];
@@ -183,43 +188,86 @@ export async function runAgentAudit({ chat, app, log = console, user: requested 
       else await call('qodo_get', { endpoint: concrete, limit: 5 }, 'qodo endpoints');
     }
 
-    // 3. The dashboards behind the gateway: every surface, endpoint and read tool.
-    for (const [dashboard, listTool, readTool, itemKey] of [
-      ['insights', 'insights_list_surfaces', 'insights_read', 'surface'],
-      ['insights', 'insights_list_endpoints', 'insights_get', 'endpoint'],
-      ['pulse', 'pulse_list_endpoints', 'pulse_get', 'endpoint'],
-      ['bibo', 'bibo_list_endpoints', 'bibo_get', 'endpoint'],
+    // 3. The dashboards behind the gateway: every surface and view, every
+    // endpoint (ids filled from their own lists), every read tool.
+    const parse = (value) => {
+      if (typeof value !== 'string') return value;
+      try {
+        return JSON.parse(value);
+      } catch {
+        return null;
+      }
+    };
+    if (byName.has('insights_list_surfaces') && byName.has('insights_read')) {
+      const listed = parse(await call('insights_list_surfaces', {}, 'insights gateway'));
+      for (const surface of listed?.surfaces ?? []) {
+        if (!surface?.id) continue;
+        const filters = { from: period.from, to: period.to };
+        await call('insights_read', { surface: surface.id, operation: 'summary', filters }, 'insights gateway');
+        for (const view of surface.views ?? []) {
+          if (view?.id) await call('insights_read', { surface: surface.id, view: view.id, operation: 'summary', filters }, 'insights gateway');
+        }
+      }
+    }
+    for (const [dashboard, listTool, readTool] of [
+      ['insights', 'insights_list_endpoints', 'insights_get'],
+      ['pulse', 'pulse_list_endpoints', 'pulse_get'],
+      ['bibo', 'bibo_list_endpoints', 'bibo_get'],
     ]) {
       if (!byName.has(listTool) || !byName.has(readTool)) continue;
       const listed = await call(listTool, {}, `${dashboard} gateway`);
-      let parsed = listed;
-      if (typeof listed === 'string') {
-        try {
-          parsed = JSON.parse(listed);
-        } catch {
-          parsed = null;
+      const paths = new Set();
+      JSON.stringify(parse(listed) ?? {}).replace(/"(\/api\/[^"$]+)"/g, (_, value) => paths.add(value));
+      const lists = new Map();
+      for (const path of paths) {
+        if (!path.includes(':')) {
+          await call(readTool, { endpoint: path, params: { from: period.from, to: period.to }, limit: 5 }, `${dashboard} gateway`);
+          continue;
         }
-      }
-      const items = new Set();
-      JSON.stringify(parsed ?? {}).replace(itemKey === 'surface' ? /"id":"([a-z_]+)"/g : /"(\/api\/[^"$]+)"/g, (_, value) => items.add(value));
-      for (const item of items) {
-        if (itemKey === 'surface') await call(readTool, { surface: item, operation: 'summary', filters: { from: period.from, to: period.to } }, `${dashboard} gateway`);
-        else await call(readTool, { endpoint: item, params: { from: period.from, to: period.to }, limit: 5 }, `${dashboard} gateway`);
+        let concrete = '';
+        let missing = null;
+        for (const segment of path.split('/').filter(Boolean)) {
+          if (!segment.startsWith(':')) {
+            concrete += `/${segment}`;
+            continue;
+          }
+          if (!lists.has(concrete)) {
+            const answer = await byName.get(readTool).run({ endpoint: concrete, limit: 5 }, ctx).then(unwrap).catch(() => null);
+            lists.set(concrete, parse(answer));
+          }
+          const id = firstId(lists.get(concrete), segment);
+          if (!id) {
+            missing = segment;
+            break;
+          }
+          concrete += `/${encodeURIComponent(id)}`;
+        }
+        if (missing) results.push({ group: `${dashboard} gateway`, tool: readTool, args: { endpoint: path }, outcome: 'skipped', detail: `no real value found for ${missing}` });
+        else await call(readTool, { endpoint: concrete, params: { from: period.from, to: period.to }, limit: 5 }, `${dashboard} gateway`);
       }
     }
+    // BiBo's per-person tools, with a real employee from the team's day.
+    const team = parse(results.length && byName.has('bibo_team_day') ? await call('bibo_team_day', {}, 'bibo gateway') : null);
+    const someone = JSON.stringify(team ?? {}).match(/"(?:name|employee|employeeName|fullName)":"([^"]{2,80})"/)?.[1];
     for (const definition of definitions) {
       const name = definition.name;
       if (!/^(pulse|bibo|insights)_/.test(name) || results.some((r) => r.tool === name)) continue;
+      const group = `${name.split('_')[0]} gateway`;
       if (definition.write || NEVER.test(name) || definition.annotations?.readOnlyHint === false) {
-        results.push({ group: `${name.split('_')[0]} gateway`, tool: name, outcome: 'skipped', detail: 'writes or acts — not called by the audit' });
+        results.push({ group, tool: name, outcome: 'skipped', detail: 'writes or acts — not called by the audit' });
         continue;
       }
-      const args = sampleArgs(definition.inputSchema, period);
+      let args = sampleArgs(definition.inputSchema, period);
+      if (!args && someone && name.startsWith('bibo_')) {
+        const required = definition.inputSchema?.required ?? [];
+        args = Object.fromEntries(required.map((key) => [key, /date|day/i.test(key) ? period.to : someone]));
+        for (const key of ['from', 'to']) if (definition.inputSchema?.properties?.[key] && !args[key]) args[key] = key === 'from' ? period.from : period.to;
+      }
       if (!args) {
-        results.push({ group: `${name.split('_')[0]} gateway`, tool: name, outcome: 'skipped', detail: 'needs a free-text argument' });
+        results.push({ group, tool: name, outcome: 'skipped', detail: 'needs a free-text argument' });
         continue;
       }
-      await call(name, args, `${name.split('_')[0]} gateway`);
+      await call(name, args, group);
     }
 
     const count = (outcome) => results.filter((result) => result.outcome === outcome).length;
@@ -228,10 +276,10 @@ export async function runAgentAudit({ chat, app, log = console, user: requested 
       asUser: user.email,
       period: { from: period.from, to: period.to },
       seconds: Math.round((Date.now() - started) / 1000),
-      totals: { calls: results.length, ok: count('ok'), empty: count('empty'), error: count('error'), skipped: count('skipped'), missing: count('missing') },
+      totals: { calls: results.length, ok: count('ok'), empty: count('empty'), needsInput: count('needs-input'), error: count('error'), skipped: count('skipped'), missing: count('missing') },
       byGroup: Object.fromEntries([...new Set(results.map((r) => r.group))].map((group) => {
         const rows = results.filter((r) => r.group === group);
-        return [group, { calls: rows.length, ok: rows.filter((r) => r.outcome === 'ok').length, empty: rows.filter((r) => r.outcome === 'empty').length, error: rows.filter((r) => r.outcome === 'error').length }];
+        return [group, { calls: rows.length, ok: rows.filter((r) => r.outcome === 'ok').length, empty: rows.filter((r) => r.outcome === 'empty').length, needsInput: rows.filter((r) => r.outcome === 'needs-input').length, error: rows.filter((r) => r.outcome === 'error').length }];
       })),
       results,
     };
@@ -242,6 +290,15 @@ export async function runAgentAudit({ chat, app, log = console, user: requested 
     }
     const slow = results.filter((r) => r.outcome === 'ok' && r.ms > 20_000);
     for (const result of slow) log.log(`[agent-audit] SLOW ${result.tool} ${JSON.stringify(result.args ?? {}).slice(0, 120)} — ${Math.round(result.ms / 1000)}s`);
+    // Then the real questions, through the real agent (./eval.js).
+    if (String(process.env.AGENT_AUDIT_EVAL ?? 'on').toLowerCase() !== 'off') {
+      try {
+        const evaluation = await runAgentEval({ chat, app, owner: user, log });
+        report.evaluation = { score: evaluation.score, passed: evaluation.passed, total: evaluation.total, results: evaluation.results };
+      } catch (error) {
+        log.warn('[agent-eval] failed —', error?.message);
+      }
+    }
     return report;
   })().finally(() => {
     running = null;

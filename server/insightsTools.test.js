@@ -107,3 +107,11 @@ test('a gateway tool (Insights Hub, Mobde3, BiBo) reaches the model as its data,
   assert.notEqual(seen, '{}');
   assert.match(await failing.invoke({}), /"error":"Unknown employee"/);
 });
+
+test('an endpoint that asks for an argument is "needs-input", not a failure; a crash stays an error', () => {
+  assert.equal(classify({ httpStatus: 400, data: { error: 'A valid employee extension is required' } }).outcome, 'needs-input');
+  assert.equal(classify({ error: '`course` is required, e.g. ?course=PMP.' }).outcome, 'needs-input');
+  assert.equal(classify({ httpStatus: 400, data: { error: 'اختر الشهر.' } }).outcome, 'needs-input');
+  assert.equal(classify({ httpStatus: 500, data: { error: 'server_error' } }).outcome, 'error');
+  assert.equal(classify({ httpStatus: 404, data: { error: 'Application not found' } }).outcome, 'error');
+});
