@@ -129,25 +129,34 @@ export const SECTIONS = {
       tools: [],
     },
   },
+  bibo: {
+    productivity: {
+      ar: 'إنتاجية الموظفين (BiBo: البرامج والمواقع والخمول وتقييم اليوم)',
+      en: 'Employee productivity (BiBo: apps, websites, idle time, daily assessment)',
+      paths: [],
+      tools: ['bibo_find_employee', 'bibo_employee_now', 'bibo_employee_day', 'bibo_employee_period', 'bibo_team_day'],
+    },
+  },
 };
 
-export const APPS = ['qodo', 'insights', 'pulse'];
+export const APPS = ['qodo', 'insights', 'pulse', 'bibo'];
 
 /** Which dashboard a tool belongs to. */
 export function appOfTool(name) {
   if (name.startsWith('pulse_')) return 'pulse';
+  if (name.startsWith('bibo_')) return 'bibo';
   if (name.startsWith('insights_')) return 'insights';
   return 'qodo';
 }
 
 /** Tools that read across a whole dashboard, so only an unrestricted key may use them. */
 const WHOLE_APP_TOOLS = new Set(['decision_brief']);
-const WHOLE_APP_PATHS = { qodo: ['/api/search'], insights: ['/api/search', '/api/agent-insights', '/api/filters', '/api/health'], pulse: [] };
+const WHOLE_APP_PATHS = { qodo: ['/api/search'], insights: ['/api/search', '/api/agent-insights', '/api/filters', '/api/health'], pulse: [], bibo: [] };
 /** Listing tools: allowed whenever the dashboard is, their output is filtered. */
 const LIST_TOOLS = new Set(['qodo_list_endpoints', 'insights_list_endpoints', 'insights_list_surfaces', 'pulse_list_endpoints']);
 const GET_TOOLS = new Set(['qodo_get', 'insights_get', 'pulse_get']);
 
-export const FULL_ACCESS = Object.freeze({ qodo: null, insights: null, pulse: null, actions: true });
+export const FULL_ACCESS = Object.freeze({ qodo: null, insights: null, pulse: null, bibo: null, actions: true });
 
 /** Normalizes a stored or submitted scope, dropping unknown apps and sections. */
 export function cleanScopes(input) {
@@ -251,7 +260,7 @@ export function filterListing(scopes, toolName, data) {
 
 /** A short human summary of a scope, for lists and the audit log. */
 export function describeScopes(scopes, lang = 'ar') {
-  const names = { qodo: 'Qodo', insights: 'Insights Hub', pulse: lang === 'ar' ? 'مبدع' : 'Mobde3' };
+  const names = { qodo: 'Qodo', insights: 'Insights Hub', pulse: lang === 'ar' ? 'مبدع' : 'Mobde3', bibo: 'BiBo' };
   return APPS.filter((app) => appAllowed(scopes, app)).map((app) =>
     scopes[app] === null
       ? `${names[app]}: ${lang === 'ar' ? 'كله' : 'all'}`

@@ -38,6 +38,7 @@ Anyone whose key can read the activity log (Qodo: all, or "Team, apps and activi
 
 - `INSIGHTS_MCP_TOKEN`: the Insights Hub `NOD_MCP_TOKEN`. The URL defaults to `INSIGHTS_HUB_URL` + `/api/mcp`; override with `INSIGHTS_MCP_URL`.
 - `PULSE_MCP_URL` (`https://web-production-d07de.up.railway.app/api/mcp`) and `PULSE_MCP_TOKEN`: the Mobde3 `NOD_MCP_TOKEN`.
+- `BIBO_MCP_URL` (`https://ai-production-293e5171.up.railway.app/mcp`) and `BIBO_MCP_TOKEN`: a BiBo AI key (`python -m bibo_ai.keys create <business_id> qodo-gateway` on the BiBo `ai` service). Adds `bibo_find_employee`, `bibo_employee_now`, `bibo_employee_day`, `bibo_employee_period` and `bibo_team_day`: what an employee is doing now, how their day or a period went (active and idle time, apps and websites, focus on their Odoo job) with a written assessment. Personal keys reach them through the **BiBo → Employee productivity** section.
 
 An upstream that is not set or not answering contributes no tools; the workspace tools keep working. Tool lists are cached for five minutes.
 

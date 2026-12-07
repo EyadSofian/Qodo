@@ -12,7 +12,7 @@ import { useI18n } from '../lib/i18n';
 import { EmptyState, Field, Modal, Spinner, useToast } from '../components/ui';
 import { cx, timeAgo } from '../lib/utils';
 
-type App = 'qodo' | 'insights' | 'pulse';
+type App = 'qodo' | 'insights' | 'pulse' | 'bibo';
 type Section = { id: string; ar: string; en: string };
 type Scopes = Partial<Record<App, string[] | null>> & { actions?: boolean };
 type McpKey = {
@@ -33,6 +33,7 @@ const APPS: { id: App; ar: string; en: string }[] = [
   { id: 'qodo', ar: 'Qodo', en: 'Qodo' },
   { id: 'insights', ar: 'Insights Hub', en: 'Insights Hub' },
   { id: 'pulse', ar: 'مبدع', en: 'Mobde3' },
+  { id: 'bibo', ar: 'BiBo (إنتاجية الموظفين)', en: 'BiBo (employee productivity)' },
 ];
 
 type Choice = 'none' | 'all' | 'some';
@@ -222,8 +223,8 @@ function CreateKey({
   const L = (ar: string, en: string) => (lang === 'en' ? en : ar);
   const { push } = useToast();
   const [name, setName] = useState('');
-  const [choice, setChoice] = useState<Record<App, Choice>>({ qodo: 'none', insights: 'none', pulse: 'none' });
-  const [picked, setPicked] = useState<Record<App, string[]>>({ qodo: [], insights: [], pulse: [] });
+  const [choice, setChoice] = useState<Record<App, Choice>>({ qodo: 'none', insights: 'none', pulse: 'none', bibo: 'none' });
+  const [picked, setPicked] = useState<Record<App, string[]>>({ qodo: [], insights: [], pulse: [], bibo: [] });
   const [actions, setActions] = useState(false);
   const [days, setDays] = useState('');
   const [busy, setBusy] = useState(false);
@@ -231,8 +232,8 @@ function CreateKey({
   useEffect(() => {
     if (!open) return;
     setName('');
-    setChoice({ qodo: 'none', insights: 'none', pulse: 'none' });
-    setPicked({ qodo: [], insights: [], pulse: [] });
+    setChoice({ qodo: 'none', insights: 'none', pulse: 'none', bibo: 'none' });
+    setPicked({ qodo: [], insights: [], pulse: [], bibo: [] });
     setActions(false);
     setDays('');
   }, [open]);
