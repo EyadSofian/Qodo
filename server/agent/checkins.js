@@ -1,0 +1,591 @@
+/**
+ * The daily check-in: Qodo asks each person for their plan a few minutes after
+ * their first fingerprint punch, records it, and asks how it went at the end
+ * of their day.
+ *
+ *   punch ──(+5 min)──▶ morning message ──▶ person replies ──▶ plan recorded
+ *         ──(+7.5 h, or they leave after 6 h, or their own time)──▶ evening
+ *         message ──▶ person replies ──▶ updates recorded, day closed
+ *   next morning: anything unfinished is carried over and asked about.
+ *
+ * Messages go out as Qodo Assistant in the person's private assistant chat
+ * (push notification included); replies are answered by the Qodo agent
+ * (./chatAgent.js), which records the plan and the updates with the check-in
+ * tools (./checkinTools.js).
+ *
+ * Who: people whose HR file is linked to their workspace account (explicit
+ * link or company e-mail) and whose fingerprint code matches that file.
+ *
+ *   AGENT_CHECKINS                off (default) | on | a pilot list of e-mails,
+ *                                 user ids, department or sub-team ids
+ *   AGENT_CHECKIN_DELAY_MIN       minutes after the first punch (default 5)
+ *   AGENT_CHECKIN_MORNING_WINDOW_MIN  no morning message later than this after
+ *                                 the first punch (default 120)
+ *   AGENT_CHECKIN_EVENING_AFTER_MIN   evening message this long after the first
+ *                                 punch (default 450 = 7.5 h)
+ *   AGENT_CHECKIN_EVENING_DEFAULT evening time when there is no punch (16:30)
+ *   AGENT_CHECKIN_LATEST          never message after this time (21:30)
+ *
+ * Every send is claimed in the store first (create-if-absent / compare-and-set),
+ * so two server instances or a restart never send the same message twice.
+ */
+
+import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import { createIfAbsent, find, getStore } from '../store.js';
+import { organizationState } from '../hrModule.js';
+import { comparableCode } from '../hr/odooPeople.js';
+import { punchesToday } from '../hr/attendance.js';
+import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
+import { organizationOf } from '../../shared/organization.js';
+import { DEFAULT_DEPARTMENT, getDepartment, getJobRole, getSubteam, isSettledStage } from '../../shared/departments.js';
+import { isAssignee } from '../../shared/workflow.js';
+import { chatUser } from '../chat/adapters/qodo.js';
+import { agentConfig, createChatModel } from './model.js';
+import { playbookFor } from './playbooks.js';
+
+export const COLLECTION = 'agentCheckins';
+const TIMEZONE = process.env.DIGEST_TIMEZONE || 'Africa/Cairo';
+
+/** Item statuses that are still open, and come back the next morning. */
+export const OPEN_STATUSES = new Set(['planned', 'progress', 'blocked', 'not_started']);
+export const ITEM_STATUSES = ['planned', 'done', 'progress', 'blocked', 'not_started', 'dropped'];
+
+/* ── configuration ─────────────────────────────────────────────── */
+
+const minutesOf = (value, fallback) => (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback);
+const clockOf = (value, fallback) => (/^\d{1,2}:\d{2}$/.test(String(value || '')) ? String(value) : fallback);
+
+export function checkinConfig(env = process.env) {
+  const raw = String(env.AGENT_CHECKINS || '').trim();
+  const lower = raw.toLowerCase();
+  const mode = !raw || lower === 'off' || lower === 'false' ? 'off' : lower === 'on' || lower === 'true' ? 'on' : 'pilot';
+  return {
+    mode,
+    pilot: mode === 'pilot' ? new Set(lower.split(',').map((part) => part.trim()).filter(Boolean)) : null,
+    delayMinutes: minutesOf(env.AGENT_CHECKIN_DELAY_MIN, 5),
+    morningWindowMinutes: minutesOf(env.AGENT_CHECKIN_MORNING_WINDOW_MIN, 120),
+    eveningAfterMinutes: minutesOf(env.AGENT_CHECKIN_EVENING_AFTER_MIN, 450),
+    leftAfterMinutes: minutesOf(env.AGENT_CHECKIN_LEFT_AFTER_MIN, 360),
+    minGapMinutes: minutesOf(env.AGENT_CHECKIN_MIN_GAP_MIN, 120),
+    eveningDefault: clockOf(env.AGENT_CHECKIN_EVENING_DEFAULT, '16:30'),
+    latest: clockOf(env.AGENT_CHECKIN_LATEST, '21:30'),
+    timeZone: TIMEZONE,
+  };
+}
+
+/** Is this person in the check-in (everyone, or the pilot list)? */
+export function inScope(user, config) {
+  if (config.mode === 'on') return true;
+  if (config.mode !== 'pilot') return false;
+  return [user.email, user.id, user.department, user.subteam]
+    .filter(Boolean)
+    .some((key) => config.pilot.has(String(key).toLowerCase()));
+}
+
+/* ── time (wall clock in Cairo; the service reports punches that way) ── */
+
+export function wallClock(date = new Date(), timeZone = TIMEZONE) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      weekday: 'long',
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value])
+  );
+  return {
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+    time: `${parts.hour}:${parts.minute}`,
+    weekday: parts.weekday,
+  };
+}
+
+/** The current time — replaceable in tests, so a whole day can be played in milliseconds. */
+let currentTime = () => new Date();
+export const nowClock = () => wallClock(currentTime());
+export const currentDay = () => nowClock().day;
+
+export const toMinutes = (clock) => {
+  const [hours, minutes] = String(clock).split(':').map(Number);
+  return hours * 60 + minutes;
+};
+
+function shiftDay(day, delta) {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Morning: a few minutes after the first punch, and not hours later. */
+export function morningDue({ first, now, config }) {
+  const firstMinutes = toMinutes(first);
+  return now >= firstMinutes + config.delayMinutes && now - firstMinutes <= config.morningWindowMinutes && now <= toMinutes(config.latest);
+}
+
+/**
+ * Evening: the person's own time if they set one; otherwise a working day
+ * after the first punch, or a few minutes after they leave once they have put
+ * in a real day. Never within two hours of the morning message, never late at
+ * night.
+ */
+export function eveningDue({ doc, person, prefs, now, config }) {
+  if (now > toMinutes(config.latest)) return false;
+  if (doc.morning?.time && now < toMinutes(doc.morning.time) + config.minGapMinutes) return false;
+  if (prefs?.eveningAt) return now >= toMinutes(prefs.eveningAt);
+  if (!doc.firstPunch) return now >= toMinutes(config.eveningDefault);
+  const first = toMinutes(doc.firstPunch);
+  if (now >= first + config.eveningAfterMinutes) return true;
+  if (person && !person.inOffice && person.last) {
+    const last = toMinutes(person.last);
+    return last >= first + config.leftAfterMinutes && now >= last + config.delayMinutes;
+  }
+  return false;
+}
+
+/* ── storage ───────────────────────────────────────────────────── */
+
+export const dayId = (userId, day) => `checkin:${userId}:${day}`;
+const indexId = (day) => `checkin-index:${day}`;
+const prefsId = (userId) => `checkin-prefs:${userId}`;
+
+async function getDoc(id) {
+  const store = await getStore();
+  return store.get(COLLECTION, id);
+}
+
+/**
+ * Read-modify-write with compare-and-set: `change(current)` returns a patch
+ * (or null for "nothing to do"); a concurrent write makes it try again.
+ */
+export async function mutate(id, change, attempts = 6) {
+  const store = await getStore();
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const current = await store.get(COLLECTION, id);
+    if (!current) return null;
+    const patch = change(structuredClone(current));
+    if (!patch) return current;
+    const next = await store.update(COLLECTION, id, patch, current);
+    if (next) return next;
+  }
+  throw Object.assign(new Error('checkin_busy'), { code: 'checkin_busy' });
+}
+
+async function addToIndex(day, userId) {
+  await createIfAbsent(COLLECTION, { id: indexId(day), kind: 'index', day, userIds: [] });
+  await mutate(indexId(day), (index) => (index.userIds.includes(userId) ? null : { userIds: [...index.userIds, userId] }));
+}
+
+export async function dayUserIds(day) {
+  return (await getDoc(indexId(day)))?.userIds ?? [];
+}
+
+export const getDay = (userId, day) => getDoc(dayId(userId, day));
+
+/** Today's record for a person, created if it is not there yet. */
+export async function ensureDay(user, day, fields = {}) {
+  const { doc, created } = await createIfAbsent(COLLECTION, {
+    id: dayId(user.id, day),
+    kind: 'day',
+    userId: user.id,
+    organizationId: organizationOf(user),
+    day,
+    state: 'awaiting_plan',
+    plan: [],
+    ...fields,
+  });
+  if (created) await addToIndex(day, user.id);
+  return { doc, created };
+}
+
+export async function getPrefs(userId) {
+  return (await getDoc(prefsId(userId))) ?? { enabled: true, eveningAt: null };
+}
+
+export async function setPrefs(userId, patch) {
+  await createIfAbsent(COLLECTION, { id: prefsId(userId), kind: 'prefs', userId, enabled: true, eveningAt: null });
+  return mutate(prefsId(userId), () => patch);
+}
+
+/** The most recent earlier day (within a week) and what is still open from it. */
+export async function carryOver(userId, day) {
+  for (let back = 1; back <= 7; back += 1) {
+    const previous = await getDay(userId, shiftDay(day, -back));
+    if (!previous) continue;
+    const open = (previous.plan ?? []).filter((item) => OPEN_STATUSES.has(item.status));
+    return { day: previous.day, items: open };
+  }
+  return { day: null, items: [] };
+}
+
+/* ── context the messages are written from ──────────────────────── */
+
+export function firstName(user) {
+  return String(user.name || '').trim().split(/\s+/)[0] || '';
+}
+
+export function personContext(user) {
+  const department = getDepartment(user.department ?? DEFAULT_DEPARTMENT);
+  const subteam = getSubteam(user.department, user.subteam);
+  const role = getJobRole(user.department, user.subteam, user.jobRole);
+  return {
+    firstName: firstName(user),
+    fullName: user.name,
+    department: department?.ar ?? '',
+    subteam: subteam?.ar ?? '',
+    role: role?.ar ?? '',
+    title: user.title ?? '',
+  };
+}
+
+/** Their open tasks, most pressing first: overdue, due today, due soon. */
+export async function openTasksFor(user, day, limit = 6) {
+  const tasks = await find(
+    'tasks',
+    (task) =>
+      organizationOf(task) === organizationOf(user) &&
+      isAssignee(user, task) &&
+      !task.deletedAt &&
+      !task.archivedAt &&
+      !isSettledStage(task.department ?? DEFAULT_DEPARTMENT, task.stage)
+  );
+  const rank = (task) => (!task.dueDate ? 3 : task.dueDate < day ? 0 : task.dueDate === day ? 1 : 2);
+  return tasks
+    .sort((a, b) => rank(a) - rank(b) || String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')))
+    .slice(0, limit)
+    .map((task) => ({
+      id: task.id,
+      number: task.number ?? null,
+      title: task.title,
+      due: task.dueDate ?? null,
+      overdue: Boolean(task.dueDate && task.dueDate < day),
+      dueToday: task.dueDate === day,
+    }));
+}
+
+const itemForModel = (item) => ({
+  id: item.id,
+  title: item.title,
+  kind: item.kind,
+  expected: item.expected,
+  status: item.status,
+  ...(item.progress !== null && item.progress !== undefined ? { progress: item.progress } : {}),
+  ...(item.note ? { note: item.note } : {}),
+  ...(item.blocker ? { blocker: item.blocker } : {}),
+  ...(item.nextStep ? { nextStep: item.nextStep } : {}),
+  ...(item.startedOn && item.startedOn !== item.day ? { startedOn: item.startedOn } : {}),
+});
+
+/* ── writing the messages ──────────────────────────────────────── */
+
+const COMPOSER_RULES = `You write ONE chat message from Qodo — Engosoft's internal AI assistant — to an employee, in their private "Qodo Assistant" chat. The input JSON says whether it is the morning check-in or the end-of-day check-in, and holds the only facts you may use.
+
+Style
+- Egyptian Arabic, warm and natural, like a helpful colleague — not a bot, not a manager.
+- Plain text: no markdown, no asterisks, no headings. "•" for a short list. 2 to 6 short lines. At most one emoji.
+- Use their first name.
+- Never mention arrival time, punctuality, lateness or attendance. Never invent tasks, names or numbers.
+
+Morning
+- Greet them and ask how they are.
+- Ask what they plan to work on today, phrased for their kind of work ("askFor").
+- If "carriedOver" has items, mention up to 3 by name and ask if they are continuing them today; for ongoing work mention where it reached.
+- Else if "openTasks" has items, remind them of up to 3 (overdue first, then due today) and ask whether they are on today's list.
+- Say you'll note their plan and check in with them at the end of the day.
+- If "firstTime" is true, add one light line: every working day you'll ask about the plan in the morning and how it went at the end of the day, to keep their work organised and easy to follow.
+
+Evening
+- Ask how their day went.
+- If "plan" has items, list them briefly ("•") and ask for a quick update on each: done, still in progress (and how far), or stuck. For ongoing / multi-day work ask how far it moved and what is next — never imply it should be finished.
+- If there is no plan, ask what they got done today and what is still in progress.
+- Say they can answer in one message.
+
+Output only the message text.`;
+
+/** Text out of a model message (string, or content blocks). */
+export function messageText(message) {
+  const content = message?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((block) => (typeof block === 'string' ? block : block?.type === 'text' ? block.text ?? '' : '')).join('');
+  return '';
+}
+
+/** The chat renders plain text: strip the markdown models reach for. */
+export function toChatText(text, limit = 7800) {
+  const clean = String(text || '')
+    .replace(/```[a-z]*\n?([\s\S]*?)```/gi, '$1')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^(\s*)[-*]\s+/gm, '$1• ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return clean.length > limit ? `${clean.slice(0, limit)}…` : clean;
+}
+
+export function fallbackMessage(kind, context) {
+  const name = context.person.firstName;
+  if (kind === 'morning') {
+    return `صباح الخير يا ${name} ☀️\nأخبارك إيه النهارده؟\nقولّي ناوي تشتغل على إيه النهارده، وأنا هسجّلهولك وأسألك عليه آخر اليوم.`;
+  }
+  const plan = (context.plan ?? []).map((item) => `• ${item.title}`).join('\n');
+  return plan
+    ? `مساء الخير يا ${name}\nيومك كان عامل إيه؟ طمّني على اللي كان في خطة النهارده:\n${plan}\nخلص، لسه شغال عليه ووصل لفين، ولا فيه حاجة واقفة؟ ممكن ترد في رسالة واحدة.`
+    : `مساء الخير يا ${name}\nيومك كان عامل إيه؟ قولّي إيه اللي خلص النهارده، وإيه اللي لسه شغال عليه ووصل لفين.`;
+}
+
+export async function composeMessage(kind, context, { model } = {}) {
+  const llm = model ?? createChatModel({ ...agentConfig(), effort: 'low' });
+  const response = await llm.invoke([new SystemMessage(COMPOSER_RULES), new HumanMessage(JSON.stringify({ kind, ...context }))]);
+  const text = toChatText(messageText(response));
+  if (!text) throw new Error('empty_message');
+  return text;
+}
+
+/* ── the engine ────────────────────────────────────────────────── */
+
+/** fingerprint code → workspace user, through the linked HR file. */
+async function linkedPeople() {
+  const users = (await find('users', isActiveUser)).filter((user) => !hrWorkspaceOnly(user));
+  const byId = new Map(users.map((user) => [user.id, user]));
+  const map = new Map();
+  for (const organizationId of new Set(users.map(organizationOf))) {
+    const state = await organizationState(organizationId);
+    for (const profile of state.profiles.values()) {
+      const user = profile.linkedUserId ? byId.get(profile.linkedUserId) : null;
+      if (user && organizationOf(user) === organizationId) map.set(comparableCode(profile.employeeCode), user);
+    }
+  }
+  return map;
+}
+
+/** Post as Qodo Assistant in the person's assistant chat. */
+export async function sendAsAssistant(chat, user, body, meta) {
+  const identity = chatUser(user);
+  const conversationId = await chat.service.ensureAssistantConversation(identity);
+  const message = await chat.service.sendMessage(identity, conversationId, { body }, { asAssistant: true, internal: true, meta });
+  return { conversationId, messageId: message.id };
+}
+
+export function createCheckinEngine({ chat, config = checkinConfig(), log = console, deps = {} } = {}) {
+  const punches = deps.punches ?? (() => punchesToday({ refresh: true }));
+  const compose = deps.compose ?? composeMessage;
+  const deliver = deps.deliver ?? ((user, body, meta) => sendAsAssistant(chat, user, body, meta));
+  const clock = deps.clock ?? (() => currentTime());
+  const users = deps.users ?? ((ids) => find('users', (user) => ids.has(user.id)));
+
+  // The code → person map changes when HR links someone; ten minutes is fresh enough.
+  let people = { at: 0, map: null };
+  async function codeMap() {
+    if (deps.people) return deps.people();
+    if (!people.map || Date.now() - people.at > 10 * 60_000) people = { at: Date.now(), map: await linkedPeople() };
+    return people.map;
+  }
+
+  const ready = () =>
+    config.mode !== 'off' && (deps.compose || agentConfig().enabled) && (deps.deliver || chat?.db?.isAvailable?.());
+
+  async function write(kind, user, context) {
+    try {
+      return await compose(kind, context);
+    } catch (error) {
+      log.warn(`[checkins] ${kind} message fell back to the template —`, error?.message);
+      return fallbackMessage(kind, context);
+    }
+  }
+
+  async function morning(user, punch, now) {
+    const { doc, created } = await ensureDay(user, now.day, {
+      employeeCode: punch.code,
+      firstPunch: punch.first,
+      state: 'morning_sending',
+    });
+    if (!created) {
+      // Someone else sent it, or the person wrote first; retry only a failed send.
+      if (doc.state !== 'morning_failed' || (doc.attempts ?? 0) >= 3) return false;
+      const claimed = await mutate(doc.id, (current) => (current.state === 'morning_failed' ? { state: 'morning_sending' } : null));
+      if (claimed?.state !== 'morning_sending') return false;
+    }
+    try {
+      const [openTasks, carried, prefs] = await Promise.all([openTasksFor(user, now.day), carryOver(user.id, now.day), getPrefs(user.id)]);
+      const playbook = playbookFor(user);
+      const body = await write('morning', user, {
+        person: personContext(user),
+        weekday: now.weekday,
+        work: playbook.label,
+        askFor: playbook.plan,
+        openTasks,
+        carriedOver: carried.items.map(itemForModel),
+        firstTime: !prefs.introducedAt,
+      });
+      const sent = await deliver(user, body, { checkin: 'morning', day: now.day });
+      await mutate(doc.id, (current) => ({
+        state: current.plan?.length ? 'planned' : 'awaiting_plan',
+        conversationId: sent.conversationId,
+        morning: { at: new Date().toISOString(), time: now.time, messageId: sent.messageId, text: body },
+        carriedFrom: carried.day,
+      }));
+      if (!prefs.introducedAt) await setPrefs(user.id, { introducedAt: new Date().toISOString() });
+      log.log(`[checkins] morning → ${user.id}`);
+      return true;
+    } catch (error) {
+      log.warn('[checkins] morning message failed —', error?.message);
+      await mutate(doc.id, (current) => ({ state: 'morning_failed', attempts: (current.attempts ?? 0) + 1 })).catch(() => {});
+      return false;
+    }
+  }
+
+  async function evening(user, doc, now) {
+    const claimed = await mutate(doc.id, (current) => (['awaiting_plan', 'planned'].includes(current.state) ? { state: 'evening_sending' } : null));
+    if (claimed?.state !== 'evening_sending') return false;
+    try {
+      const playbook = playbookFor(user);
+      const plan = (claimed.plan ?? []).filter((item) => item.status !== 'dropped');
+      const body = await write('evening', user, {
+        person: personContext(user),
+        work: playbook.label,
+        askFor: playbook.evening,
+        plan: plan.map(itemForModel),
+      });
+      const sent = await deliver(user, body, { checkin: 'evening', day: now.day });
+      await mutate(doc.id, () => ({
+        state: 'awaiting_update',
+        conversationId: sent.conversationId,
+        evening: { at: new Date().toISOString(), time: now.time, messageId: sent.messageId, text: body },
+      }));
+      log.log(`[checkins] evening → ${user.id}`);
+      return true;
+    } catch (error) {
+      log.warn('[checkins] evening message failed —', error?.message);
+      await mutate(doc.id, () => ({ state: claimed.plan?.length ? 'planned' : 'awaiting_plan' })).catch(() => {});
+      return false;
+    }
+  }
+
+  /** A send that died with the process (deploy, crash) is released after ten minutes. */
+  async function unstick(doc) {
+    if (!doc || !['morning_sending', 'evening_sending'].includes(doc.state)) return doc;
+    if (Date.now() - Date.parse(doc.updatedAt || 0) < 10 * 60_000) return doc;
+    return mutate(doc.id, (current) => {
+      if (current.state === 'morning_sending') return { state: 'morning_failed', attempts: (current.attempts ?? 0) + 1 };
+      if (current.state === 'evening_sending') return { state: current.plan?.length ? 'planned' : 'awaiting_plan' };
+      return null;
+    });
+  }
+
+  /** One pass: morning messages due now, then evening messages due now. */
+  async function tick() {
+    if (!ready()) return { morning: 0, evening: 0, skipped: true };
+    const now = wallClock(clock(), config.timeZone);
+    const sent = { morning: 0, evening: 0 };
+    const snapshot = await punches();
+    const today = snapshot?.day === now.day ? snapshot.people : [];
+    const byCode = new Map(today.map((punch) => [comparableCode(punch.code), punch]));
+    const map = today.length ? await codeMap() : new Map();
+
+    for (const punch of today) {
+      const user = map.get(comparableCode(punch.code));
+      if (!user || !inScope(user, config)) continue;
+      if (!morningDue({ first: punch.first, now: now.minutes, config })) continue;
+      const existing = await unstick(await getDay(user.id, now.day));
+      if (existing && existing.state !== 'morning_failed') continue;
+      if ((await getPrefs(user.id)).enabled === false) continue;
+      if (await morning(user, punch, now)) sent.morning += 1;
+    }
+
+    const ids = await dayUserIds(now.day);
+    if (ids.length) {
+      const people = new Map((await users(new Set(ids))).map((user) => [user.id, user]));
+      for (const userId of ids) {
+        const user = people.get(userId);
+        if (!user || !isActiveUser(user) || !inScope(user, config)) continue;
+        const doc = await unstick(await getDay(userId, now.day));
+        if (!doc || !['awaiting_plan', 'planned'].includes(doc.state)) continue;
+        // A day the person started in chat (no morning message) still gets its evening.
+        const prefs = await getPrefs(userId);
+        if (prefs.enabled === false) continue;
+        const person = doc.employeeCode ? byCode.get(comparableCode(doc.employeeCode)) : null;
+        if (!eveningDue({ doc, person, prefs, now: now.minutes, config })) continue;
+        if (await evening(user, doc, now)) sent.evening += 1;
+      }
+    }
+    return sent;
+  }
+
+  return { tick, config };
+}
+
+/** Start the minute clock (server/index.js). Off unless AGENT_CHECKINS is set. */
+export function startDailyCheckins({ chat, log = console, ...options } = {}) {
+  const engine = createCheckinEngine({ chat, log, ...options });
+  if (engine.config.mode === 'off') return { ...engine, stop() {} };
+  let running = false;
+  const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      await engine.tick();
+    } catch (error) {
+      log.warn('[checkins] pass failed —', error?.message);
+    } finally {
+      running = false;
+    }
+  }, 60_000);
+  timer.unref?.();
+  log.log(`[checkins] daily check-ins ${engine.config.mode === 'on' ? 'on for everyone' : `on for a pilot (${engine.config.pilot.size})`}`);
+  return { ...engine, stop: () => clearInterval(timer) };
+}
+
+/* ── what the agent is told about today's check-in ─────────────── */
+
+export async function checkinPromptSection(user, { now = nowClock() } = {}) {
+  const [doc, carried, prefs] = await Promise.all([getDay(user.id, now.day), carryOver(user.id, now.day), getPrefs(user.id)]);
+  const playbook = playbookFor(user);
+  const lines = [
+    '## Daily check-in',
+    'You run a daily check-in with this person: a few minutes after they arrive you ask for their plan for the day, and near the end of their day you ask how it went. You record both with the check-in tools so they, and their managers, can follow the work.',
+    `- Their work: ${playbook.label}. Planning: ${playbook.plan}`,
+    `- End of day: ${playbook.evening}`,
+    `- Today: ${now.day} (${now.weekday}), now ${now.time} Cairo time.`,
+    `- Their preferences: check-ins ${prefs.enabled === false ? 'OFF' : 'on'}${prefs.eveningAt ? `, end-of-day check-in at ${prefs.eveningAt}` : ''}.`,
+  ];
+  if (doc) {
+    lines.push(`- Today's state: ${doc.state}.`);
+    if (doc.morning?.text) lines.push(`- Your morning message (${doc.morning.time}): «${doc.morning.text}»`);
+    if (doc.evening?.text) lines.push(`- Your end-of-day message (${doc.evening.time}): «${doc.evening.text}»`);
+    lines.push(
+      doc.plan?.length
+        ? `- Today's plan (recorded):\n${doc.plan.map((item) => `  ${JSON.stringify(itemForModel(item))}`).join('\n')}`
+        : '- No plan recorded yet today.'
+    );
+    if (doc.summary) lines.push(`- Day closed with: ${doc.summary}`);
+  } else {
+    lines.push('- No check-in yet today.');
+  }
+  if (carried.items.length) {
+    lines.push(`- Still open from ${carried.day} (use the id as "continues" when they carry it on):\n${carried.items.map((item) => `  ${JSON.stringify(itemForModel(item))}`).join('\n')}`);
+  }
+  lines.push(`
+How to run it
+1. When they tell you what they will work on, record it right away with checkin_record_plan — one item per piece of work, titled as a short label ("شاشة تسجيل الدخول — ربط الـ API", "bug الدفع"), not their sentence. Long work (an app, a campaign, a hiring round) is kind "ongoing" with expected "progress". If it continues an item from an earlier day, pass that id as "continues". Link an item to a Qodo task (taskId) only when search_tasks finds a clear match. Then confirm in one or two lines and say you'll ask at the end of the day — don't read the whole list back.
+2. When they give updates, record them with checkin_record_update: done / progress (with progress 0-100 for ongoing work and the next step) / blocked (what blocks it and who it waits on) / not_started / dropped. Work they did that was not in the plan is recorded too.
+3. Multi-day work is never "failed" for not being finished: ask how far it moved and what is next.
+4. If something is blocked, ask one short question about what would unblock it, and offer — never push — to message the person it waits on or to create a task (those go through their confirmation).
+5. When every item has an update, close the day with checkin_record_update (close: true and a one-line summary), and thank them briefly. At most one follow-up question per message; never interrogate.
+6. If they want fewer messages, a different end-of-day time, or no check-ins, use checkin_set_preferences.
+7. Never comment on arrival times, punctuality or attendance. If asked who sees check-ins: the person, the organisation's admins, and the reviewers of their department, in Qodo.`);
+  return lines.join('\n');
+}
+
+export const __test = {
+  shiftDay,
+  setNow(fn) {
+    currentTime = fn ?? (() => new Date());
+  },
+};

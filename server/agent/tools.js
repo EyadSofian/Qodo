@@ -12,7 +12,9 @@
  * - the Insights Hub / Mobde3 / BiBo gateway tools — for admins only, because
  *   the gateway reaches those apps with one shared service token, not as the
  *   person;
- * - Qodo Chat tools (./chatTools.js).
+ * - Qodo Chat tools (./chatTools.js);
+ * - the daily check-in tools (./checkinTools.js) — the person's own day plan,
+ *   and the team's day for managers.
  *
  * Tools marked `write` never run straight from the model: the graph pauses for
  * the person's confirmation first (see ./graph.js).
@@ -22,6 +24,7 @@ import { tool } from '@langchain/core/tools';
 import { QODO_MCP } from '../routes/mcp.js';
 import { gatewayTools } from '../mcpGateway.js';
 import { chatTools } from './chatTools.js';
+import { checkinTools } from './checkinTools.js';
 
 /** Everything that changes data or reaches another person. */
 export const WRITE_TOOLS = new Set(['create_task', 'chat_send_message', 'pulse_create_draft', 'insights_refresh_data']);
@@ -56,6 +59,7 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
     definitions.push(...(await gatewayTools(local.map((t) => t.name)).catch(() => [])));
   }
   definitions.push(...chatTools(chat));
+  definitions.push(...checkinTools());
   return definitions.map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
 }
 

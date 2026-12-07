@@ -295,6 +295,40 @@ export async function attendanceOverview(user, range = {}) {
   };
 }
 
+/**
+ * Today's punches for the system itself (the agent's daily check-in), not for
+ * a person: no permission check, and only what the check-in needs — the
+ * fingerprint code, the first and last punch of the day ("HH:MM:SS", Cairo
+ * time, as the service reports them) and whether they are in the office now.
+ * `null` when the service is not configured or not reachable.
+ */
+export async function punchesToday({ refresh = false } = {}) {
+  if (!attendanceConfigured()) return null;
+  let data;
+  try {
+    data = await upstream('/dashboard/api/overview', {}, { refresh });
+  } catch {
+    return null;
+  }
+  const day = data?.range?.snapshot ?? data?.range?.today ?? localDay();
+  const people = [];
+  for (const [status, rows] of Object.entries(data?.snapshot?.people ?? {})) {
+    if (status === 'absent' || status === 'pending') continue;
+    for (const row of rows ?? []) {
+      if (!row?.code || !/^\d{1,2}:\d{2}(:\d{2})?$/.test(String(row.first ?? ''))) continue;
+      people.push({
+        code: String(row.code),
+        name: String(row.name ?? ''),
+        first: String(row.first),
+        last: /^\d{1,2}:\d{2}(:\d{2})?$/.test(String(row.last ?? '')) ? String(row.last) : null,
+        inOffice: row.in_office === true,
+        status,
+      });
+    }
+  }
+  return { day, people };
+}
+
 /** Every tracked employee in the range, with their strip reconciled against time off. */
 export async function attendanceEmployees(user, range = {}) {
   requireWide(user);
