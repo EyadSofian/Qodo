@@ -365,7 +365,9 @@ npx web-push generate-vapid-keys
    - `QODO_AI_BASE_URL` و`QODO_AI_MODEL` لخادم Qodo المدرّب، أو `OPENAI_API_KEY` كبديل (اختياري)
    - `VAPID_PUBLIC_KEY` و `VAPID_PRIVATE_KEY` (اختياري)
    - `NODE_ENV` = `production`
-4. `railway.json` يتكفّل بالباقي — البناء و`npm start` وفحص `/api/health`.
+4. البناء والتشغيل وفحص `/api/health` مكتوبين في `.railway/railway.ts`
+   (Infrastructure-as-Code)؛ طبّقه بـ `railway config plan` ثم `railway config apply`
+   (انظر `docs/QODO_CHAT.md` §٤).
 
 لنشر الموديل نفسه كخدمة Railway منفصلة، اتبع
 [`ai/qodo-model/deploy/railway/README.md`](ai/qodo-model/deploy/railway/README.md).

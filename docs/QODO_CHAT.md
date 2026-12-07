@@ -162,14 +162,35 @@ npm run dev:chat       # للتطوير: الخادم على :3100 والواج�
 ### على Railway كخدمة منفصلة
 
 الشات خدمة تانية (`qodo-chat`) في نفس مشروع Railway، من نفس الريبو وفرع `main`،
-وبقاعدة PostgreSQL لوحدها (`Postgres-Chat`). Railway وقّف إن خدمة تشاور على ملف
-إعداد تاني غير `railway.json`، فالملف ده بقى بيخدم الاتنين:
+وبقاعدة PostgreSQL لوحدها (`Postgres-Chat`).
 
-- `railway.json` بيبني بـ `npm run railway:build` ويشغّل بـ `npm run railway:start`.
-  السكريبتين بيختاروا حسب المتغير `QODO_APP`: لو مش موجود ← المساحة (`build` /
-  `start`)، ولو `QODO_APP=chat` ← الشات (`build:chat` / `start:chat`).
-- خدمة الشات عليها كمان نفس الأوامر في إعداداتها (Build/Start command و Healthcheck
-  `/api/health`)، فتشتغل صح سواء Railway قرا `railway.json` أو لأ.
+إعداد الخدمتين مكتوب كـ Infrastructure-as-Code في
+[`.railway/railway.ts`](../.railway/railway.ts) (اتنقل من `railway.json` يوم
+2026-12-07، لأن Railway بطّل يقرا Config-as-Code من 2027-01-01):
+
+- الملف **partial** اسمه `qodo-web`: بيملك `Qodo` و`qodo-chat` بس. `QodoAI`
+  و`Postgres` و`Postgres-Chat` والـ volumes مش فيه، فأي `plan`/`apply` منه
+  مستحيل يغيّرهم أو يمسحهم.
+- الخدمتين بنفس الإعداد: بناء NIXPACKS بـ
+  `npm install --include=dev --no-audit --no-fund && npm run railway:build`،
+  تشغيل بـ `npm run railway:start`، فحص `/api/health` (مهلة 100 ثانية)، وإعادة
+  تشغيل `ON_FAILURE` لحد 10 مرات. السكريبتين بيختاروا حسب المتغير `QODO_APP`: لو
+  مش موجود ← المساحة (`build` / `start`)، ولو `QODO_APP=chat` ← الشات
+  (`build:chat` / `start:chat`).
+- الدومينات (`qodo-production.up.railway.app` و`qodo-chat-production.up.railway.app`)
+  مكتوبة في الملف؛ لو اتشالت منه، الـ `apply` هيمسحها.
+- المتغيرات **unmanaged**: الملف ما بيلمسهاش، وبتتظبط من لوحة Railway أو
+  `railway variables` زي الأول (منها `QODO_APP=chat` على خدمة الشات).
+
+لتغيير الإعداد: عدّل الملف، وبعدين من جذر الريبو (الـ CLI 5.42.1 أو أحدث، ومحتاج
+`npm install` عشان حزمة `railway` اللي في الـ devDependencies):
+
+```bash
+railway config plan     # يعرض الفرق بس، من غير ما يغيّر حاجة
+railway config apply    # يطبّق بعد المراجعة، ويعيد نشر الخدمات اللي اتغيّرت
+```
+
+`railway config partials list` بيوري مين مالك إيه.
 
 متغيرات خدمة `qodo-chat`:
 
