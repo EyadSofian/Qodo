@@ -244,8 +244,16 @@ export async function createPayrollClosing(user, body) {
     throw new HRError("payroll_confirmation_required");
   const org = organizationOf(user),
     id = idFor(org, body.period);
-  if (await findOne(COLLECTION, (r) => r.id === id))
-    throw new HRError("payroll_closing_exists", 409);
+  const previous = await findOne(COLLECTION, (r) => r.id === id);
+  if (previous) {
+    if (body.refresh !== true) throw new HRError("payroll_closing_exists", 409);
+    if (previous.status !== "draft")
+      throw new HRError("payroll_closing_locked", 409);
+    if (body.revision !== previous.revision)
+      throw new HRError("payroll_closing_conflict", 409);
+    if (previous.history.some((h) => h.action === "row_updated"))
+      throw new HRError("payroll_refresh_has_reviews", 409);
+  }
   if (org !== DEFAULT_ORGANIZATION_ID)
     throw new HRError("payroll_attendance_org_unavailable", 409);
   const state = await organizationState(org);
@@ -311,14 +319,14 @@ export async function createPayrollClosing(user, body) {
       }
     }),
   );
-  const { doc, created } = await createIfAbsent(COLLECTION, {
+  const snapshot = {
     id,
     organizationId: org,
     period: body.period,
     range,
     currency: "EGP",
     status: "draft",
-    revision: 1,
+    revision: (previous?.revision ?? 0) + 1,
     policyVersion: PAYROLL_POLICY_VERSION,
     source: {
       id: source.id,
@@ -328,18 +336,32 @@ export async function createPayrollClosing(user, body) {
     },
     sourceConfirmed: true,
     policyConfirmed: true,
-    createdBy: user.id,
+    createdBy: previous?.createdBy ?? user.id,
     updatedBy: user.id,
     rows,
     history: [
-      { at: new Date().toISOString(), actorId: user.id, action: "created" },
+      ...(previous?.history ?? []),
+      {
+        at: new Date().toISOString(),
+        actorId: user.id,
+        action: previous ? "refreshed" : "created",
+      },
     ],
-  });
-  if (!created) throw new HRError("payroll_closing_exists", 409);
+  };
+  let doc;
+  if (previous) {
+    doc = await (await getStore()).update(COLLECTION, id, snapshot, previous);
+    if (!doc) throw new HRError("payroll_closing_conflict", 409);
+  } else {
+    const result = await createIfAbsent(COLLECTION, snapshot);
+    if (!result.created) throw new HRError("payroll_closing_exists", 409);
+    doc = result.doc;
+  }
+
   await logActivity({
     actorId: user.id,
     organizationId: org,
-    action: "payroll.closing.create",
+    action: previous ? "payroll.closing.refresh" : "payroll.closing.create",
     subject: "payrollClosing",
     subjectId: id,
     meta: { period: doc.period, rows: rows.length },

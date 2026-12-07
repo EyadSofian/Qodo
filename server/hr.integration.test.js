@@ -459,6 +459,7 @@ test('monthly basic payroll is permission-scoped, reviewed, revisioned and locke
   assert.equal(run.status,'draft');assert.equal(run.range.from,'2026-10-20');
   assert(run.rows.some(r=>r.employeeCode==='611'));
   assert(run.unresolved>0);
+  const fresh=await request(path,{method:'POST',cookie:adminCookie,body:{period:'2026-11',sourceConfirmed:true,policyConfirmed:true,sourceFileName:source.fileName,sourceImportedAt:source.importedAt,refresh:true,revision:run.revision}});assert.equal(fresh.status,200,JSON.stringify(fresh.data));run=fresh.data;assert.equal(run.history.at(-1).action,'refreshed');
   assert.equal((await request(endpoint+'/approve',{method:'POST',cookie:adminCookie,body:{revision:run.revision}})).status,409);
   assert.equal((await request(path,{method:'POST',cookie:adminCookie,body:{period:'2026-11',sourceConfirmed:true,policyConfirmed:true,sourceFileName:source.fileName,sourceImportedAt:source.importedAt}})).status,409);
   const patch=async body=>request(endpoint,{method:'PATCH',cookie:adminCookie,body:{revision:run.revision,...body}});
@@ -466,6 +467,7 @@ test('monthly basic payroll is permission-scoped, reviewed, revisioned and locke
   assert.equal((await patch({employeeCode:'611',baseSalary:9000})).status,400);
   for(const row of run.rows){const updated=await patch({employeeCode:row.employeeCode,baseSalary:9000,payableDays:30,absenceDays:2,latePenaltyDays:0.25,addition:0,administrativeDeduction:0,reviewed:true,reason:'Checked approved attendance evidence',excluded:row.employeeCode!=='611'});assert.equal(updated.status,200,JSON.stringify(updated.data));run=updated.data;}
   assert.equal(run.unresolved,0);assert.equal(run.totals.net,8325);
+  const refreshReviewed=await request(path,{method:'POST',cookie:adminCookie,body:{period:'2026-11',sourceConfirmed:true,policyConfirmed:true,sourceFileName:source.fileName,sourceImportedAt:source.importedAt,refresh:true,revision:run.revision}});assert.equal(refreshReviewed.status,409);assert.equal(refreshReviewed.data.error,'payroll_refresh_has_reviews');
   assert.equal((await request(endpoint,{method:'PATCH',cookie:adminCookie,body:{revision:1,employeeCode:'611',reason:'stale'}})).status,409);
   assert.equal((await request(endpoint,{cookie:reader})).status,200);
   // A member without payroll rights cannot use even an exact run ID.

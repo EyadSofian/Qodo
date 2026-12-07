@@ -196,3 +196,59 @@ test("closing reads and changes reject another organization even with payroll pr
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("payroll recognizes recorded department variants while flagging conflicting plans", () => {
+  for (const department of [
+    "Sales Operation",
+    "Sales & Operation",
+    "Adminstration",
+  ])
+    assert.equal(
+      policyFor(department, {
+        department,
+        sector: "Operation",
+        daysOff: ["Friday", "Saturday"],
+      }).plan,
+      "rotating",
+    );
+  for (const department of ["Finance & Account", "LMS"])
+    assert.equal(
+      policyFor(department, {
+        department,
+        shiftStart: "11:00",
+        shiftEnd: "19:00",
+      }).plan,
+      "fixed",
+    );
+  assert.equal(
+    policyFor(
+      "Developer",
+      { department: "Developer", shiftStart: "10:00", shiftEnd: "18:00" },
+      {},
+      {
+        department_id: [
+          1,
+          "BOARD / CEO / TECHNOLOGY DEPARTMENT / ODOO DEVELOPMENT UNIT",
+        ],
+      },
+    ).plan,
+    "fixed",
+  );
+  assert(
+    policyFor("Marketing", {
+      department: "Marketing",
+      sector: "Operation",
+    }).issues.includes("department_plan_conflict"),
+  );
+  assert(
+    policyFor("Unknown", { department: "Unknown" }).issues.includes(
+      "unknown_department",
+    ),
+  );
+  assert(
+    policyFor("Sales Operation", {
+      department: "Sales Operation",
+      daysOff: ["Friday", "Rotational"],
+    }).issues.includes("rest_days_required"),
+  );
+});

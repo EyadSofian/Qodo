@@ -1,5 +1,5 @@
 import { Modal } from "../../../components/ui";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { api, errorMessage } from "../../../lib/api";
 import { useHRText, money } from "../format";
 import { useHRQuery } from "../api";
@@ -114,6 +114,7 @@ const attendanceLabels: Record<string, string> = {
   out_of_scope: "خارج الفترة",
   shift_required: "الوردية غير محددة",
   rest_days_required: "الراحة الأسبوعية غير محددة",
+  department_plan_conflict: "تعارض خطة القسم مع القطاع",
   unknown_department: "خطة القسم غير محددة",
   time_off_unavailable: "الإجازات غير متاحة",
   unsynced: "بيانات غير متزامنة",
@@ -143,6 +144,8 @@ const friendly: Record<string, string> = {
   payroll_reason_required: "اكتب سبب التعديل.",
   payroll_value_invalid: "راجع القيم المدخلة.",
   payroll_period_open: "دورة الحضور لم تنته بعد.",
+  payroll_refresh_has_reviews:
+    "توجد مراجعات محفوظة؛ لا يمكن استبدالها بإعادة السحب.",
   payroll_source_changed: "ملف الرواتب اتغير؛ حدّث الصفحة وراجع المصدر الجديد.",
   payroll_source_missing: "ارفع بيانات الرواتب أولًا.",
   payroll_confirmation_required: "أكد مصدر الأساسي ولائحة الحضور.",
@@ -168,6 +171,9 @@ export function PayrollClosing({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [approving, setApproving] = useState(false);
+  useEffect(() => {
+    setConfirmed(false);
+  }, [sourceName, sourceStamp]);
   const call = async (action: () => Promise<Run>) => {
     setBusy(true);
     setError("");
@@ -350,6 +356,29 @@ export function PayrollClosing({
                 : t("مسودة للمراجعة", "Draft for review")}
             </h3>
             <div className="flex gap-2">
+              {canManage &&
+                run.status === "draft" &&
+                !run.history.some((h) => h.action === "row_updated") && (
+                  <button
+                    className="btn-ghost btn-sm"
+                    disabled={busy || !confirmed || period !== run.period}
+                    onClick={() =>
+                      void call(() =>
+                        api.post<Run>("/hr/payroll/closings", {
+                          period: run.period,
+                          sourceConfirmed: true,
+                          policyConfirmed: true,
+                          sourceFileName: sourceName,
+                          sourceImportedAt: sourceStamp,
+                          refresh: true,
+                          revision: run.revision,
+                        }),
+                      )
+                    }
+                  >
+                    {t("إعادة سحب البيانات", "Refresh draft data")}
+                  </button>
+                )}
               <button className="btn-ghost btn-sm" onClick={download}>
                 {t("تصدير CSV", "Export CSV")}
               </button>
@@ -705,6 +734,7 @@ export function PayrollClosing({
                   {lang === "ar"
                     ? ({
                         created: "إنشاء المسودة",
+                        refreshed: "إعادة سحب البيانات",
                         row_updated: "مراجعة موظف",
                         approved: "اعتماد الإقفال",
                       }[h.action] ?? h.action)

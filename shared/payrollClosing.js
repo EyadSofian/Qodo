@@ -1,4 +1,4 @@
-export const PAYROLL_POLICY_VERSION = "base-attendance-2026-11-v1";
+export const PAYROLL_POLICY_VERSION = "base-attendance-2026-11-v2";
 export const cents = (value) =>
   Math.round((Number(value) + Number.EPSILON) * 100);
 export function payrollCycle(period) {
