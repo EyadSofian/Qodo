@@ -296,7 +296,7 @@ export function PayrollClosing({
           {t("جاري تحميل كشوف الشهور…", "Loading monthly statements…")}
         </p>
       )}
-      {listError && (
+      {Boolean(listError) && (
         <div
           role="alert"
           className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800"
