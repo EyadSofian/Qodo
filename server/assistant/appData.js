@@ -303,14 +303,53 @@ export async function insightsCreatives(input, user, lang) {
     query.set('range', 'all');
   }
   if (typeof input?.platform === 'string' && input.platform) query.set('platform', input.platform);
-  let data;
-  try {
-    // The creative report reads the ad platforms live and is large; give it time.
-    data = await fetchJson(`${base}/api/ads-creatives?${query}`, { timeoutMs: 150_000 });
-  } catch (err) {
-    return { error: `Could not read the creatives from the Insights Hub (${err.message}). Do not guess — say it is unavailable.` };
-  }
   const contains = (value, wanted) => !wanted || String(value || '').toLowerCase().includes(String(wanted).toLowerCase());
+  let data;
+  let failure = null;
+  // The creative report reads the ad platforms live and is large; give it time,
+  // and one more try — it sometimes drops the connection while Meta answers.
+  for (let attempt = 0; attempt < 2 && !data; attempt += 1) {
+    try {
+      data = await fetchJson(`${base}/api/ads-creatives?${query}`, { timeoutMs: 150_000 });
+    } catch (err) {
+      failure = err;
+    }
+  }
+  if (!data) {
+    // Results per ad still come from the faster ads report — without the images.
+    try {
+      const ads = await fetchJson(`${base}/api/ads?${query}&grain=ad`, { timeoutMs: 60_000 });
+      let rows = (ads.byAd ?? []).filter((row) => contains(row.campaignName, input?.campaign) && (contains(row.campaignName, input?.course) || contains(row.name, input?.course) || contains(row.course, input?.course)));
+      rows = [...rows].sort((a, b) => (b.won ?? 0) - (a.won ?? 0) || (b.crmLeads ?? 0) - (a.crmLeads ?? 0) || (b.spend ?? 0) - (a.spend ?? 0));
+      if (input?.sortBy && ['spend', 'revenue', 'crmLeads', 'won', 'roas'].includes(input.sortBy)) rows.sort((a, b) => (b[input.sortBy] ?? 0) - (a[input.sortBy] ?? 0));
+      const limit = Math.min(Math.max(Number(input?.limit) || 12, 1), 50);
+      return {
+        source: 'Insights Hub (/api/ads, per ad)',
+        imagesUnavailable: `The creative report (images, text, live post) did not answer just now (${failure?.message ?? 'no answer'}); these are the same ads' results from the ads report. Say the images could not be loaded right now and offer to try again in a minute.`,
+        period: { from: ads.appliedFilters?.from ?? period.from, to: ads.appliedFilters?.to ?? period.to, label: period.label },
+        total: rows.length,
+        ads: rows.slice(0, limit).map((row) => ({
+          ad: row.name,
+          campaign: row.campaignName,
+          adset: row.adsetName || undefined,
+          platform: row.platforms?.[0],
+          course: row.course || undefined,
+          spend: money(row.spend),
+          impressions: row.impressions ?? null,
+          ctrLinkPercent: round(row.ctrLink, 2),
+          leadsOnPlatform: row.platformLeads ?? null,
+          leadsInCrm: row.crmLeads ?? null,
+          won: row.won ?? null,
+          revenue: money(row.revenue),
+          costPerLead: money(row.cpl),
+          roas: round(row.roas, 2),
+        })),
+        currency: 'USD',
+      };
+    } catch (err) {
+      return { error: `Could not read the creatives or the ads report from the Insights Hub (${failure?.message ?? ''}; ${err.message}). Do not guess — say it is unavailable and offer to try again.` };
+    }
+  }
   let rows = (data.rows ?? []).filter(
     (row) =>
       contains(row.campaign, input?.campaign) &&

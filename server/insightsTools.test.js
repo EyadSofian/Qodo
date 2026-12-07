@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 let insightsCampaigns;
+let insightsCreatives;
 let classify;
 let dataDirectory;
 const requested = [];
@@ -23,6 +24,10 @@ before(async () => {
   globalThis.fetch = async (url) => {
     requested.push(String(url));
     const query = new URL(url).searchParams;
+    if (String(url).includes('/api/ads-creatives')) throw new Error('terminated');
+    if (String(url).includes('/api/ads?')) {
+      return new Response(JSON.stringify({ appliedFilters: { from: query.get('from'), to: query.get('to') }, byAd: [row('AD-1', { won: 2, platforms: ['meta'] }), row('AD-2', { won: 0 })].map((ad) => ({ ...ad, campaignName: 'PMP-4/11/26' })) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
     return new Response(
       JSON.stringify({
         appliedFilters: { from: query.get('from'), to: query.get('to') },
@@ -41,7 +46,7 @@ before(async () => {
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   };
-  ({ insightsCampaigns } = await import('./assistant/appData.js'));
+  ({ insightsCampaigns, insightsCreatives } = await import('./assistant/appData.js'));
   ({ classify } = await import('./agent/audit.js'));
 });
 after(() => {
@@ -79,4 +84,12 @@ test('the audit tells ok, empty and error apart', () => {
   assert.equal(classify({ error: 'nope' }).outcome, 'error');
   assert.equal(classify({ httpStatus: 503, data: { error: 'down' } }).outcome, 'error');
   assert.equal(classify(null).outcome, 'empty');
+});
+
+test('when the creative report does not answer, the ads report still gives each ad\'s results — and says the images are missing', async () => {
+  const out = await insightsCreatives({ period: 'this_week', limit: 5 }, admin, 'ar');
+  assert.equal(requested.filter((url) => url.includes('/api/ads-creatives')).length, 2, 'tried twice');
+  assert.match(out.source, /\/api\/ads/);
+  assert.match(out.imagesUnavailable, /did not answer/);
+  assert.deepEqual(out.ads.map((ad) => ad.ad), ['AD-1', 'AD-2'], 'Won first');
 });
