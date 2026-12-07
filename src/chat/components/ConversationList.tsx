@@ -125,28 +125,30 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
       line = `${who}${text}`;
     } else if (conversation.kind === 'channel' || conversation.kind === 'group') {
       line = conversation.description || '';
+    } else if (conversation.kind === 'assistant') {
+      line = t('assistantSubtitle');
     }
     const unread = conversation.unread;
     const active = activeId === conversation.id;
     return (
-      <li key={conversation.id}>
+      <li key={conversation.id} className="px-2">
         <button
           type="button"
           onClick={() => openConversation(conversation.id)}
           className={cx(
-            'flex w-full items-center gap-3 px-3 py-2.5 text-start transition-colors',
+            'relative flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start transition-colors',
             active ? 'bg-qc-primary-soft' : 'hover:bg-qc-hover'
           )}
           aria-current={active ? 'true' : undefined}
         >
-          <ConversationHeaderAvatar id={conversation.id} size={40} />
+          <ConversationHeaderAvatar id={conversation.id} size={44} />
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2">
-              <span className={cx('min-w-0 flex-1 truncate text-[13.5px]', unread > 0 ? 'font-semibold text-qc-text' : 'font-medium text-qc-text')}>
+              <span className={cx('min-w-0 flex-1 truncate text-[14px]', unread > 0 ? 'font-semibold text-qc-text' : 'font-medium text-qc-text')}>
                 {conversation.kind === 'channel' && <Hash size={12} className="me-0.5 inline -translate-y-px text-qc-faint" />}
                 {name}
               </span>
-              <span className={cx('shrink-0 text-[11px]', unread > 0 && !muted ? 'font-semibold text-qc-primary' : 'text-qc-faint')}>
+              <span className={cx('shrink-0 text-[11px] tabular-nums', unread > 0 && !muted ? 'font-semibold text-qc-primary' : 'text-qc-faint')}>
                 {listStamp(conversation.lastMessageAt, lang, t)}
               </span>
             </span>
@@ -155,7 +157,7 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
               {muted && <BellOff size={12} className="shrink-0 text-qc-faint" />}
               {conversation.me?.pinnedAt && <Pin size={12} className="shrink-0 text-qc-faint" />}
               {conversation.unreadMentions > 0 && (
-                <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-qc-mention-soft text-qc-mention">
+                <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-qc-mention text-qc-panel">
                   <AtSign size={11} />
                 </span>
               )}
@@ -171,8 +173,8 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
-        <h1 className="text-[16px] font-semibold text-qc-text">{t('chats')}</h1>
+      <div className="flex h-16 shrink-0 items-center justify-between gap-2 pe-3 ps-5">
+        <h1 className="text-[19px] font-semibold tracking-tight text-qc-text">{t('chats')}</h1>
         <div className="flex items-center gap-0.5">
           {capabilities?.canCreateTasks && (
             <IconButton label={t('assignTask')} onClick={() => openDialog({ type: 'task' })}>
@@ -197,18 +199,18 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
         </div>
       </div>
 
-      <div className="space-y-2 px-3 pb-2">
+      <div className="space-y-2.5 px-4 pb-3">
         <div className="relative">
-          <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-qc-faint" />
+          <Search size={16} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-qc-faint" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('searchChats')}
             aria-label={t('searchChats')}
-            className="h-9 w-full rounded-md border border-qc-line bg-qc-sunken pe-8 ps-9 text-[13px] text-qc-text placeholder:text-qc-faint focus:border-qc-primary focus:bg-qc-panel focus:outline-none"
+            className="h-10 w-full rounded-full border border-transparent bg-qc-hover pe-9 ps-10 text-[13px] text-qc-text placeholder:text-qc-faint transition-colors focus:border-qc-primary/40 focus:bg-qc-panel focus:outline-none focus:ring-2 focus:ring-qc-primary/15"
           />
           {query && (
-            <button type="button" onClick={() => setQuery('')} className="absolute end-2 top-1/2 -translate-y-1/2 text-qc-faint hover:text-qc-text" aria-label={t('close')}>
+            <button type="button" onClick={() => setQuery('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-qc-faint hover:text-qc-text" aria-label={t('close')}>
               <X size={14} />
             </button>
           )}
@@ -220,8 +222,8 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
               type="button"
               onClick={() => setFilter(entry.value)}
               className={cx(
-                'h-7 shrink-0 rounded-full border px-3 text-[12px] font-medium transition-colors',
-                filter === entry.value ? 'border-qc-primary bg-qc-primary text-qc-on-primary' : 'border-qc-line text-qc-muted hover:bg-qc-hover hover:text-qc-text'
+                'h-8 shrink-0 rounded-full px-3.5 text-[12.5px] font-medium transition-colors',
+                filter === entry.value ? 'bg-qc-text text-qc-panel' : 'bg-qc-hover/70 text-qc-muted hover:bg-qc-hover hover:text-qc-text'
               )}
             >
               {entry.label}
@@ -230,35 +232,43 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
         </div>
       </div>
 
-      <div className="qc-scroll min-h-0 flex-1 overflow-y-auto border-t border-qc-line">
+      <div className="qc-scroll min-h-0 flex-1 space-y-0.5 overflow-y-auto pb-3">
         {archived.length > 0 && !showArchived && (
-          <button type="button" onClick={() => setShowArchived(true)} className="flex w-full items-center gap-3 px-4 py-2.5 text-start text-[13px] text-qc-muted hover:bg-qc-hover">
-            <Archive size={16} />
+          <button type="button" onClick={() => setShowArchived(true)} className="mx-2 flex w-[calc(100%-1rem)] items-center gap-3 rounded-xl px-3 py-2.5 text-start text-[13px] text-qc-muted hover:bg-qc-hover">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-qc-hover">
+              <Archive size={15} />
+            </span>
             <span className="flex-1">{t('archived')}</span>
             <span className="text-[12px] tabular-nums">{archived.length}</span>
           </button>
         )}
         {showArchived ? (
           <>
-            <button type="button" onClick={() => setShowArchived(false)} className="flex w-full items-center gap-2 px-4 py-2.5 text-start text-[13px] font-medium text-qc-text hover:bg-qc-hover">
+            <button type="button" onClick={() => setShowArchived(false)} className="mx-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-xl px-3 py-2.5 text-start text-[13px] font-medium text-qc-text hover:bg-qc-hover">
               <ChevronLeft size={16} className="rtl:rotate-180" />
               {t('archived')}
             </button>
-            <ul>{archived.map(row)}</ul>
+            <ul className="space-y-0.5">{archived.map(row)}</ul>
           </>
         ) : (
           <>
-            {pinned.length > 0 && <ul className="border-b border-qc-line">{pinned.map(row)}</ul>}
-            <ul>{regular.map(row)}</ul>
+            {pinned.length > 0 && (
+              <>
+                <p className="px-5 pb-1 pt-1 text-[11.5px] font-medium text-qc-faint">{t('pinned')}</p>
+                <ul className="space-y-0.5">{pinned.map(row)}</ul>
+                {regular.length > 0 && <p className="px-5 pb-1 pt-3 text-[11.5px] font-medium text-qc-faint">{t('chats')}</p>}
+              </>
+            )}
+            <ul className="space-y-0.5">{regular.map(row)}</ul>
           </>
         )}
         {newPeople.length > 0 && !showArchived && (
-          <div className="border-t border-qc-line pt-1">
-            <p className="px-4 py-1.5 text-[11.5px] font-semibold text-qc-faint">{t('people')}</p>
-            <ul>
+          <div className="pt-2">
+            <p className="px-5 pb-1 pt-1 text-[11.5px] font-medium text-qc-faint">{t('people')}</p>
+            <ul className="space-y-0.5">
               {newPeople.map((person) => (
-                <li key={person.id}>
-                  <button type="button" onClick={() => void startDirect(person)} className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-qc-hover">
+                <li key={person.id} className="px-2">
+                  <button type="button" onClick={() => void startDirect(person)} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start hover:bg-qc-hover">
                     <Avatar person={person} size={36} online={person.online} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-medium text-qc-text">{person.name}</span>

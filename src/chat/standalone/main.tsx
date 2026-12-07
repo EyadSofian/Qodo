@@ -67,7 +67,7 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="h-10 w-full rounded-md border border-qc-line bg-qc-panel px-3 text-[13.5px] text-qc-text focus:border-qc-primary focus:outline-none focus:ring-2 focus:ring-qc-primary/15"
+              className="h-10 w-full rounded-lg border border-qc-line bg-qc-panel px-3 text-[13.5px] text-qc-text focus:border-qc-primary focus:outline-none focus:ring-2 focus:ring-qc-primary/15"
             />
           </label>
           <label className="block">
@@ -79,14 +79,14 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="h-10 w-full rounded-md border border-qc-line bg-qc-panel px-3 text-[13.5px] text-qc-text focus:border-qc-primary focus:outline-none focus:ring-2 focus:ring-qc-primary/15"
+              className="h-10 w-full rounded-lg border border-qc-line bg-qc-panel px-3 text-[13.5px] text-qc-text focus:border-qc-primary focus:outline-none focus:ring-2 focus:ring-qc-primary/15"
             />
           </label>
           {error && <p className="text-[12.5px] text-qc-danger" role="alert">{error}</p>}
           <button
             type="submit"
             disabled={busy}
-            className="h-10 w-full rounded-md bg-qc-primary text-[13.5px] font-semibold text-qc-on-primary hover:bg-qc-primary-strong disabled:opacity-60"
+            className="h-10 w-full rounded-lg bg-qc-primary text-[13.5px] font-semibold text-qc-on-primary hover:bg-qc-primary-strong disabled:opacity-60"
           >
             {t('signIn')}
           </button>

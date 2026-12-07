@@ -10,6 +10,7 @@ export default {
         // Calm enterprise neutrals with one navy accent; nothing else uses them.
         qc: {
           bg: 'rgb(var(--qc-bg) / <alpha-value>)',
+          canvas: 'rgb(var(--qc-canvas) / <alpha-value>)',
           panel: 'rgb(var(--qc-panel) / <alpha-value>)',
           sunken: 'rgb(var(--qc-sunken) / <alpha-value>)',
           hover: 'rgb(var(--qc-hover) / <alpha-value>)',

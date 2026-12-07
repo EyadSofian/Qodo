@@ -11,7 +11,7 @@
  */
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, Bot, Hash, Info, ListTodo, Megaphone, Pin, Search, Sparkles, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, AtSign, Bot, ChevronRight, Hash, Info, ListChecks, ListTodo, Megaphone, MessageSquareText, MoreVertical, Pin, Search, Send, Sparkles, Users, X } from 'lucide-react';
 import { ChatApiError } from '../api';
 import { conversationName, dayLabel, personName } from '../format';
 import { errorText } from '../i18n';
@@ -22,7 +22,7 @@ import { Composer } from './Composer';
 import { DetailsPanel } from './DetailsPanel';
 import { MessageItem, SystemLine } from './MessageItem';
 import { usePlainPreview } from './MessageBody';
-import { Avatar, Button, cx, EmptyState, IconButton, Spinner, useToast } from './ui';
+import { Avatar, Button, CountBadge, cx, EmptyState, IconButton, Menu, Spinner, useToast } from './ui';
 
 const GROUP_GAP_MS = 5 * 60_000;
 
@@ -31,7 +31,7 @@ export function ConversationHeaderAvatar({ id, size = 36 }: { id: string; size?:
   const people = useChat((state) => state.people);
   const meId = useChat((state) => state.me?.id ?? '');
   if (!conversation) return null;
-  if (conversation.kind === 'assistant') return <Avatar name="Qodo" color="#1E4B7A" size={size} icon={<Bot size={size * 0.5} />} />;
+  if (conversation.kind === 'assistant') return <Avatar name="Qodo" color="#1D4878" size={size} icon={<Bot size={size * 0.5} />} />;
   if (conversation.kind === 'direct') {
     const peer = conversation.peerId ? people[conversation.peerId] : people[meId];
     return <Avatar person={peer} size={size} online={conversation.peerId && conversation.peerId !== meId ? peer?.online : undefined} />;
@@ -44,6 +44,51 @@ export function ConversationHeaderAvatar({ id, size = 36 }: { id: string; size?:
       square
       icon={conversation.kind === 'channel' ? conversation.posting === 'admins' ? <Megaphone size={size * 0.46} /> : <Hash size={size * 0.46} /> : undefined}
     />
+  );
+}
+
+/** The first thing in the assistant thread: a greeting with the things it can do, as choices. */
+function AssistantIntro() {
+  const { t, openDialog, setView } = useChatContext();
+  const me = useChat((state) => state.me);
+  const capabilities = useChat((state) => state.capabilities);
+  const firstName = (me?.name ?? '').split(' ')[0];
+  const actions = [
+    ...(capabilities?.canCreateTasks
+      ? [{ key: 'assign', icon: <ListTodo size={16} />, label: t('quickAssign'), run: () => openDialog({ type: 'task', prefill: { asAssistant: Boolean(capabilities?.canSpeakAsAssistant) } }) }]
+      : []),
+    ...(capabilities?.canSpeakAsAssistant ? [{ key: 'dispatch', icon: <Send size={16} />, label: t('sendAnnouncement'), run: () => openDialog({ type: 'dispatch' }) }] : []),
+    { key: 'tasks', icon: <ListChecks size={16} />, label: t('quickMyTasks'), run: () => setView('tasks') },
+    { key: 'mentions', icon: <AtSign size={16} />, label: t('quickMentions'), run: () => setView('mentions') },
+    { key: 'channels', icon: <Hash size={16} />, label: t('browseChannels'), run: () => openDialog({ type: 'browseChannels' }) },
+  ];
+  return (
+    <div className="flex items-end gap-2 px-3 pt-5 sm:px-6">
+      <Avatar name="Qodo" color="#1D4878" size={32} icon={<Bot size={16} />} />
+      <div className="flex min-w-0 max-w-[min(400px,88%)] flex-col items-start">
+        <p className="mb-1 px-1 text-[11.5px] font-medium text-qc-muted">{t('assistant')}</p>
+        <div className="qc-float w-full rounded-[18px] rounded-es-md bg-qc-panel px-3.5 pb-3 pt-2.5">
+          <p className="text-[14px] font-semibold text-qc-text">{t('assistantHello', { name: firstName })}</p>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-qc-muted">
+            {capabilities?.canSpeakAsAssistant ? t('assistantHelloBody') : t('assistantHelloBodyMember')}
+          </p>
+          <div className="mt-3 space-y-1.5">
+            {actions.map((action) => (
+              <button
+                key={action.key}
+                type="button"
+                onClick={action.run}
+                className="group/choice flex w-full items-center gap-3 rounded-xl bg-qc-sunken px-3 py-2.5 text-start text-[13px] font-medium text-qc-text transition-colors hover:bg-qc-primary-soft"
+              >
+                <span className="text-qc-muted group-hover/choice:text-qc-primary">{action.icon}</span>
+                <span className="min-w-0 flex-1 truncate">{action.label}</span>
+                <ChevronRight size={15} className="shrink-0 text-qc-faint rtl:rotate-180" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -233,7 +278,13 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
 
   /* ── render rows ───────────────────────────────────────────────── */
 
-  const rows: JSX.Element[] = [];
+  // First pass: what goes where (day chips, the unread divider, runs of one sender).
+  type Row =
+    | { type: 'day'; message: Message }
+    | { type: 'divider' }
+    | { type: 'system'; message: Message }
+    | { type: 'message'; message: Message; grouped: boolean };
+  const plan: Row[] = [];
   let previous: Message | null = null;
   let lastDay = '';
   let dividerShown = false;
@@ -241,121 +292,156 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
     const day = new Date(message.createdAt).toDateString();
     if (day !== lastDay) {
       lastDay = day;
-      rows.push(
-        <div key={`day-${message.id}`} className="sticky top-1 z-[5] flex justify-center py-2">
-          <span className="rounded-full border border-qc-line bg-qc-panel/95 px-3 py-0.5 text-[11.5px] font-medium text-qc-muted shadow-sm">
-            {dayLabel(message.createdAt, lang, t)}
-          </span>
-        </div>
-      );
+      plan.push({ type: 'day', message });
       previous = null;
     }
     if (!dividerShown && unreadFrom !== null && !message.pending && message.seq > unreadFrom && message.senderId !== meId && message.kind !== 'system') {
       dividerShown = true;
-      rows.push(
-        <div key="unread-divider" data-unread-divider className="flex items-center gap-3 px-5 py-2">
-          <span className="h-px flex-1 bg-qc-primary/40" />
-          <span className="text-[11.5px] font-semibold text-qc-primary">{t('newMessages')}</span>
-          <span className="h-px flex-1 bg-qc-primary/40" />
-        </div>
-      );
+      plan.push({ type: 'divider' });
       previous = null;
     }
     if (message.kind === 'system') {
-      rows.push(<SystemLine key={message.id} message={message} />);
+      plan.push({ type: 'system', message });
       previous = null;
       continue;
     }
     const grouped = Boolean(
       previous &&
         previous.senderId === message.senderId &&
-        previous.kind !== 'system' &&
         new Date(message.createdAt).getTime() - new Date(previous.createdAt).getTime() < GROUP_GAP_MS &&
         !message.replyTo
     );
-    rows.push(
+    plan.push({ type: 'message', message, grouped });
+    previous = message;
+  }
+
+  const rows: JSX.Element[] = plan.map((row, index) => {
+    if (row.type === 'day') {
+      return (
+        <div key={`day-${row.message.id}`} className="pointer-events-none sticky top-2 z-[5] flex justify-center py-2">
+          <span className="qc-float rounded-full bg-qc-panel/95 px-3 py-1 text-[11.5px] font-medium text-qc-muted backdrop-blur">
+            {dayLabel(row.message.createdAt, lang, t)}
+          </span>
+        </div>
+      );
+    }
+    if (row.type === 'divider') {
+      return (
+        <div key="unread-divider" data-unread-divider className="flex items-center gap-3 px-6 pb-1 pt-4">
+          <span className="h-px flex-1 bg-qc-primary/25" />
+          <span className="rounded-full bg-qc-primary-soft px-3 py-0.5 text-[11.5px] font-semibold text-qc-primary">{t('newMessages')}</span>
+          <span className="h-px flex-1 bg-qc-primary/25" />
+        </div>
+      );
+    }
+    if (row.type === 'system') return <SystemLine key={row.message.id} message={row.message} />;
+    const next = plan[index + 1];
+    const tail = !(next && next.type === 'message' && next.grouped);
+    const message = row.message;
+    return (
       <MessageItem
         key={message.clientId && message.pending ? message.clientId : message.id}
         message={message}
         conversation={conversation}
         members={detail?.members}
-        grouped={grouped}
+        grouped={row.grouped}
+        tail={tail}
         flash={window?.focusId === message.id}
         onReply={setReplyTo}
         onEdit={setEditing}
         onJump={onJump}
       />
     );
-    previous = message;
-  }
+  });
+
+  const atBeginning = Boolean(window && !window.hasOlder);
+  const showIntro = conversation.kind === 'assistant' && atBeginning;
+  const showEmpty = !showIntro && atBeginning && !failed && items.length === 0;
+
+  const headerActions = [
+    ...(capabilities?.canCreateTasks && conversation.kind !== 'assistant'
+      ? [
+          {
+            key: 'task',
+            label: t('assignTask'),
+            icon: <ListTodo size={17} />,
+            run: () =>
+              openDialog({
+                type: 'task',
+                conversationId: id,
+                assigneeIds: conversation.kind === 'direct' && conversation.peerId ? [conversation.peerId] : [],
+              }),
+          },
+        ]
+      : []),
+    ...(conversation.kind !== 'assistant'
+      ? [{ key: 'ai', label: t('ai'), icon: <Sparkles size={17} />, run: () => openDialog({ type: 'ai', conversationId: id, mode: 'summary' }) }]
+      : []),
+    { key: 'pins', label: t('pinnedMessages'), icon: <Pin size={17} />, run: () => setPanel(panel === 'pins' ? null : 'pins'), active: panel === 'pins' },
+    { key: 'details', label: t('details'), icon: isRoom ? <Users size={17} /> : <Info size={17} />, run: () => setPanel(panel === 'details' ? null : 'details'), active: panel === 'details' },
+  ];
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-qc-bg" aria-label={name}>
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-qc-line bg-qc-panel px-2 sm:px-4">
+      <section className="qc-canvas flex min-h-0 min-w-0 flex-1 flex-col" aria-label={name}>
+        <header className="relative z-10 flex h-16 shrink-0 items-center gap-2 border-b border-qc-line/80 bg-qc-panel px-2 sm:px-4">
           <IconButton label={t('back')} onClick={onBack} className="md:hidden">
             <ArrowRight size={18} className="ltr:rotate-180" />
           </IconButton>
-          <button type="button" onClick={() => setPanel(panel === 'details' ? null : 'details')} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 py-1 text-start hover:bg-qc-hover">
-            <ConversationHeaderAvatar id={id} />
+          <button type="button" onClick={() => setPanel(panel === 'details' ? null : 'details')} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1 text-start transition-colors hover:bg-qc-hover">
+            <ConversationHeaderAvatar id={id} size={40} />
             <span className="min-w-0">
-              <span className="block truncate text-[14px] font-semibold text-qc-text">{name}</span>
-              <span className={cx('block truncate text-[12px]', typingNames.length ? 'text-qc-primary' : 'text-qc-muted')}>{subtitle}</span>
+              <span className="block truncate text-[15px] font-semibold text-qc-text">{name}</span>
+              <span className={cx('flex items-center gap-1.5 truncate text-[12px]', typingNames.length ? 'text-qc-primary' : 'text-qc-muted')}>
+                {peer?.online && !typingNames.length && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-qc-ok" />}
+                <span className="truncate">{subtitle}</span>
+              </span>
             </span>
           </button>
           <div className="flex items-center gap-0.5">
-            {capabilities?.canCreateTasks && conversation.kind !== 'assistant' && (
-              <IconButton
-                label={t('assignTask')}
-                onClick={() =>
-                  openDialog({
-                    type: 'task',
-                    conversationId: id,
-                    assigneeIds: conversation.kind === 'direct' && conversation.peerId ? [conversation.peerId] : [],
-                  })
-                }
-              >
-                <ListTodo size={17} />
-              </IconButton>
-            )}
-            {conversation.kind !== 'assistant' && (
-              <IconButton label={t('ai')} onClick={() => openDialog({ type: 'ai', conversationId: id, mode: 'summary' })}>
-                <Sparkles size={17} />
-              </IconButton>
-            )}
             <IconButton label={t('searchMessages')} active={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
               <Search size={17} />
             </IconButton>
-            <IconButton label={t('pinnedMessages')} active={panel === 'pins'} onClick={() => setPanel(panel === 'pins' ? null : 'pins')}>
-              <Pin size={17} />
-            </IconButton>
-            <IconButton label={t('details')} active={panel === 'details'} onClick={() => setPanel(panel === 'details' ? null : 'details')} className="hidden sm:inline-grid">
-              {isRoom ? <Users size={17} /> : <Info size={17} />}
-            </IconButton>
+            {headerActions.map((action) => (
+              <IconButton key={action.key} label={action.label} active={action.active} onClick={action.run} className="max-sm:hidden">
+                {action.icon}
+              </IconButton>
+            ))}
+            <div className="sm:hidden">
+              <Menu
+                trigger={({ ref, ...props }) => (
+                  <IconButton label={t('more')} ref={ref as (node: HTMLButtonElement | null) => void} {...props}>
+                    <MoreVertical size={18} />
+                  </IconButton>
+                )}
+                items={headerActions.map((action) => ({ label: action.label, icon: action.icon, onSelect: action.run }))}
+              />
+            </div>
           </div>
         </header>
 
-        {pins.length > 0 && panel !== 'pins' && (
-          <button
-            type="button"
-            onClick={() => onJump(pins[0].seq, pins[0].id)}
-            className="flex h-10 shrink-0 items-center gap-2.5 border-b border-qc-line bg-qc-panel px-4 text-start hover:bg-qc-hover"
-          >
-            <Pin size={14} className="shrink-0 text-qc-primary" />
-            <span className="min-w-0 flex-1 truncate text-[12.5px] text-qc-text">
-              <span className="font-semibold">{personName(pins[0].senderId, people, meId, t, assistantId)}: </span>
-              {preview(pins[0].body) || t('file')}
-            </span>
-            {pins.length > 1 && <span className="shrink-0 text-[11.5px] text-qc-faint">+{pins.length - 1}</span>}
-          </button>
-        )}
-
         <div className="relative min-h-0 flex-1">
-          <div ref={scroller} onScroll={onScroll} className="qc-scroll absolute inset-0 overflow-y-auto pb-3" role="log" aria-live="polite">
+          {pins.length > 0 && panel !== 'pins' && (
+            <button
+              type="button"
+              onClick={() => onJump(pins[0].seq, pins[0].id)}
+              className="qc-float absolute inset-x-3 top-2 z-[6] flex h-10 items-center gap-2.5 rounded-xl bg-qc-panel/95 px-3.5 text-start backdrop-blur transition-colors hover:bg-qc-panel sm:inset-x-6"
+            >
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-qc-primary-soft text-qc-primary">
+                <Pin size={12} />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-qc-text">
+                <span className="font-semibold">{personName(pins[0].senderId, people, meId, t, assistantId)}: </span>
+                {preview(pins[0].body) || t('file')}
+              </span>
+              {pins.length > 1 && <span className="shrink-0 text-[11.5px] text-qc-faint">+{pins.length - 1}</span>}
+            </button>
+          )}
+          <div ref={scroller} onScroll={onScroll} className={cx('qc-scroll absolute inset-0 overflow-y-auto pb-4', pins.length > 0 && panel !== 'pins' && 'pt-12')} role="log" aria-live="polite">
             {window?.hasOlder && (
               <div className="flex justify-center py-3">
                 {window.loading ? <Spinner /> : (
-                  <Button size="sm" variant="ghost" onClick={() => {
+                  <Button size="sm" pill className="qc-float bg-qc-panel" onClick={() => {
                     const element = scroller.current;
                     if (element) anchor.current = { height: element.scrollHeight, top: element.scrollTop };
                     void loadOlder(id);
@@ -366,24 +452,33 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
               </div>
             )}
             {failed && (
-              <EmptyState icon={<X size={20} />} title={t('loadFailed')} body={errorText(t, failed)} action={<Button onClick={() => void loadLatest(id).then(() => setFailed(null)).catch(() => {})}>{t('retry')}</Button>} />
+              <EmptyState icon={<X size={20} />} title={t('loadFailed')} body={errorText(t, failed)} action={<Button pill onClick={() => void loadLatest(id).then(() => setFailed(null)).catch(() => {})}>{t('retry')}</Button>} />
             )}
             {!failed && !window && (
               <div className="flex justify-center py-16">
                 <Spinner size={20} />
               </div>
             )}
+            {showIntro && <AssistantIntro />}
+            {showEmpty && (
+              <div className="flex h-full items-center justify-center">
+                <EmptyState icon={<MessageSquareText size={20} />} title={t('emptyConversation')} body={t('emptyConversationBody')} />
+              </div>
+            )}
             {rows.map((row, index) => (
               <Fragment key={row.key ?? index}>{row}</Fragment>
             ))}
             {typingNames.length > 0 && (
-              <div className="flex items-center gap-2 px-5 pt-2 text-[12px] text-qc-muted">
-                <span className="qc-typing" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
+              <div className="flex items-end gap-2 px-3 pt-3 sm:px-6">
+                <span className="w-8 shrink-0" />
+                <span className="qc-float inline-flex h-8 items-center gap-2 rounded-[18px] rounded-es-md bg-qc-panel px-3 text-[12px] text-qc-muted">
+                  <span className="qc-typing" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                  {typingNames.length === 1 ? typingNames[0] : t('severalTyping')}
                 </span>
-                {typingNames.length === 1 ? `${typingNames[0]} ${t('typing')}` : t('severalTyping')}
               </div>
             )}
           </div>
@@ -391,11 +486,16 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
             <button
               type="button"
               onClick={() => void jumpToLatest()}
-              className="absolute bottom-4 end-5 flex h-9 items-center gap-1.5 rounded-full border border-qc-line bg-qc-panel px-3 text-[12px] font-medium text-qc-text shadow-md hover:bg-qc-hover"
+              className="qc-float-lg absolute bottom-4 end-5 grid h-10 w-10 place-items-center rounded-full bg-qc-panel text-qc-text transition-colors hover:bg-qc-hover"
               aria-label={t('jumpToLatest')}
+              title={t('jumpToLatest')}
             >
-              <ArrowDown size={15} />
-              {unseenBelow > 0 ? <span className="tabular-nums text-qc-primary">{unseenBelow}</span> : <span className="hidden sm:inline">{t('jumpToLatest')}</span>}
+              <ArrowDown size={17} />
+              {unseenBelow > 0 && (
+                <span className="absolute -top-1.5 end-0">
+                  <CountBadge value={unseenBelow} />
+                </span>
+              )}
             </button>
           )}
         </div>

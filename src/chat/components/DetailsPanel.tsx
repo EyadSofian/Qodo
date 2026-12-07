@@ -22,11 +22,11 @@ export function DetailsPanel({ id, mode, onClose, onJump }: { id: string; mode: 
     // Full screen on phones, a drawer over the conversation on mid-size
     // screens, and a column beside it only when there is room for both.
     <aside
-      className="fixed inset-0 z-40 flex flex-col border-qc-line bg-qc-panel md:absolute md:inset-y-0 md:end-0 md:start-auto md:w-[340px] md:border-s md:shadow-2xl xl:static xl:z-auto xl:shrink-0 xl:shadow-none"
+      className="fixed inset-0 z-40 flex flex-col border-qc-line bg-qc-panel md:absolute md:inset-y-0 md:end-0 md:start-auto md:w-[360px] md:border-s md:shadow-2xl xl:static xl:z-auto xl:shrink-0 xl:shadow-none"
       aria-label={title}
     >
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-qc-line px-4">
-        <h2 className="text-[14px] font-semibold text-qc-text">{title}</h2>
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-qc-line ps-5 pe-3">
+        <h2 className="text-[15px] font-semibold text-qc-text">{title}</h2>
         <IconButton label={t('close')} onClick={onClose}>
           <X size={17} />
         </IconButton>
@@ -116,7 +116,7 @@ function Details({ id }: { id: string }) {
           )}
         </div>
         {canManage && (
-          <Button size="sm" icon={<Pencil size={13} />} onClick={() => openDialog({ type: 'editRoom', conversationId: id })}>
+          <Button pill size="sm" icon={<Pencil size={13} />} onClick={() => openDialog({ type: 'editRoom', conversationId: id })}>
             {t('editInfo')}
           </Button>
         )}
@@ -143,14 +143,14 @@ function Details({ id }: { id: string }) {
           )}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {muted && conversation.me.notifyLevel !== 'none' ? (
-              <Button size="sm" icon={<Bell size={13} />} onClick={() => void mute(null)}>
+              <Button pill size="sm" icon={<Bell size={13} />} onClick={() => void mute(null)}>
                 {t('unmute')}
                 {conversation.me.mutedUntil && new Date(conversation.me.mutedUntil).getFullYear() < 9000 ? ` · ${fullStamp(conversation.me.mutedUntil, lang)}` : ''}
               </Button>
             ) : (
               <Menu
                 trigger={({ ref, ...props }) => (
-                  <Button size="sm" icon={<BellOff size={13} />} ref={ref as (node: HTMLButtonElement | null) => void} {...props}>
+                  <Button pill size="sm" icon={<BellOff size={13} />} ref={ref as (node: HTMLButtonElement | null) => void} {...props}>
                     {t('mute')}
                   </Button>
                 )}
@@ -162,10 +162,10 @@ function Details({ id }: { id: string }) {
                 ]}
               />
             )}
-            <Button size="sm" icon={conversation.me.pinnedAt ? <PinOff size={13} /> : <Pin size={13} />} onClick={() => void updateMe({ pinned: !conversation.me?.pinnedAt })}>
+            <Button pill size="sm" icon={conversation.me.pinnedAt ? <PinOff size={13} /> : <Pin size={13} />} onClick={() => void updateMe({ pinned: !conversation.me?.pinnedAt })}>
               {conversation.me.pinnedAt ? t('unpinChat') : t('pinChat')}
             </Button>
-            <Button size="sm" icon={<Archive size={13} />} onClick={() => void updateMe({ archived: !conversation.me?.archivedAt })}>
+            <Button pill size="sm" icon={<Archive size={13} />} onClick={() => void updateMe({ archived: !conversation.me?.archivedAt })}>
               {conversation.me.archivedAt ? t('unarchiveChat') : t('archiveChat')}
             </Button>
           </div>
@@ -177,7 +177,7 @@ function Details({ id }: { id: string }) {
           title={`${t('membersTitle')} · ${detail.members.length}`}
           action={
             canManage && !conversation.archivedAt ? (
-              <Button size="sm" variant="ghost" icon={<UserPlus size={13} />} onClick={() => openDialog({ type: 'addMembers', conversationId: id })}>
+              <Button pill size="sm" variant="ghost" icon={<UserPlus size={13} />} onClick={() => openDialog({ type: 'addMembers', conversationId: id })}>
                 {t('add')}
               </Button>
             ) : undefined
@@ -189,7 +189,7 @@ function Details({ id }: { id: string }) {
               const canRemove = canManage && member.role !== 'owner' && member.userId !== meId && (member.role !== 'admin' || myRole === 'owner');
               const canRole = moderator && member.role !== 'owner' && member.userId !== meId;
               return (
-                <li key={member.userId} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-qc-hover">
+                <li key={member.userId} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-qc-hover">
                   <Avatar person={person} name={person?.name ?? '?'} size={30} online={person?.online} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] text-qc-text">
@@ -255,7 +255,7 @@ function Details({ id }: { id: string }) {
         ) : fileTab === 'media' ? (
           <div className="grid grid-cols-3 gap-1">
             {files.map((file) => (
-              <a key={file.id} href={fileUrl(file.id)} target="_blank" rel="noopener noreferrer" className="aspect-square overflow-hidden rounded border border-qc-line bg-qc-sunken">
+              <a key={file.id} href={fileUrl(file.id)} target="_blank" rel="noopener noreferrer" className="aspect-square overflow-hidden rounded-lg bg-qc-sunken">
                 {file.mime.startsWith('image/') && ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.mime) ? (
                   <img src={fileUrl(file.id)} alt={file.name} loading="lazy" className="h-full w-full object-cover" />
                 ) : (
@@ -270,7 +270,7 @@ function Details({ id }: { id: string }) {
           <ul className="space-y-1">
             {files.map((file) => (
               <li key={file.id}>
-                <a href={fileUrl(file.id, true)} download={file.name} className="flex items-center gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-qc-hover">
+                <a href={fileUrl(file.id, true)} download={file.name} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-qc-hover">
                   <FileText size={16} className="shrink-0 text-qc-muted" />
                   <span className="min-w-0 flex-1 truncate text-[12.5px] text-qc-text">{file.name}</span>
                   <span className="shrink-0 text-[11px] text-qc-faint" dir="ltr">
@@ -286,7 +286,7 @@ function Details({ id }: { id: string }) {
       <div className="space-y-1 px-4 py-3">
         <button
           type="button"
-          className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-start text-[13px] text-qc-text hover:bg-qc-hover"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-start text-[13px] text-qc-text hover:bg-qc-hover"
           onClick={async () => {
             if (await confirm(t('confirmClear'), { confirmLabel: t('clearChat') })) {
               await run(async () => {
@@ -303,7 +303,7 @@ function Details({ id }: { id: string }) {
         {canManage && myRole && (
           <button
             type="button"
-            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-start text-[13px] text-qc-text hover:bg-qc-hover"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-start text-[13px] text-qc-text hover:bg-qc-hover"
             onClick={() =>
               void run(async () => {
                 const { conversation: updated } = await chatApi.patch<{ conversation: Conversation }>(`/conversations/${id}`, { archived: !conversation.archivedAt });
@@ -318,7 +318,7 @@ function Details({ id }: { id: string }) {
         {isRoom && (
           <button
             type="button"
-            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-start text-[13px] text-qc-danger hover:bg-qc-danger/10"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-start text-[13px] text-qc-danger hover:bg-qc-danger/10"
             onClick={async () => {
               if (!(await confirm(t('confirmLeave', { name }), { danger: true, confirmLabel: t('leave') }))) return;
               await run(async () => {
@@ -350,9 +350,9 @@ function Pins({ id, onJump }: { id: string; onJump: (seq: number, messageId: str
   const isRoom = conversation?.kind === 'group' || conversation?.kind === 'channel';
   const canUnpin = !isRoom || conversation?.me?.role === 'owner' || conversation?.me?.role === 'admin';
   return (
-    <ul className="divide-y divide-qc-line">
+    <ul className="space-y-1 p-2">
       {detail.pins.map((message) => (
-        <li key={message.id} className="group flex gap-2 px-4 py-3 hover:bg-qc-hover">
+        <li key={message.id} className="group flex gap-2 rounded-xl px-3 py-3 transition-colors hover:bg-qc-hover">
           <button type="button" className="min-w-0 flex-1 text-start" onClick={() => onJump(message.seq, message.id)}>
             <p className="text-[12px] font-semibold text-qc-text">
               {personName(message.senderId, people, meId, t, assistantId)} · <span className="font-normal text-qc-faint">{fullStamp(message.createdAt, lang)}</span>
@@ -382,12 +382,12 @@ export function SearchResults({ results, onOpen, showConversation }: { results: 
   const assistantId = useChat((state) => state.assistantId);
   const preview = usePlainPreview();
   return (
-    <ul className="divide-y divide-qc-line">
+    <ul className="space-y-1 p-2">
       {results.map((message) => {
         const conversation = conversations[message.conversationId];
         return (
           <li key={message.id}>
-            <button type="button" onClick={() => onOpen(message)} className="flex w-full gap-2.5 px-4 py-3 text-start hover:bg-qc-hover">
+            <button type="button" onClick={() => onOpen(message)} className="flex w-full gap-2.5 rounded-xl px-3 py-3 text-start transition-colors hover:bg-qc-hover">
               <Avatar person={people[message.senderId]} name={personName(message.senderId, people, meId, t, assistantId)} size={28} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
