@@ -17,7 +17,10 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test server/*.test.js",
     "qa:tasks": "node scripts/qa-task-manager.mjs",
-    "seed:learning-demo": "node --env-file-if-exists=.env.local scripts/seed-learning-demo.js"
+    "seed:learning-demo": "node --env-file-if-exists=.env.local scripts/seed-learning-demo.js",
+    "dev:chat": "concurrently -n chat-api,chat-web -c magenta,cyan \"node --env-file-if-exists=.env.chat server/chat/standalone.js\" \"vite --config vite.chat.config.ts\"",
+    "build:chat": "tsc --noEmit && vite build --config vite.chat.config.ts",
+    "start:chat": "node --env-file-if-exists=.env.chat server/chat/standalone.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

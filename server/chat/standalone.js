@@ -1,0 +1,78 @@
+/**
+ * Qodo Chat — standalone server.
+ *
+ *   npm run build:chat && npm run start:chat
+ *
+ * Serves the chat web app from `dist-chat/` and its API at `/api/chat`, with
+ * its own accounts and sessions (see adapters/standalone.js). Needs only a
+ * PostgreSQL connection string. Deployed as its own service, it shares
+ * nothing with the workspace unless single sign-on is configured.
+ */
+
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import { createChatModule } from './module.js';
+import { createStandaloneAdapter } from './adapters/standalone.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST = path.join(__dirname, '..', '..', 'dist-chat');
+const PORT = Number(process.env.PORT) || 3100;
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(cookieParser());
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  // Defence in depth behind SameSite cookies: a state-changing request from
+  // another site's page is refused outright.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    const origin = req.get('origin');
+    if (origin) {
+      try {
+        if (new URL(origin).host !== req.get('host')) return res.status(403).json({ error: 'cross_origin' });
+      } catch {
+        return res.status(403).json({ error: 'cross_origin' });
+      }
+    }
+  }
+  next();
+});
+
+const chat = createChatModule({ adapter: createStandaloneAdapter() });
+app.use('/api/chat', chat.router);
+app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'qodo-chat', uptime: Math.round(process.uptime()) }));
+app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
+
+if (fs.existsSync(DIST)) {
+  app.use(
+    express.static(DIST, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
+        else if (/\.[0-9a-zA-Z_-]{8,}\./.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    })
+  );
+  app.get('*', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
+} else {
+  app.get('*', (_req, res) => res.status(503).type('text/plain; charset=utf-8').send('Run `npm run build:chat` first.'));
+}
+
+await chat.start();
+const server = app.listen(PORT, () => console.log(`[chat] standalone on http://localhost:${PORT}`));
+
+const shutdown = async () => {
+  server.close();
+  await chat.stop();
+  process.exit(0);
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

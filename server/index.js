@@ -50,6 +50,8 @@ import officeRoutes from './routes/offices.js';
 import bookingRoutes from './routes/booking.js';
 import publicBookingRoutes from './routes/publicBooking.js';
 import priceRoutes from './routes/prices.js';
+import { createChatModule } from './chat/module.js';
+import { createQodoAdapter } from './chat/adapters/qodo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', 'dist');
@@ -129,6 +131,13 @@ app.use('/api/book', publicBookingRoutes);
 // The price a seller may quote, proxied from the Insights Hub — see routes/prices.js.
 app.use('/api/prices', priceRoutes);
 app.use('/api/mcp-keys', mcpKeyRoutes);
+// Qodo Chat — groups, channels, direct messages and the assistant. A
+// self-contained module (server/chat/) that also deploys on its own; here it
+// borrows the workspace's sessions, people, push and Task Management through
+// adapters/qodo.js. Like Projects, it needs DATABASE_URL and answers 503
+// without one. See docs/QODO_CHAT.md.
+const chat = createChatModule({ adapter: createQodoAdapter() });
+app.use('/api/chat', chat.router);
 
 app.get('/api/health', async (_req, res) => {
   const store = await getStore();
@@ -199,6 +208,14 @@ if (learningProductionStorage.isAvailable()) {
   } catch (error) {
     console.error('[learning-production] storage unavailable —', error.message);
   }
+}
+
+// Same bargain again: a chat that cannot reach its database answers 503 and
+// nothing else is held up by it.
+try {
+  await chat.start();
+} catch (error) {
+  console.error('[chat] storage unavailable —', error.message);
 }
 
 // Recruitment moved off the workbook: bring any rows not yet in Qodo across.

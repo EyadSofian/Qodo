@@ -1,0 +1,77 @@
+/**
+ * Qodo Chat — the module.
+ *
+ * One function builds the whole thing from an identity adapter and a
+ * database. The Qodo workspace calls it with the workspace adapter; the
+ * standalone server calls it with its own. Nothing in `server/chat/` imports
+ * from the rest of the workspace except `adapters/qodo.js`, which is the one
+ * file that knows Qodo exists.
+ *
+ *   const chat = createChatModule({ adapter });
+ *   app.use('/api/chat', chat.router);
+ *   await chat.start();
+ */
+
+import { chatDatabaseUrl, createDatabase } from './db.js';
+import { createRealtime } from './realtime.js';
+import { createChatService } from './service.js';
+import { createNotifier } from './notifications.js';
+import { createFileService } from './files.js';
+import { createTaskService } from './tasks.js';
+import { createAi, createProvider } from './ai.js';
+import { createChatRouter } from './router.js';
+
+export function createChatModule({
+  adapter,
+  databaseUrl = chatDatabaseUrl(),
+  fanout = process.env.CHAT_REALTIME_FANOUT || 'local',
+  aiProvider = createProvider(),
+  log = console,
+} = {}) {
+  if (!adapter) throw new Error('createChatModule needs an identity adapter');
+  const db = createDatabase({ url: databaseUrl, log });
+  const realtime = createRealtime({ db, fanout, log });
+
+  // Hooks are late-bound: the notifier and the assistant need the service,
+  // and the service calls them after each message.
+  const hooks = {};
+  const service = createChatService({ db, adapter, realtime, hooks, log });
+  const notifier = createNotifier({ db, adapter, realtime, log });
+  const files = createFileService({ db, service });
+  const tasks = createTaskService({ db, adapter, service, realtime, log });
+  const ai = createAi({ db, service, provider: aiProvider, log });
+
+  hooks.ai = ai;
+  hooks.afterMessage = async (event) => {
+    await notifier.afterMessage(event);
+    if (event.conversation.kind === 'assistant' && !event.asAssistant) await ai.onAssistantMessage(event);
+  };
+  hooks.onAddedToRoom = (actor, conversation, userIds) => notifier.addedToRoom(actor, conversation, userIds);
+
+  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log });
+  let sweeper = null;
+
+  async function start() {
+    if (!db.isAvailable()) {
+      log.warn('[chat] no DATABASE_URL — Qodo Chat answers 503 until one is configured');
+      return false;
+    }
+    await db.init();
+    await adapter.init?.(db);
+    await realtime.start();
+    sweeper = setInterval(() => {
+      files.sweepDrafts().catch((error) => log.warn('[chat] draft sweep failed —', error.message));
+    }, 60 * 60_000);
+    sweeper.unref?.();
+    log.log(`[chat] ready (${adapter.mode}, realtime ${realtime.fanout}, ai ${ai.enabled ? 'on' : 'off'})`);
+    return true;
+  }
+
+  async function stop() {
+    if (sweeper) clearInterval(sweeper);
+    await realtime.stop();
+    await db.close();
+  }
+
+  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter };
+}

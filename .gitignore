@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-chat/
 .env
 .env.*
 !.env.example

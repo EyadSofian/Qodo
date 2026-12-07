@@ -77,6 +77,9 @@ const ProjectActivity = lazy(() =>
   import('./pages/projects/tabs/ProjectActivity').then((module) => ({ default: module.ProjectActivity }))
 );
 
+/** Qodo Chat, on demand — its own module (src/chat/) that also ships standalone. */
+const Chat = lazy(() => import('./pages/Chat').then((module) => ({ default: module.Chat })));
+
 /**
  * HR V2, on demand. The module is large and most people never open it, so it
  * is its own set of chunks; the shell loads first and each area as it is
@@ -296,6 +299,7 @@ function Gate() {
           <Route path="reviews" element={<Navigate to="/learning-production" replace />} />
           <Route path="reports" element={<Suspended><LpReports /></Suspended>} />
         </Route>
+        <Route path="/chat" element={<Suspended><Chat /></Suspended>} />
         <Route path="/mail" element={<Mail />} />
         <Route path="/calendar" element={<Calendar />} />
         <Route path="/offices" element={<Navigate to="/hr/organization?view=offices" replace />} />

@@ -4,6 +4,34 @@ export default {
   theme: {
     extend: {
       colors: {
+        // ── Qodo Chat ──────────────────────────────────────────────────────
+        // Bound to CSS variables (src/chat/chat.css) so the chat can switch
+        // between its light and dark themes without a second set of classes.
+        // Calm enterprise neutrals with one navy accent; nothing else uses them.
+        qc: {
+          bg: 'rgb(var(--qc-bg) / <alpha-value>)',
+          panel: 'rgb(var(--qc-panel) / <alpha-value>)',
+          sunken: 'rgb(var(--qc-sunken) / <alpha-value>)',
+          hover: 'rgb(var(--qc-hover) / <alpha-value>)',
+          line: 'rgb(var(--qc-line) / <alpha-value>)',
+          strong: 'rgb(var(--qc-strong) / <alpha-value>)',
+          text: 'rgb(var(--qc-text) / <alpha-value>)',
+          muted: 'rgb(var(--qc-muted) / <alpha-value>)',
+          faint: 'rgb(var(--qc-faint) / <alpha-value>)',
+          primary: 'rgb(var(--qc-primary) / <alpha-value>)',
+          'primary-strong': 'rgb(var(--qc-primary-strong) / <alpha-value>)',
+          'primary-soft': 'rgb(var(--qc-primary-soft) / <alpha-value>)',
+          'on-primary': 'rgb(var(--qc-on-primary) / <alpha-value>)',
+          mine: 'rgb(var(--qc-mine) / <alpha-value>)',
+          'mine-line': 'rgb(var(--qc-mine-line) / <alpha-value>)',
+          rail: 'rgb(var(--qc-rail) / <alpha-value>)',
+          'rail-text': 'rgb(var(--qc-rail-text) / <alpha-value>)',
+          ok: 'rgb(var(--qc-ok) / <alpha-value>)',
+          warn: 'rgb(var(--qc-warn) / <alpha-value>)',
+          danger: 'rgb(var(--qc-danger) / <alpha-value>)',
+          mention: 'rgb(var(--qc-mention) / <alpha-value>)',
+          'mention-soft': 'rgb(var(--qc-mention-soft) / <alpha-value>)',
+        },
         // ── Engosoft identity, taken from the logo ────────────────────────
         // The wordmark is navy `ENGO` + electric blue `SOFT`; the "e" mark is a
         // gradient between the two. Same ramp the SLA and HR dashboards use, so
