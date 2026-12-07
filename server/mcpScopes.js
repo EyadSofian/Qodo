@@ -65,7 +65,7 @@ export const SECTIONS = {
         '/api/organic', '/api/source-reconciliation', '/api/marketing-costs',
       ],
       surfaces: ['overview', 'campaigns', 'ads', 'website', 'social_media', 'acquisition_performance', 'attribution', 'organic', 'media_buyers', 'media_plan', 'number_review'],
-      tools: ['insights_metrics'],
+      tools: ['insights_metrics', 'insights_campaigns', 'insights_creatives'],
     },
     crm: {
       ar: 'الليدز والـ CRM والفرق والمكالمات',
@@ -198,11 +198,13 @@ const isWrite = (tool) => tool.annotations?.readOnlyHint === false;
 /** Whether a key may see a tool in tools/list. */
 export function toolVisible(scopes, tool) {
   const app = appOfTool(tool.name);
-  if (tool.name === 'insights_metrics') {
-    if (!pathAllowed(scopes, 'insights', '/api/overview')) return false;
+  // The Insights summary tools read one endpoint each: a key sees them when it may read that endpoint.
+  const insightsEndpoint = { insights_metrics: '/api/overview', insights_campaigns: '/api/campaigns', insights_creatives: '/api/ads-creatives' }[tool.name];
+  if (insightsEndpoint) {
+    if (!pathAllowed(scopes, 'insights', insightsEndpoint)) return false;
   } else if (!appAllowed(scopes, app)) return false;
   if (isWrite(tool) && !scopes.actions) return false;
-  if (!restricted(scopes, app) || tool.name === 'insights_metrics') return true;
+  if (!restricted(scopes, app) || insightsEndpoint) return true;
   if (WHOLE_APP_TOOLS.has(tool.name)) return false;
   if (LIST_TOOLS.has(tool.name) || GET_TOOLS.has(tool.name) || tool.name === 'insights_read') return true;
   return sectionsOf(scopes, app).some((section) => section.tools.includes(tool.name));

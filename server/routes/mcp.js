@@ -44,6 +44,8 @@ const TITLES = {
   create_task: 'Create a task',
   recent_activity: 'Recent activity',
   insights_metrics: 'Marketing & sales figures',
+  insights_campaigns: 'Ad campaigns',
+  insights_creatives: 'Ads and creatives',
   support_metrics: 'Customer-service figures',
 };
 

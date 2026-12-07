@@ -15,7 +15,7 @@ import { ArrowDown, ArrowRight, AtSign, Bot, ChevronRight, Hash, Info, ListCheck
 import { ASSISTANT_ID } from '@shared/chat/protocol';
 import { ChatApiError, chatApi } from '../api';
 import { conversationName, dayLabel, personName } from '../format';
-import { errorText } from '../i18n';
+import { errorText, makeT } from '../i18n';
 import { clearFocus, loadAround, loadDetail, loadLatest, loadOlder, markRead, sendMessage, setActive, useChat } from '../store';
 import { useChatContext } from '../context';
 import type { Message } from '../types';
@@ -249,9 +249,11 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
   // shown while the assistant has the last word (or nothing was said yet).
   const lastMessage = items[items.length - 1];
   const showSuggestions = !lastMessage || lastMessage.senderId === assistantId;
+  // The assistant answers in Arabic whatever the app language, so its suggestions are Arabic too.
+  const ar = makeT('ar');
   const suggestions = me?.isAdmin
-    ? [t('suggestCompany'), t('suggestLate'), t('suggestBlocked')]
-    : [t('suggestMyTasks'), t('suggestMyPlan'), t('suggestBlocked')];
+    ? [ar('suggestCompany'), ar('suggestSales'), ar('suggestLate'), ar('suggestBlocked')]
+    : [ar('suggestMyTasks'), ar('suggestMyPlan'), ar('suggestBlocked')];
   const startNewConversation = async () => {
     setStartingNew(true);
     try {

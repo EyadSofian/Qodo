@@ -37,9 +37,18 @@ export async function describeActions(actions, lang) {
         ],
       };
     }
+    const known = {
+      insights_refresh_data: [ar ? 'تحديث بيانات Insights Hub من المصادر' : 'Refresh the Insights Hub data', ar ? 'بيشغّل زرار التحديث في الداشبورد (مرة كل دقيقتين).' : 'Runs the dashboard refresh (once every two minutes).'],
+      pulse_create_draft: [ar ? 'مسودة بوست في مبدع' : 'A draft post in Mobde3', String(args.caption ?? args.text ?? args.title ?? '').slice(0, 400)],
+    }[action.name];
+    if (known) {
+      return { name: action.name, title: known[0], details: known[1] ? [[ar ? 'التفاصيل' : 'Details', known[1]]] : [] };
+    }
+    // Anything else: a readable title, never the raw tool name alone.
+    const readable = action.name.replace(/^(insights|pulse|bibo|qodo)_/, '').replace(/_/g, ' ');
     return {
       name: action.name,
-      title: action.name,
+      title: ar ? `إجراء: ${readable}` : readable,
       details: Object.entries(args).slice(0, 8).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]),
     };
   });

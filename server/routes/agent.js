@@ -26,6 +26,7 @@ import { buildAgentGraph } from '../agent/graph.js';
 import { buildSystemPrompt } from '../agent/prompt.js';
 import { agentCheckpointer } from '../agent/checkpointer.js';
 import { describeActions } from '../agent/actions.js';
+import { lastAuditReport, runAgentAudit } from '../agent/audit.js';
 
 const TOOL_LABELS = {
   search_tasks: { ar: 'بيدوّر في المهام', en: 'Searching tasks' },
@@ -178,6 +179,20 @@ export function createAgentRouter({ chat } = {}) {
     const state = await graph.getState({ configurable: { thread_id: threadId } });
     if (!state?.tasks?.some((task) => task.interrupts?.length)) return res.status(409).json({ error: 'nothing_to_confirm' });
     await stream(req, res, graph, new Command({ resume: { approved: req.body?.approved === true } }), threadId, lang);
+  });
+
+  /** The tool audit (server/agent/audit.js): the last report, or run one now. Admins only. */
+  router.get('/audit', (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    res.json(lastAuditReport() ?? { status: 'never_run' });
+  });
+  router.post('/audit', async (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    try {
+      res.json(await runAgentAudit({ chat, app: req.app, user: req.user }));
+    } catch (error) {
+      res.status(500).json({ error: error?.message ?? 'audit_failed' });
+    }
   });
 
   return router;

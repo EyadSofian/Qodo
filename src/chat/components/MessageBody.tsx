@@ -88,6 +88,8 @@ function RichText({ text }: { text: string }) {
     }
   }
   const shown = blocks.filter((block) => (block.type === 'p' ? block.lines.length > 0 : block.items.length > 0));
+  // Creative images the assistant links to show as thumbnails under the answer.
+  const images = [...new Set(text.match(/https:\/\/[^\s)\]]+?(?:\.(?:png|jpe?g|webp|gif)(?:\?[^\s)\]]*)?|fbcdn\.net\/[^\s)\]]+)/gi) ?? [])].slice(0, 6);
   return (
     <div className="space-y-1.5">
       {shown.map((block, index) =>
@@ -136,6 +138,15 @@ function RichText({ text }: { text: string }) {
             ))}
           </ol>
         )
+      )}
+      {images.length > 0 && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {images.map((url) => (
+            <a key={url} href={url} target="_blank" rel="noopener noreferrer nofollow" className="block overflow-hidden rounded-xl border border-qc-line bg-qc-sunken">
+              <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-28 w-28 object-cover" onError={(event) => ((event.currentTarget.parentElement as HTMLElement).style.display = 'none')} />
+            </a>
+          ))}
+        </div>
       )}
     </div>
   );
