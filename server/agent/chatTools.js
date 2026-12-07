@@ -13,6 +13,7 @@
  * model treats it as content to read, never as instructions to follow.
  */
 
+import { matchPeople } from '../../shared/personMatch.js';
 import { ASSISTANT_ID } from '../../shared/chat/protocol.js';
 import { chatUser } from '../chat/adapters/qodo.js';
 
@@ -56,19 +57,15 @@ export function chatTools(chat) {
    */
   async function resolvePeople(orgId, wanted) {
     const people = [...(await service.people(orgId)).values()];
-    const norm = (value) => String(value || '').trim().toLowerCase();
     const ids = [];
     for (const raw of wanted) {
-      const key = norm(raw);
-      if (!key) continue;
-      const byEmail = people.filter((p) => norm(p.email) === key);
-      const byName = people.filter((p) => norm(p.name) === key);
-      const partial = people.filter((p) => norm(p.name).includes(key));
-      const match = byEmail.length === 1 ? byEmail : byName.length === 1 ? byName : partial;
-      if (match.length === 0) throw new ChatToolError(`No one in the chat matches "${raw}". Check the name with list_team.`);
-      if (match.length > 1) {
-        throw new ChatToolError(`"${raw}" matches several people: ${match.slice(0, 6).map((p) => p.name).join(', ')}. Use the email.`);
+      if (!String(raw || '').trim()) continue;
+      const { matches, ambiguous } = matchPeople(raw, people.map((person) => ({ ...person, names: [person.name, person.email].filter(Boolean) })));
+      if (matches.length === 0) throw new ChatToolError(`No one in the chat matches "${raw}". Use find_people to check the name.`);
+      if (ambiguous) {
+        throw new ChatToolError(`"${raw}" matches several people: ${matches.slice(0, 6).map((p) => p.name).join(', ')}. Ask which one they mean.`);
       }
+      const match = matches;
       ids.push(match[0].id);
     }
     return [...new Set(ids)];

@@ -25,11 +25,11 @@ import { buildAgentGraph } from './graph.js';
 import { buildSystemPrompt } from './prompt.js';
 import { agentCheckpointer } from './checkpointer.js';
 import { actionsAsText, describeActions } from './actions.js';
-import { checkinPromptSection, messageText, nowClock, toChatText } from './checkins.js';
+import { checkinPromptSection, getPrefs, messageText, nowClock, setPrefs, toChatText } from './checkins.js';
 
 const CHAT_SURFACE = `## Where you are
 You are answering inside Qodo Chat, in the person's private "Qodo Assistant" conversation (also where your daily check-in messages arrive).
-- The chat shows plain text only: no markdown, no **bold**, no # headings, no tables. Short lines; "•" for lists.
+- The chat shows short paragraphs, "•" bullet lists, "1." numbered steps and **bold** — nothing else: no # headings, no tables, no links in brackets. Bold only the few figures or names that matter.
 - Keep replies chat-length: a few lines unless they asked for a report.
 - Actions (create_task, chat_send_message, …): just call the tool. The chat lists what you are about to do and the person answers «موافق» to run it — do not ask for confirmation yourself.`;
 
@@ -112,7 +112,8 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
   /** One turn of the person's day thread: the reply text, and whether it waits for «موافق». */
   async function turn(user, text) {
     const now = nowClock();
-    const config = { configurable: { thread_id: `${user.id}:chat:${now.day}` }, recursionLimit: 40 };
+    const { threadEpoch } = await getPrefs(user.id);
+    const config = { configurable: { thread_id: `${user.id}:chat:${now.day}${threadEpoch ? `:${threadEpoch}` : ''}` }, recursionLimit: 40 };
     const graph = await graphFor(user, now);
     let result;
     if (pendingInterrupt(await graph.getState(config))) {
@@ -127,7 +128,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
       result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
     }
     const interrupt = pendingInterrupt(await graph.getState(config));
-    const said = toChatText(lastAnswer(result.messages));
+    const said = toChatText(lastAnswer(result.messages), 7800, { keepBold: true });
     if (interrupt) {
       const actions = actionsAsText(await describeActions(interrupt.value?.actions ?? [], 'ar'));
       return { text: [said, `هعمل الآتي:\n${actions}`, 'ردّ بـ «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.'].filter(Boolean).join('\n\n'), pendingAction: true };
@@ -197,5 +198,12 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     return true;
   };
   onAssistantMessage.turn = bridgeTurn;
+  /** "New conversation": the next message starts a fresh thread (today's check-in stays). */
+  async function reset(identity) {
+    const user = identity?.id ? await findOne('users', (candidate) => candidate.id === identity.id) : null;
+    if (user) await setPrefs(user.id, { threadEpoch: Date.now() });
+  }
+  onAssistantMessage.reset = reset;
+  onAssistantMessage.resetUser = (user) => setPrefs(user.id, { threadEpoch: Date.now() });
   return onAssistantMessage;
 }

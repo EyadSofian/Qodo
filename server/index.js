@@ -75,6 +75,7 @@ app.use('/api/learning-production', express.json({ limit: '2mb' }), learningProd
 let chatAgent = null; // set once the chat module exists, below
 app.use('/api/agent-bridge', createAgentBridgeRouter({
   turn: (user, text) => (chatAgent ? chatAgent.turn(user, text) : Promise.reject(new Error('agent_starting'))),
+  reset: (user) => chatAgent?.resetUser(user),
 }));
 app.use(express.json({ limit: '256kb' }));
 app.use(cookieParser());

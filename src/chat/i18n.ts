@@ -42,6 +42,15 @@ const ar = {
   savedMessages: 'ملاحظاتي',
   assistant: 'Qodo Assistant',
   assistantSubtitle: 'المساعد الذكي',
+  newConversation: 'محادثة جديدة',
+  newConversationDivider: 'بداية محادثة جديدة',
+  newConversationFailed: 'مقدرتش أبدأ محادثة جديدة. جرّب تاني.',
+  suggestMyTasks: 'إيه المطلوب مني النهارده؟',
+  suggestMyPlan: 'سجّل خطتي النهارده',
+  suggestCompany: 'إيه أهم حاجة محتاجة متابعة في الشركة؟',
+  suggestLate: 'مين عليه شغل متأخر؟',
+  suggestTeam: 'فريقي عامل إيه النهارده؟',
+  suggestBlocked: 'فيه حد واقف على حاجة؟',
   online: 'متصل الآن',
   offline: 'غير متصل',
   members: 'عضو',
@@ -232,8 +241,8 @@ const ar = {
   proposalEdit: 'مراجعة',
   taskAssignee: 'المكلّف',
   assistantHello: 'أهلًا {name}، أنا Qodo Assistant.',
-  assistantHelloBody: 'من هنا تسند المهام لفريقك وتتابع ما يصلك منها. اختر ما تريد:',
-  assistantHelloBodyMember: 'هنا تصلك المهام والرسائل المرسلة عبري، ومن هنا تتابعها. اختر ما تريد:',
+  assistantHelloBody: 'اسألني عن أي حاجة في الشركة — المهام والفريق والأرقام — أو اطلب مني أكلّف حد بمهمة أو أبعت رسالة. أو ابدأ من هنا:',
+  assistantHelloBodyMember: 'اسألني عن شغلك ومهامك، أو قولّي خطتك النهارده وأنا أتابعها معاك آخر اليوم. أو ابدأ من هنا:',
   quickAssign: 'إسناد مهمة لزميل',
   quickMyTasks: 'مهامي',
   quickMentions: 'الإشارات إليّ',
@@ -356,6 +365,15 @@ const en: ChatStrings = {
   savedMessages: 'My notes',
   assistant: 'Qodo Assistant',
   assistantSubtitle: 'AI assistant',
+  newConversation: 'New conversation',
+  newConversationDivider: 'New conversation',
+  newConversationFailed: 'Could not start a new conversation. Try again.',
+  suggestMyTasks: 'What do I need to do today?',
+  suggestMyPlan: 'Record my plan for today',
+  suggestCompany: 'What needs attention across the company?',
+  suggestLate: 'Who has overdue work?',
+  suggestTeam: 'How is my team doing today?',
+  suggestBlocked: 'Is anyone blocked?',
   online: 'Online',
   offline: 'Offline',
   members: 'members',
@@ -546,8 +564,8 @@ const en: ChatStrings = {
   proposalEdit: 'Review',
   taskAssignee: 'Assignee',
   assistantHello: 'Hi {name}, I am Qodo Assistant.',
-  assistantHelloBody: 'Assign work to your team from here and follow what comes back. Pick one:',
-  assistantHelloBodyMember: 'Tasks and messages sent through me arrive here, and you can follow them from here. Pick one:',
+  assistantHelloBody: 'Ask me anything about the company — tasks, people, numbers — or have me assign work or message someone. Or start here:',
+  assistantHelloBodyMember: 'Ask me about your work and tasks, or tell me your plan for today and I will follow up at the end of the day. Or start here:',
   quickAssign: 'Assign a task to a colleague',
   quickMyTasks: 'My tasks',
   quickMentions: 'Where I was mentioned',
@@ -646,7 +664,8 @@ export function readLang(): ChatLang {
   } catch {
     /* private mode */
   }
-  return typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('en') ? 'en' : 'ar';
+  // Engosoft works in Arabic: the app opens in Arabic until someone picks English.
+  return 'ar';
 }
 
 export type Translate = (key: keyof ChatStrings, vars?: Record<string, string | number>) => string;

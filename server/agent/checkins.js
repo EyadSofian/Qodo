@@ -317,11 +317,11 @@ export function messageText(message) {
   return '';
 }
 
-/** The chat renders plain text: strip the markdown models reach for. */
-export function toChatText(text, limit = 7800) {
+/** Chat text: no headings, fences or tables; bold kept only where the chat renders it (the assistant's answers). */
+export function toChatText(text, limit = 7800, { keepBold = false } = {}) {
   const clean = String(text || '')
     .replace(/```[a-z]*\n?([\s\S]*?)```/gi, '$1')
-    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\*\*(.+?)\*\*/g, keepBold ? '**$1**' : '$1')
     .replace(/__(.+?)__/g, '$1')
     .replace(/^#{1,6}\s*/gm, '')
     .replace(/^(\s*)[-*]\s+/gm, '$1• ')

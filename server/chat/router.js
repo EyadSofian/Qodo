@@ -13,7 +13,7 @@ import { ChatError } from './policy.js';
 import { sendFile } from './files.js';
 import { rateLimiter } from './service.js';
 
-export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console }) {
+export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation }) {
   const router = Router();
   const dispatchLimiter = rateLimiter({ limit: 12, windowMs: 60_000 });
 
@@ -76,6 +76,7 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
   /* ── bootstrap, lists ───────────────────────────────────────────── */
 
   router.get('/bootstrap', handle((req) => service.bootstrap(me(req))));
+  router.post('/assistant/new', handle((req) => newAssistantConversation(me(req))));
   router.get('/unread', handle((req) => service.unreadSummary(me(req))));
   router.get('/presence', handle((req) => ({ online: realtime.onlineIds(me(req).orgId) })));
   router.get('/people', handle(async (req) => {

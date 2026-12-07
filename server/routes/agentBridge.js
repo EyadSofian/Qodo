@@ -19,7 +19,7 @@ import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { AGENT_BRIDGE_AUDIENCE, keepRawBody, verifyBridgeRequest } from '../chat/bridge.js';
 import { agentConfig } from '../agent/model.js';
 
-export function createAgentBridgeRouter({ turn, log = console }) {
+export function createAgentBridgeRouter({ turn, reset, log = console }) {
   const router = Router();
   router.post('/turn', express.json({ limit: '64kb', verify: keepRawBody }), async (req, res) => {
     const email = await verifyBridgeRequest(process.env.SSO_SECRET, {
@@ -39,6 +39,14 @@ export function createAgentBridgeRouter({ turn, log = console }) {
       log.warn('[agent] bridge turn failed —', error?.message);
       res.status(502).json({ error: 'agent_failed' });
     }
+  });
+  router.post('/reset', express.json({ limit: '4kb', verify: keepRawBody }), async (req, res) => {
+    const email = await verifyBridgeRequest(process.env.SSO_SECRET, { audience: AGENT_BRIDGE_AUDIENCE, authorization: req.get('authorization'), rawBody: req.rawBody });
+    if (!email) return res.status(401).json({ error: 'unauthorized' });
+    const user = await findOne('users', (candidate) => String(candidate.email || '').toLowerCase() === email);
+    if (!user || !isActiveUser(user)) return res.status(404).json({ error: 'unknown_user' });
+    await reset(user);
+    res.json({ ok: true });
   });
   return router;
 }
