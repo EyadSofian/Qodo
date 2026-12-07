@@ -375,7 +375,7 @@ function UserDialog({
   user: User | null;
   onSaved: () => Promise<void>;
 }) {
-  const { apps } = useWorkspace();
+  const { apps, appTone } = useWorkspace();
   const { t, lang } = useI18n();
   const { push } = useToast();
 
@@ -711,7 +711,7 @@ function UserDialog({
                   checked={appIds === null || appIds.includes(app.id)}
                   onChange={() => toggleApp(app.id)}
                 />
-                <ModuleIcon name={app.icon} color={app.color} size={16} variant="plain" />
+                <ModuleIcon name={app.icon} tone={appTone(app.id)} size={16} variant="plain" />
                 <span className="text-ink">{lang === 'en' && app.nameEn ? app.nameEn : app.nameAr}</span>
               </label>
             ))}

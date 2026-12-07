@@ -19,7 +19,8 @@ self.addEventListener('push', (event) => {
       body: pick(data.body),
       tag: data.tag || undefined,
       renotify: Boolean(data.tag),
-      icon: '/chat-icon.svg',
+      icon: '/chat-icon-192.png',
+      badge: '/chat-icon-192.png',
       data: { link: data.link || '/' },
     })
   );

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "./api";
+import { appToneMap, type AppTone } from "./appTones";
 import { useAuth } from "./auth";
 import { hrWorkspaceOnly } from '@shared/permissions';
 import type {
@@ -59,6 +60,8 @@ interface WorkspaceState {
   dismissIncomingNotification: (id: string) => void;
   showIncomingNotification: (notification: Notification) => void;
   appById: (id: string | null | undefined) => WorkspaceApp | undefined;
+  /** The brand tone an app wears everywhere it appears (see appTones.ts). */
+  appTone: (id: string | null | undefined) => AppTone;
   userById: (id: string | null | undefined) => DirectoryUser | undefined;
 }
 
@@ -302,6 +305,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const toneById = useMemo(() => appToneMap(apps), [apps]);
+
   const value = useMemo<WorkspaceState>(
     () => ({
       apps,
@@ -321,10 +326,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       dismissIncomingNotification,
       showIncomingNotification,
       appById: (id) => (id ? apps.find((a) => a.id === id) : undefined),
+      appTone: (id) => (id && toneById.get(id)) || 'brand',
       userById: (id) => (id ? directory.find((u) => u.id === id) : undefined),
     }),
     [
       apps,
+      toneById,
       directory,
       notifications,
       incomingNotifications,

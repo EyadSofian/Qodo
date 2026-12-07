@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -29,6 +29,7 @@ import { EmptyState } from '../components/ui';
 import { CountBadge } from '../components/Shell';
 import { TaskTiming } from '../components/TaskWorkflow';
 import { PRIORITY_META, cx, daysUntil } from '../lib/utils';
+import { APP_TONES } from '../lib/appTones';
 import { deliveryLatenessDays } from '@shared/taskTiming';
 import type { Task, WorkspaceApp } from '../lib/types';
 
@@ -444,7 +445,8 @@ function AppCard({
   onOpen: (app: WorkspaceApp) => void;
 }) {
   const { t, dir } = useI18n();
-  const { taskCounts } = useWorkspace();
+  const { taskCounts, appTone } = useWorkspace();
+  const tone = APP_TONES[appTone(app.id)];
   // Only the built-in Tasks tile has a number the hub actually knows. The other
   // apps own their own data, so guessing a badge for them would be a lie.
   const badge = app.id === 'tasks' ? taskCounts.mine + taskCounts.awaitingMyReview : 0;
@@ -463,11 +465,21 @@ function AppCard({
       transition={{ duration: 0.35, delay: 0.1 + Math.min(index * 0.025, 0.3), ease: EASE }}
       whileTap={{ scale: 0.99 }}
       className="lx-card p-3.5 sm:p-4"
+      style={
+        {
+          '--lx-tint': tone.tint,
+          '--lx-edge': tone.edge,
+          '--lx-strong': tone.strong,
+          '--lx-solid': tone.solid,
+          '--lx-on': tone.onSolid,
+          '--lx-ink': tone.ink,
+        } as CSSProperties
+      }
       title={external ? t('launcher.externalApp') : undefined}
     >
       <span className="relative flex items-start justify-between gap-2">
         <span className="relative">
-          <ModuleIcon name={app.icon} size={44} className="lx-card-icon" />
+          <ModuleIcon name={app.icon} tone={appTone(app.id)} size={44} variant="solid" className="lx-card-icon" />
           {badge > 0 && <CountBadge value={badge} urgent={taskCounts.overdue > 0} />}
         </span>
         <span className="lx-card-go" aria-hidden="true">
@@ -485,8 +497,8 @@ function AppCard({
       </span>
 
       <span className="relative mt-auto pt-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
-          <span className={cx('h-1.5 w-1.5 rounded-full', external ? 'bg-accent-500' : 'bg-brand-500')} />
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: tone.solid }} />
           {external ? t('launcher.external') : t('launcher.internal')}
         </span>
       </span>
@@ -518,7 +530,7 @@ function TileSkeletons() {
 
 function MyWork({ work }: { work: MyWork }) {
   const { t, lang, dir } = useI18n();
-  const { appById } = useWorkspace();
+  const { appById, appTone } = useWorkspace();
   const { loaded, mine } = work;
 
   if (!loaded) return <div className="skeleton mt-5 h-48 rounded-[28px] sm:mt-6" />;
@@ -578,7 +590,7 @@ function MyWork({ work }: { work: MyWork }) {
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink-faint">
                       {app && (
                         <span className="inline-flex items-center gap-1">
-                          <ModuleIcon name={app.icon} size={13} variant="plain" />
+                          <ModuleIcon name={app.icon} tone={appTone(app.id)} size={13} variant="plain" />
                           {lang === 'en' && app.nameEn ? app.nameEn : app.nameAr}
                         </span>
                       )}

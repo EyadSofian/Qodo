@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { cx } from '../lib/utils';
 import { getStage } from '@shared/departments';
+import { useWorkspace } from '../lib/workspace';
 import { ModuleIcon } from './ModuleIcon';
 import { Avatar, Spinner } from './ui';
 import type { SearchResult } from '../lib/types';
@@ -187,8 +188,9 @@ export function SearchPalette({ open, onClose }: { open: boolean; onClose: () =>
 }
 
 function ResultIcon({ result }: { result: SearchResult }) {
+  const { appTone } = useWorkspace();
   if (result.type === 'app') {
-    return <ModuleIcon name={result.icon ?? 'grid'} color={result.color ?? '#0046FF'} size={34} />;
+    return <ModuleIcon name={result.icon ?? 'grid'} tone={appTone(result.id)} size={34} />;
   }
   if (result.type === 'user') {
     return <Avatar name={result.title} color={result.color} size={34} />;

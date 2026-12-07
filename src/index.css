@@ -430,20 +430,28 @@
     @apply relative rounded-3xl border border-surface-line bg-white p-3 shadow-card sm:p-5;
   }
 
-  /* An app card: white, a hairline, the module's icon in Brand Blue. The
-     hover is a blue edge and a filled arrow, nothing that moves the page. */
+  /* An app card wears its app's tone (src/lib/appTones.ts): a light wash of
+     it, a matching hairline, and the icon filled with it — so neighbours on
+     a shelf read as different apps at a glance. Flat: the hover is a
+     stronger edge and a filled arrow, nothing that moves the page. The
+     --lx-* variables come from the card's inline style. */
   .lx-card {
-    @apply relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-surface-line bg-white text-start transition-colors duration-150;
+    @apply relative flex min-w-0 flex-col overflow-hidden rounded-2xl border text-start transition-colors duration-150;
+    background-color: var(--lx-tint, #E8F5FF);
+    border-color: var(--lx-edge, #D5EDFF);
   }
   .lx-card:hover,
   .lx-card:focus-visible {
-    @apply border-brand-200 bg-brand-50/40;
+    border-color: var(--lx-strong, #85C5FF);
+    box-shadow: 0 1px 2px rgb(26 26 26 / 0.04), 0 8px 20px -14px rgb(26 26 26 / 0.22);
   }
   .lx-card .lx-card-go {
-    @apply grid h-8 w-8 place-items-center rounded-full bg-neutral-100 text-ink-muted transition-colors duration-150;
+    @apply grid h-8 w-8 place-items-center rounded-full bg-white transition-colors duration-150;
+    color: var(--lx-ink, #0039D9);
   }
   .lx-card:hover .lx-card-go {
-    @apply bg-brand-500 text-white;
+    background-color: var(--lx-solid, #0046FF);
+    color: var(--lx-on, #FFFFFF);
   }
 
   .lx-seg {

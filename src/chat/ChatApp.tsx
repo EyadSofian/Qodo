@@ -95,6 +95,9 @@ function writeDeepLink(id: string | null) {
     else url.searchParams.delete('c');
     url.searchParams.delete('m');
     window.history.replaceState(window.history.state, '', url.toString());
+    // replaceState fires nothing; hosts that care (the standalone install
+    // card) listen for this instead.
+    window.dispatchEvent(new Event('qodo-chat:location'));
   } catch {
     /* sandboxed frame */
   }

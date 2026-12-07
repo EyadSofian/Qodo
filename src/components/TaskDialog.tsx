@@ -1367,7 +1367,7 @@ function Comments({ taskId, readOnly = false }: { taskId: string; readOnly?: boo
 
 /** Compact task summary — used by the board card and the app-tagged lists. */
 export function TaskMeta({ task }: { task: Task }) {
-  const { appById, userById } = useWorkspace();
+  const { appById, appTone, userById } = useWorkspace();
   const { lang } = useI18n();
   const app = appById(task.appId);
   const owners = assigneesOf(task).map(userById).filter(Boolean) as { name: string; avatarColor: string }[];
@@ -1394,7 +1394,7 @@ export function TaskMeta({ task }: { task: Task }) {
       )}
       {app && (
         <span className="inline-flex items-center gap-1">
-          <ModuleIcon name={app.icon} color={app.color} size={12} variant="plain" />
+          <ModuleIcon name={app.icon} tone={appTone(app.id)} size={12} variant="plain" />
           {lang === 'en' && app.nameEn ? app.nameEn : app.nameAr}
         </span>
       )}

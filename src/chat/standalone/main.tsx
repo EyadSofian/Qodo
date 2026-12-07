@@ -47,31 +47,44 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
     }
   };
 
+  // Fields are 16px on phones: anything smaller makes iOS zoom the page in
+  // when the field takes focus.
+  const field =
+    'h-12 w-full rounded-xl border border-qc-line bg-qc-panel px-3.5 text-[16px] text-qc-text transition-colors focus:border-qc-primary focus:outline-none focus:ring-4 focus:ring-qc-primary/15 md:h-11 md:text-[14px]';
+
   return (
-    <div className="qc-root flex min-h-[100dvh] items-center justify-center bg-qc-bg px-4" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+    <div
+      className="qc-root flex min-h-[100dvh] flex-col items-center justify-center bg-qc-bg px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]"
+      dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      lang={lang}
+    >
       <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <img src="/chat-icon.svg" alt="" className="h-10 w-10" />
-          <div>
-            <p className="text-[18px] font-semibold text-qc-text">Qodo Chat</p>
-            <p className="text-[12.5px] text-qc-muted">{orgName}</p>
-          </div>
+        <div className="mb-7 flex flex-col items-center text-center">
+          <img src="/chat-icon.svg" alt="" className="h-16 w-16 rounded-[22%]" />
+          <h1 className="mt-4 text-[22px] font-bold text-qc-text">Qodo Chat</h1>
+          <p className="mt-1 text-[13.5px] text-qc-muted">{orgName}</p>
         </div>
-        <form onSubmit={submit} className="space-y-4 rounded-lg border border-qc-line bg-qc-panel p-5 shadow-sm">
+        <form onSubmit={submit} className="qc-float-lg space-y-4 rounded-3xl bg-qc-panel p-6">
+          <div>
+            <p className="text-[16px] font-bold text-qc-text">{t('signIn')}</p>
+            <p className="mt-0.5 text-[12.5px] text-qc-muted">{t('signInHint')}</p>
+          </div>
           <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-qc-muted">{t('email')}</span>
+            <span className="mb-1.5 block text-[12.5px] font-semibold text-qc-muted">{t('email')}</span>
             <input
               type="email"
               dir="ltr"
+              inputMode="email"
               autoComplete="username"
+              autoCapitalize="none"
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="h-10 w-full rounded-lg border border-qc-line bg-qc-panel px-3 text-[13.5px] text-qc-text focus:border-qc-primary focus:outline-none focus:ring-2 focus:ring-qc-primary/15"
+              className={field}
             />
           </label>
           <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-qc-muted">{t('password')}</span>
+            <span className="mb-1.5 block text-[12.5px] font-semibold text-qc-muted">{t('password')}</span>
             <input
               type="password"
               dir="ltr"
@@ -79,21 +92,21 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="h-10 w-full rounded-lg border border-qc-line bg-qc-panel px-3 text-[13.5px] text-qc-text focus:border-qc-primary focus:outline-none focus:ring-2 focus:ring-qc-primary/15"
+              className={field}
             />
           </label>
           {error && <p className="text-[12.5px] text-qc-danger" role="alert">{error}</p>}
           <button
             type="submit"
             disabled={busy}
-            className="h-10 w-full rounded-lg bg-qc-primary text-[13.5px] font-semibold text-qc-on-primary hover:bg-qc-primary-strong disabled:opacity-60"
+            className="h-12 w-full rounded-full bg-qc-primary text-[15px] font-bold text-qc-on-primary transition-colors hover:bg-qc-primary-strong disabled:opacity-60 md:h-11 md:text-[14px]"
           >
             {t('signIn')}
           </button>
         </form>
-        <div className="mt-4 flex justify-center gap-3 text-[12px] text-qc-muted">
+        <div className="mt-5 flex justify-center gap-3 text-[13px] text-qc-muted">
           <button type="button" onClick={() => setLang('ar')} className={lang === 'ar' ? 'font-semibold text-qc-text' : ''}>العربية</button>
-          <span>·</span>
+          <span aria-hidden="true">·</span>
           <button type="button" onClick={() => setLang('en')} className={lang === 'en' ? 'font-semibold text-qc-text' : ''}>English</button>
         </div>
       </div>
@@ -101,8 +114,101 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
   );
 }
 
+/** The browser's install prompt, held until the person asks for it (Chrome, Edge, Android). */
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+const INSTALL_DISMISSED = 'qodo.chat.installDismissed';
+
+/**
+ * "Install on your phone": a slim card above the chat, phones only, until it
+ * is installed or dismissed. Android gets the real install button; iPhone,
+ * which has no install API, gets the two taps that do it.
+ */
+function InstallBanner({ lang }: { lang: 'ar' | 'en' }) {
+  const t = makeT(lang);
+  const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(INSTALL_DISMISSED) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const standalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+  const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+  // Only on the conversation list: inside a conversation every line of the
+  // screen belongs to the messages.
+  const [inConversation, setInConversation] = useState(() => new URLSearchParams(window.location.search).has('c'));
+  const ios = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  useEffect(() => {
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      setDeferred(event as InstallPromptEvent);
+    };
+    const onInstalled = () => setHidden(true);
+    const onLocation = () => setInConversation(new URLSearchParams(window.location.search).has('c'));
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    window.addEventListener('qodo-chat:location', onLocation);
+    window.addEventListener('popstate', onLocation);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+      window.removeEventListener('qodo-chat:location', onLocation);
+      window.removeEventListener('popstate', onLocation);
+    };
+  }, []);
+
+  if (hidden || standalone || !phone || inConversation || (!deferred && !ios)) return null;
+
+  const dismiss = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(INSTALL_DISMISSED, '1');
+    } catch {
+      /* private mode: it simply comes back next visit */
+    }
+  };
+
+  return (
+    <div className="qc-root shrink-0 bg-qc-bg px-3 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+      <div className="qc-float flex items-center gap-3 rounded-2xl bg-qc-panel p-3">
+        <img src="/chat-icon.svg" alt="" className="h-10 w-10 shrink-0 rounded-[22%]" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] font-bold text-qc-text">{t('installTitle')}</p>
+          <p className="text-[12px] leading-snug text-qc-muted">{deferred ? t('installBody') : t('installIosBody')}</p>
+        </div>
+        {deferred && (
+          <button
+            type="button"
+            onClick={async () => {
+              await deferred.prompt();
+              const choice = await deferred.userChoice;
+              if (choice.outcome === 'accepted') setHidden(true);
+              setDeferred(null);
+            }}
+            className="h-9 shrink-0 rounded-full bg-qc-primary px-4 text-[13px] font-bold text-qc-on-primary"
+          >
+            {t('installAction')}
+          </button>
+        )}
+        <button type="button" onClick={dismiss} className="h-9 shrink-0 rounded-full px-2 text-[12.5px] font-semibold text-qc-muted">
+          {t('later')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Standalone() {
   const [session, setSession] = useState<Session>('checking');
+  const [lang] = useChatLang();
 
   useEffect(() => {
     chatApi
@@ -115,14 +221,25 @@ function Standalone() {
   if (session === 'checking') return <div className="qc-root min-h-[100dvh] bg-qc-bg" />;
   if (session === 'out') return <Login onSignedIn={() => setSession('in')} />;
   return (
-    <ChatApp
-      className="h-[100dvh]"
-      onSignOut={async () => {
-        await chatApi.post('/auth/logout').catch(() => {});
-        setSession('out');
-      }}
-    />
+    <div className="flex h-[100dvh] flex-col">
+      <InstallBanner lang={lang} />
+      <ChatApp
+        className="min-h-0 flex-1"
+        onSignOut={async () => {
+          await chatApi.post('/auth/logout').catch(() => {});
+          setSession('out');
+        }}
+      />
+    </div>
   );
+}
+
+// The service worker carries phone notifications and makes the app
+// installable from the browser; register it as soon as the page has loaded.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/chat-sw.js').catch(() => {});
+  });
 }
 
 createRoot(document.getElementById('root')!).render(
