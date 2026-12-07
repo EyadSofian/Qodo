@@ -25,6 +25,7 @@ import { QODO_MCP } from '../routes/mcp.js';
 import { gatewayTools } from '../mcpGateway.js';
 import { RAW_RESULT } from '../mcp.js';
 import { chatTools } from './chatTools.js';
+import { departmentGatewayTools } from './departmentAccess.js';
 import { checkinTools } from './checkinTools.js';
 import { peopleTools } from './people.js';
 
@@ -86,9 +87,12 @@ export function unwrap(output) {
 export async function toolDefinitionsFor(user, { chat } = {}) {
   const local = QODO_MCP.tools;
   const definitions = [...local];
-  if (user.role === 'admin') {
-    definitions.push(...(await gatewayTools(local.map((t) => t.name)).catch(() => [])));
-  }
+  // The dashboards behind the gateway are reached with one shared service token,
+  // not as the person: admins get all of it; a sales or marketing person gets only
+  // their department's screens (./departmentAccess.js), enforced in code.
+  const gateway = await gatewayTools(local.map((t) => t.name)).catch(() => []);
+  if (user.role === 'admin') definitions.push(...gateway);
+  else definitions.push(...departmentGatewayTools(user, gateway));
   definitions.push(...chatTools(chat));
   definitions.push(...checkinTools());
   definitions.push(...peopleTools());
