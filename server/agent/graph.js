@@ -98,7 +98,7 @@ export function buildAgentGraph({ model, tools, writeNames, systemPrompt, checkp
           (call) => new ToolMessage({ tool_call_id: call.id, name: call.name, content: JSON.stringify({ skipped: true, note: 'Step budget reached.' }) })
         ),
         new AIMessage(
-          'وصلت للحد الأقصى من الخطوات في الطلب ده قبل ما أكمّل. قولّي تحب أركّز على أنهي جزء وأكمّل منه. / I reached the step limit for this request before finishing — tell me which part to focus on and I will continue.'
+          'وصلت للحد الأقصى من الخطوات في الطلب ده قبل ما أكمّل. قولّي تحب أركّز على أنهي جزء وأكمّل منه.'
         ),
       ],
     };

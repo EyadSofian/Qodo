@@ -158,7 +158,8 @@ export function createAgentRouter({ chat } = {}) {
     if (!allowed(req.user.id)) return res.status(429).json({ error: 'rate_limited' });
     const message = String(req.body?.message || '').trim().slice(0, 8000);
     if (!message) return res.status(400).json({ error: 'empty_message' });
-    const lang = req.body?.lang === 'en' ? 'en' : 'ar';
+    // The agent speaks Arabic whatever the screen language (owner's decision, 2026-12-07).
+    const lang = 'ar';
     const requested = req.body?.threadId;
     if (requested && !ownThread(req, requested)) return res.status(404).json({ error: 'thread_not_found' });
     const threadId = requested || `${req.user.id}:${randomUUID()}`;
@@ -171,7 +172,8 @@ export function createAgentRouter({ chat } = {}) {
     if (!config.enabled) return res.status(503).json({ error: 'agent_not_configured' });
     const threadId = req.body?.threadId;
     if (!ownThread(req, threadId)) return res.status(404).json({ error: 'thread_not_found' });
-    const lang = req.body?.lang === 'en' ? 'en' : 'ar';
+    // The agent speaks Arabic whatever the screen language (owner's decision, 2026-12-07).
+    const lang = 'ar';
     const graph = await graphFor(req, lang);
     const state = await graph.getState({ configurable: { thread_id: threadId } });
     if (!state?.tasks?.some((task) => task.interrupts?.length)) return res.status(409).json({ error: 'nothing_to_confirm' });
