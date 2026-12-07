@@ -59,16 +59,18 @@
 
 ### مين بياخد إيه من الداشبورد (Insights Hub / مبدع / BiBo)
 
-الداشبورد دي بتتكلّم عن طريق **gateway بتوكن خدمة واحد** مش باسم الشخص، فكانت للأدمن بس. دلوقتي (`server/agent/departmentAccess.js`،
-متنفّذ في الكود مش في التعليمات بس):
+الداشبورد دي بتتكلّم عن طريق **gateway بتوكن خدمة واحد** مش باسم الشخص، فالـ agent نفسه بيقرّر كل واحد يقرا إيه **حسب قسمه** —
+من غير مفاتيح MCP لكل شخص ومن غير شرط تايل التطبيق في الصفحة الرئيسية (`server/agent/departmentAccess.js`، متنفّذ في الكود
+مش في التعليمات بس، وبنفس أقسام مفاتيح الـ MCP في `server/mcpScopes.js`):
 
 | مين | بياخد |
 | --- | --- |
 | الأدمن (الأونر) | كله |
-| **مدير مبيعات** (بيكلّف أو بيراجع شغل فريقه، وبيفتح Insights Hub) | `insights_read` على شاشات المبيعات بس: overview، leads، lost، teams (التارجت وأداء كل واحد)، courses، quarter_leads_review، yoy، weekend |
-| **مدير تسويق** | `insights_read` على شاشات التسويق: campaigns، ads، website، organic، social_media، media_buyers، media_plan، acquisition_performance، attribution، overview، courses — ومعاها أدوات قراية مبدع (`pulse_overview`، `pulse_list_posts`، `pulse_calendar`، `pulse_alerts`، `pulse_website`) |
-| باقي الأقسام، والموظفين اللي مش مديرين | زي ما كان (`insights_metrics` و`insights_campaigns` و`insights_creatives` لو بيفتحوا Insights Hub) |
-| **ولا حد غير الأدمن** | الـ endpoints الخام (`insights_get`/`pulse_get`)، المحاسبة والـ P&L (فيها أسماء عملاء)، BiBo (مراقبة موظفين)، ملفات مبدع، أي كتابة أو تحديث |
+| **أي حد في قسم المبيعات** | Insights Hub: الليدز والـ CRM، الـ Lost، الفرق والتارجت، المبيعات والتحصيل، الكورسات والأسعار (من غير الـ P&L) — `insights_read` و`insights_get` و`insights_metrics` |
+| **أي حد في قسم التسويق** | Insights Hub: الإعلانات والحملات والكرييتف والموقع والأورجانيك والسوشيال والميديا بلان والـ attribution — ومبدع: التحليلات والبوستات والكالندر والمحتوى و**المنافسين** (`pulse_*` للقراية و`pulse_get`) |
+| الاتنين | الـ overview والكورسات والـ yoy والـ weekend |
+| باقي الأقسام | أدوات Qodo بتاعتهم زي ما هي؛ ومن Insights Hub بس لو التايل بتاعه مفتوح لهم (`insights_metrics`/`insights_campaigns`/`insights_creatives`) |
+| **ولا حد غير الأدمن** | الـ P&L، BiBo (مراقبة موظفين)، فريق وإعدادات مبدع، البحث في الداشبورد كله، ملفات الميديا، أي كتابة أو تحديث |
 
 وأي طلب لشاشة برّه قسمه بيتقفل في الكود حتى لو الموديل طلبها.
 

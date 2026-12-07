@@ -19,6 +19,10 @@
 
 import { findOne } from '../store.js';
 import { canOpenApp } from '../../shared/permissions.js';
+import { departmentMayRead } from '../agent/departmentAccess.js';
+
+/** The app tile, or the person's department (a marketing person reads campaigns whether or not the tile is on their home screen). */
+const mayReadInsights = (user, endpoint) => canOpenApp(user, 'insights') || departmentMayRead(user, 'insights', endpoint);
 import { PERIODS, resolvePeriod } from '../../shared/periods.js';
 
 /** Dashboards change on a sync cadence, not per request — a short cache is plenty. */
@@ -72,7 +76,7 @@ const pct = (n) => round(n, 1);
  * summary — so a figure is never paired with the wrong dates.
  */
 export async function insightsMetrics(input, user, lang) {
-  if (!canOpenApp(user, 'insights')) {
+  if (!mayReadInsights(user, '/api/overview')) {
     return { error: lang === 'en' ? 'You do not have access to Insights Hub.' : 'لا تملك صلاحية الوصول إلى Insights Hub.' };
   }
   const base = await appUrl('insights', 'https://engosoft-insights-hub-production.up.railway.app');
@@ -214,7 +218,7 @@ function campaignRow(row, delivery) {
  * best, worst, zero-result and at-risk calls.
  */
 export async function insightsCampaigns(input, user, lang) {
-  if (!canOpenApp(user, 'insights')) {
+  if (!mayReadInsights(user, '/api/campaigns')) {
     return { error: lang === 'en' ? 'You do not have access to Insights Hub.' : 'لا تملك صلاحية الوصول إلى Insights Hub.' };
   }
   const base = await appUrl('insights', 'https://engosoft-insights-hub-production.up.railway.app');
@@ -289,7 +293,7 @@ const clip = (text, length) => (typeof text === 'string' && text.trim() ? (text.
  * the dashboard sorts them: Won, then CRM leads, then platform leads, then spend.
  */
 export async function insightsCreatives(input, user, lang) {
-  if (!canOpenApp(user, 'insights')) {
+  if (!mayReadInsights(user, '/api/ads-creatives')) {
     return { error: lang === 'en' ? 'You do not have access to Insights Hub.' : 'لا تملك صلاحية الوصول إلى Insights Hub.' };
   }
   const base = await appUrl('insights', 'https://engosoft-insights-hub-production.up.railway.app');

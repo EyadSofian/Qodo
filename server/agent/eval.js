@@ -23,7 +23,7 @@ import { buildAgentGraph } from './graph.js';
 import { buildSystemPrompt } from './prompt.js';
 import { messageText } from './checkins.js';
 
-/** [role, question, tools that answer it (regex), category] */
+/** [role, question, tools that answer it (regex), category, how its answer is logged ('masked': figures hidden; HR answers are otherwise never logged)] */
 export const QUESTIONS = [
   ['owner', 'بعنا بكام الشهر ده؟', /^insights_(metrics|read)$/, 'sales'],
   ['owner', 'إيه الحملات الشغالة دلوقتي؟', /^insights_(campaigns|read)$/, 'marketing'],
@@ -41,11 +41,14 @@ export const QUESTIONS = [
   ['owner', 'إنتاجية الفريق النهارده عاملة إيه؟', /^bibo_/, 'bibo'],
   ['hr', 'مين غايب النهارده؟', /^hr_attendance_today$|^qodo_get$/, 'hr'],
   ['hr', 'فيه كام طلب توظيف مفتوح ومين متأخر في الـ SLA؟', /^qodo_(get|list_endpoints)$/, 'hr'],
-  ['hr', 'رواتب الشهر ده اتقفلت ولا لسه؟', /^qodo_(get|list_endpoints)$/, 'hr'],
+  ['hr', 'رواتب الشهر ده اتقفلت ولا لسه؟', /^qodo_(get|list_endpoints)$/, 'hr', 'masked'],
   ['owner', 'إيه أهم حاجة محتاجة متابعة في الشركة النهارده؟', /^(decision_brief|task_summary|search_tasks|insights_metrics|team_checkins)$/, 'company'],
   ['owner', 'مين عليه تاسكات متأخرة؟', /^(search_tasks|task_summary)$/, 'tasks'],
   ['owner', 'المشاريع عاملة إيه؟', /^(list_projects|project_health|project_overdue_work|project_workload|qodo_get)$/, 'projects'],
 ];
+
+/** A call as the log shows it: name, ✗ when it failed, and the HTTP status when a route refused or broke. */
+const label = (call) => `${call.name}${call.ok ? '' : '✗'}${call.status >= 400 ? call.status : ''}`;
 
 const GAVE_UP = /مش قادر|مقدرتش|غير متاح|مش متاح|لا أستطيع|تعذّر|تعذر|مفيش بيانات متاحة|couldn'?t|unable to/i;
 
@@ -56,7 +59,8 @@ async function peopleForRoles(owner) {
     owner,
     sales: users.find((user) => user.department === 'sales' && manages(user)) ?? owner,
     marketing: users.find((user) => user.department === 'marketing' && manages(user)) ?? owner,
-    hr: users.find((user) => can(user, PERMISSIONS.HR_VIEW)) ?? owner,
+    // Someone who runs payroll as well as HR, so the payroll question is asked by a person who may see it.
+    hr: users.find((user) => can(user, PERMISSIONS.HR_VIEW) && can(user, PERMISSIONS.HR_PAYROLL)) ?? users.find((user) => can(user, PERMISSIONS.HR_VIEW)) ?? owner,
   };
 }
 
@@ -64,7 +68,7 @@ export async function runAgentEval({ chat, app, owner, log = console } = {}) {
   if (!agentConfig().enabled) return { skipped: 'agent not configured' };
   const askers = await peopleForRoles(owner);
   const results = [];
-  for (const [role, question, expected, category] of QUESTIONS) {
+  for (const [role, question, expected, category, logging] of QUESTIONS) {
     const user = askers[role] ?? owner;
     const calls = [];
     const started = Date.now();
@@ -88,13 +92,13 @@ export async function runAgentEval({ chat, app, owner, log = console } = {}) {
     const answered = right.some((call) => call.ok);
     const real = answer.length > 20 && !GAVE_UP.test(answer.slice(0, 220));
     // A person without access to that dashboard is refused by design — saying so plainly is the right answer, not a failure of the agent.
-    const refused = !answered && calls.some((call) => call.refused);
+    const refused = !(answered && real) && calls.some((call) => call.refused);
     const pass = !failure && ((answered && real) || (refused && answer.length > 20));
     const reason = failure ? `run failed: ${failure}` : pass && refused ? 'correctly refused: no access for this person' : !right.length ? 'did not use the right tool' : !answered ? 'the right tool failed' : !real ? 'answered without a real answer' : '';
-    results.push({ role, asker: user.email, category, question, pass, reason, ms: Date.now() - started, tools: calls.map((call) => `${call.name}${call.ok ? '' : '✗'}`) });
+    results.push({ role, asker: user.email, category, question, pass, reason, ms: Date.now() - started, tools: calls.map(label) });
     log.log(
-      `[agent-eval] ${pass ? (refused ? 'PASS(refused)' : 'PASS') : 'FAIL'} [${role}/${category}] ${question} — ${Math.round((Date.now() - started) / 1000)}s — tools: ${calls.map((call) => `${call.name}${call.ok ? '' : '✗'}`).join(', ') || 'none'}${reason ? ` — ${reason}` : ''}` +
-        (category === 'hr' ? '' : ` — «${answer.replace(/\s+/g, ' ').slice(0, 300)}»`)
+      `[agent-eval] ${pass ? (refused ? 'PASS(refused)' : 'PASS') : 'FAIL'} [${role}/${category}] ${question} — ${Math.round((Date.now() - started) / 1000)}s — tools: ${calls.map(label).join(', ') || 'none'}${reason ? ` — ${reason}` : ''}` +
+        (logging === 'masked' ? ` — «${answer.replace(/\s+/g, ' ').replace(/[0-9٠-٩]/g, '#').slice(0, 300)}»` : category === 'hr' ? '' : ` — «${answer.replace(/\s+/g, ' ').slice(0, 300)}»`)
     );
   }
   const passed = results.filter((result) => result.pass).length;
