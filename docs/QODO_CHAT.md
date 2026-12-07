@@ -161,24 +161,31 @@ npm run dev:chat       # للتطوير: الخادم على :3100 والواج�
 
 ### على Railway كخدمة منفصلة
 
-الريبو فيه ملفّا إعداد: `railway.json` للمساحة و`railway.chat.json` للشات. الشات
-خدمة تانية في نفس مشروع Railway (أو مشروع لوحده)، بنفس الريبو:
+الشات خدمة تانية (`qodo-chat`) في نفس مشروع Railway، من نفس الريبو وفرع `main`،
+وبقاعدة PostgreSQL لوحدها (`Postgres-Chat`). Railway وقّف إن خدمة تشاور على ملف
+إعداد تاني غير `railway.json`، فالملف ده بقى بيخدم الاتنين:
 
-1. **New → GitHub Repo** واختار نفس الريبو، فتتعمل خدمة جديدة (سمّيها `qodo-chat`).
-2. في **Settings → Config-as-code** حط المسار `/railway.chat.json`. ده بيخلّيها تبني
-   بـ `npm run build:chat` وتشتغل بـ `npm run start:chat` وتتأكد من `/api/health`،
-   وما تتبنيش من جديد إلا لما يتغيّر كود الشات (`watchPatterns`).
-3. **قاعدة البيانات:** ضيف PostgreSQL جديدة للشات واربطها بـ
-   `CHAT_DATABASE_URL=${{Postgres-Chat.DATABASE_URL}}`. قاعدة لوحده = تطبيق مستقل
-   فعلًا؛ الجداول بتتعمل لوحدها أول تشغيل (schema `qodo_chat`).
-4. **المتغيرات:** `CHAT_SESSION_SECRET` (عشوائي 32 حرف)، `CHAT_ADMIN_EMAIL` /
-   `CHAT_ADMIN_PASSWORD` / `CHAT_ADMIN_NAME` لأول مدير، `CHAT_ORG_NAME`. وللإشعارات
-   على الموبايل `CHAT_VAPID_PUBLIC_KEY` / `CHAT_VAPID_PRIVATE_KEY` /
-   `CHAT_VAPID_SUBJECT` (تتولّد مرة واحدة بـ `npx web-push generate-vapid-keys`).
-5. **Settings → Networking → Generate Domain** (أو دومين خاص زي `chat.engosoft.com`).
+- `railway.json` بيبني بـ `npm run railway:build` ويشغّل بـ `npm run railway:start`.
+  السكريبتين بيختاروا حسب المتغير `QODO_APP`: لو مش موجود ← المساحة (`build` /
+  `start`)، ولو `QODO_APP=chat` ← الشات (`build:chat` / `start:chat`).
+- خدمة الشات عليها كمان نفس الأوامر في إعداداتها (Build/Start command و Healthcheck
+  `/api/health`)، فتشتغل صح سواء Railway قرا `railway.json` أو لأ.
 
-`PORT` بيحطه Railway بنفسه. لو عايز الدخول من Qodo بنفس الحساب، كمّل بقسم «الدخول
-الموحّد» تحت.
+متغيرات خدمة `qodo-chat`:
+
+| المتغير | القيمة |
+| --- | --- |
+| `QODO_APP` | `chat` |
+| `CHAT_DATABASE_URL` | `${{Postgres-Chat.DATABASE_URL}}` |
+| `CHAT_SESSION_SECRET` | عشوائي 64 حرف (اتولّد ومحدش شافه) |
+| `CHAT_ADMIN_EMAIL` / `CHAT_ADMIN_PASSWORD` / `CHAT_ADMIN_NAME` | `${{Qodo.ADMIN_*}}` — أول مدير هو نفس أدمن المساحة |
+| `CHAT_SSO_SECRET` | `${{Qodo.SSO_SECRET}}` — جاهز للدخول الموحّد |
+| `CHAT_VAPID_*` | `${{Qodo.VAPID_*}}` — إشعارات الموبايل شغالة |
+| `CHAT_ORG_NAME` | `Engosoft` |
+| `NODE_ENV` | `production` |
+
+القيم المرجعية (`${{Qodo.…}}`) بتتحدّث لوحدها لو اتغيّرت في المساحة. `PORT` بيحطه
+Railway. الدومين من **Settings → Networking**.
 
 ### على الموبايل
 
