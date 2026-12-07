@@ -37,6 +37,12 @@ const CORE_STRINGS = {
   'common.openNewTab': { ar: 'فتح في تبويب جديد', en: 'Open in a new tab' },
   'common.back': { ar: 'رجوع', en: 'Back' },
   'common.home': { ar: 'الصفحة الرئيسية', en: 'Home' },
+  'sso.signingIn': { ar: 'بندخّلك بحسابك…', en: 'Signing you in…' },
+  'sso.failedTitle': { ar: 'مقدرناش ندخّلك', en: 'We could not sign you in' },
+  'sso.failedBody': {
+    ar: 'التطبيق ده مش متاح لحسابك، أو الدخول الموحّد مش مضبوط. كلّم مسؤول النظام.',
+    en: 'This app is not open to your account, or single sign-on is not set up. Ask an administrator.',
+  },
   'common.loading': { ar: 'جارٍ التحميل…', en: 'Loading…' },
   'common.unknown': { ar: 'غير معروف', en: 'Unknown' },
   'common.removedUser': { ar: 'مستخدم محذوف', en: 'Removed user' },

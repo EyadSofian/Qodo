@@ -16,6 +16,7 @@
 
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import express from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { rateLimiter } from '../service.js';
 import { fail } from '../policy.js';
@@ -62,6 +63,48 @@ export function createStandaloneAdapter(env = process.env) {
   const orgName = env.CHAT_ORG_NAME || 'Qodo Chat';
   const sessionKey = secretFrom(env.CHAT_SESSION_SECRET, 'CHAT_SESSION_SECRET', env);
   const ssoKey = env.CHAT_SSO_SECRET ? new TextEncoder().encode(env.CHAT_SSO_SECRET) : null;
+  // The workspace this chat trusts for single sign-on, as an origin
+  // (https://host). Its /sso/chat page is where "Sign in with Engosoft" goes,
+  // and the only origin allowed to post a token to /auth/sso/form.
+  const ssoHub = (() => {
+    try {
+      return env.CHAT_SSO_HUB_ORIGIN ? new URL(env.CHAT_SSO_HUB_ORIGIN).origin : null;
+    } catch {
+      return null;
+    }
+  })();
+  const ssoLimiter = rateLimiter({ limit: 30, windowMs: 15 * 60_000 });
+
+  /**
+   * Turn a workspace SSO token into this chat's account: verify it (issuer,
+   * audience, five-minute expiry), find the account by email, or create it
+   * unless provisioning is off. Returns the account row or an error code.
+   */
+  async function accountFromSso(token) {
+    let payload;
+    try {
+      ({ payload } = await jwtVerify(String(token || ''), ssoKey, {
+        issuer: 'engosoft-workspace',
+        audience: env.CHAT_SSO_AUDIENCE || 'chat',
+      }));
+    } catch {
+      return { error: 'invalid_token', status: 401 };
+    }
+    const email = String(payload.email || '').toLowerCase();
+    if (!email) return { error: 'invalid_token', status: 401 };
+    let row = await db.row(`SELECT * FROM ${S}.accounts WHERE org_id = $1 AND lower(email) = $2`, [orgId, email]);
+    if (!row) {
+      if (env.CHAT_SSO_PROVISION === 'false') return { error: 'no_account', status: 403 };
+      row = await createAccount({
+        email,
+        name: payload.name || email,
+        role: payload.role === 'admin' ? 'admin' : 'member',
+        department: payload.department || '',
+      });
+    }
+    if (row.status !== 'active') return { error: 'account_disabled', status: 403 };
+    return { row };
+  }
   const secure = env.NODE_ENV === 'production';
   const loginLimiter = rateLimiter({ limit: 10, windowMs: 15 * 60_000 });
   let db = null;
@@ -226,7 +269,7 @@ export function createStandaloneAdapter(env = process.env) {
     /** Sign-in routes. Mounted before the router's authentication guard. */
     mountPublicRoutes(router) {
       router.get('/auth/config', (_req, res) => {
-        res.json({ mode: 'standalone', orgName, sso: Boolean(ssoKey) });
+        res.json({ mode: 'standalone', orgName, sso: Boolean(ssoKey), ssoUrl: ssoKey && ssoHub ? `${ssoHub}/sso/chat` : null });
       });
 
       router.post('/auth/login', async (req, res) => {
@@ -245,30 +288,25 @@ export function createStandaloneAdapter(env = process.env) {
 
       router.post('/auth/sso', async (req, res) => {
         if (!ssoKey) return res.status(404).json({ error: 'not_found' });
-        let payload;
-        try {
-          ({ payload } = await jwtVerify(String(req.body?.token || ''), ssoKey, {
-            issuer: 'engosoft-workspace',
-            audience: env.CHAT_SSO_AUDIENCE || 'chat',
-          }));
-        } catch {
-          return res.status(401).json({ error: 'invalid_token' });
-        }
-        const email = String(payload.email || '').toLowerCase();
-        if (!email) return res.status(401).json({ error: 'invalid_token' });
-        let row = await db.row(`SELECT * FROM ${S}.accounts WHERE org_id = $1 AND lower(email) = $2`, [orgId, email]);
-        if (!row) {
-          if (env.CHAT_SSO_PROVISION === 'false') return res.status(403).json({ error: 'no_account' });
-          row = await createAccount({
-            email,
-            name: payload.name || email,
-            role: payload.role === 'admin' ? 'admin' : 'member',
-            department: payload.department || '',
-          });
-        }
-        if (row.status !== 'active') return res.status(403).json({ error: 'account_disabled' });
-        await issue(res, row);
+        if (!ssoLimiter(req.ip)) return res.status(429).json({ error: 'rate_limited' });
+        const result = await accountFromSso(req.body?.token);
+        if (result.error) return res.status(result.status).json({ error: result.error });
+        await issue(res, result.row);
         res.json({ ok: true });
+      });
+
+      // The workspace's /sso/chat page posts the token here as a top-level
+      // form, so this site sets its own first-party cookie (a cross-site fetch
+      // could not). Only the configured workspace origin may post; the server
+      // lets this one path through its cross-origin guard for that origin.
+      router.post('/auth/sso/form', express.urlencoded({ extended: false, limit: '8kb' }), async (req, res) => {
+        if (!ssoKey || !ssoHub) return res.status(404).json({ error: 'not_found' });
+        if (req.get('origin') !== ssoHub) return res.status(403).json({ error: 'cross_origin' });
+        if (!ssoLimiter(req.ip)) return res.redirect(303, '/?sso=rate_limited');
+        const result = await accountFromSso(req.body?.token);
+        if (result.error) return res.redirect(303, `/?sso=${result.error}`);
+        await issue(res, result.row);
+        res.redirect(303, '/');
       });
 
       router.post('/auth/logout', (_req, res) => {

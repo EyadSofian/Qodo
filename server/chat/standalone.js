@@ -35,6 +35,9 @@ app.use((req, res, next) => {
   // another site's page is refused outright.
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     const origin = req.get('origin');
+    // The one cross-site post this server accepts: the workspace handing over
+    // a sign-in token. The route itself checks the origin is that workspace.
+    if (req.path === '/api/chat/auth/sso/form') return next();
     if (origin) {
       try {
         if (new URL(origin).host !== req.get('host')) return res.status(403).json({ error: 'cross_origin' });
