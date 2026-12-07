@@ -31,13 +31,14 @@ export function publicKey(key) {
     revokedAt: key.revokedAt ?? null,
     createdAt: key.createdAt,
     createdBy: key.createdBy ?? null,
+    userId: key.userId ?? null,
     lastUsedAt: key.lastUsedAt ?? null,
     lastUsedIp: key.lastUsedIp ?? null,
     status: key.revokedAt ? 'revoked' : key.expiresAt && Date.parse(key.expiresAt) <= Date.now() ? 'expired' : 'active',
   };
 }
 
-export async function createKey({ name, scopes, expiresAt, createdBy, organizationId }) {
+export async function createKey({ name, scopes, expiresAt, createdBy, organizationId, userId = null }) {
   const token = PREFIX + crypto.randomBytes(32).toString('base64url');
   const doc = await create('mcpKeys', {
     organizationId,
@@ -48,6 +49,7 @@ export async function createKey({ name, scopes, expiresAt, createdBy, organizati
     expiresAt: expiresAt || null,
     revokedAt: null,
     createdBy,
+    userId: userId || null,
     lastUsedAt: null,
   });
   return { key: publicKey(doc), token };
@@ -65,6 +67,43 @@ export async function revokeKey(id, organizationId, revokedBy) {
   if (key.revokedAt) return publicKey(key);
   const store = await getStore();
   return publicKey(await store.update('mcpKeys', key.id, { revokedAt: now(), revokedBy }));
+}
+
+/**
+ * Whose key it is. A key is only the person's when an admin linked it to their
+ * Qodo account (never guessed from its name): the agent then gives that person
+ * exactly the dashboards this key allows. `userId: null` unlinks.
+ */
+export async function linkKey(id, organizationId, userId, linkedBy) {
+  const key = await findOne('mcpKeys', (k) => k.id === id && (k.organizationId ?? 'engosoft') === organizationId);
+  if (!key) return null;
+  const store = await getStore();
+  return publicKey(await store.update('mcpKeys', key.id, { userId: userId || null, linkedBy, linkedAt: now() }));
+}
+
+/**
+ * What this person may read of the dashboards behind the gateway through the
+ * agent: the union of their live (not revoked, not expired) linked keys, or
+ * null when they have none. Admins do not use this (they have everything).
+ */
+export async function scopesForUser(user) {
+  const organizationId = user.organizationId ?? 'engosoft';
+  const live = await find(
+    'mcpKeys',
+    (k) => k.userId === user.id && (k.organizationId ?? 'engosoft') === organizationId && !k.revokedAt && !(k.expiresAt && Date.parse(k.expiresAt) <= Date.now())
+  );
+  if (!live.length) return null;
+  const merged = { actions: false };
+  for (const key of live) {
+    const scopes = cleanScopes(key.scopes);
+    merged.actions = merged.actions || scopes.actions === true;
+    for (const app of ['qodo', 'insights', 'pulse', 'bibo']) {
+      if (scopes[app] === undefined) continue;
+      if (scopes[app] === null || merged[app] === null) merged[app] = null;
+      else merged[app] = [...new Set([...(merged[app] ?? []), ...scopes[app]])];
+    }
+  }
+  return merged;
 }
 
 const digest = (value) => crypto.createHash('sha256').update(value).digest();

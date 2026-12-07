@@ -22,6 +22,7 @@ import { bindTools, toolDefinitionsFor } from './tools.js';
 import { buildAgentGraph } from './graph.js';
 import { buildSystemPrompt } from './prompt.js';
 import { messageText } from './checkins.js';
+import { scopesForUser } from '../mcpKeys.js';
 
 /** [role, question, tools that answer it (regex), category] */
 export const QUESTIONS = [
@@ -52,10 +53,21 @@ const GAVE_UP = /مش قادر|مقدرتش|غير متاح|مش متاح|لا �
 async function peopleForRoles(owner) {
   const users = (await find('users', (user) => isActiveUser(user))).filter((user) => user.role !== 'admin');
   const manages = (user) => can(user, PERMISSIONS.TASKS_ASSIGN) || can(user, PERMISSIONS.TASKS_REVIEW);
+  // Sales and marketing are played by people whose own key opens that dashboard
+  // (Settings → MCP keys, linked to their account), so the test measures what
+  // they really get; with none, by a manager of that department.
+  const withKey = async (section, department) => {
+    for (const user of users) {
+      const scopes = await scopesForUser(user);
+      const sections = scopes?.insights;
+      if (sections === null || (Array.isArray(sections) && sections.includes(section))) return user;
+    }
+    return users.find((user) => user.department === department && manages(user)) ?? owner;
+  };
   return {
     owner,
-    sales: users.find((user) => user.department === 'sales' && manages(user)) ?? owner,
-    marketing: users.find((user) => user.department === 'marketing' && manages(user)) ?? owner,
+    sales: await withKey('crm', 'sales'),
+    marketing: await withKey('marketing', 'marketing'),
     hr: users.find((user) => can(user, PERMISSIONS.HR_VIEW)) ?? owner,
   };
 }

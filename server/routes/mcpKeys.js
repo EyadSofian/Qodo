@@ -9,7 +9,10 @@ import { Router } from 'express';
 import { logActivity, requirePermission } from '../auth.js';
 import { PERMISSIONS } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
-import { createKey, listKeys, revokeKey } from '../mcpKeys.js';
+import { find } from '../store.js';
+import { isActiveUser } from '../../shared/permissions.js';
+import { matchPeople } from '../../shared/personMatch.js';
+import { createKey, linkKey, listKeys, revokeKey } from '../mcpKeys.js';
 import { APPS, SECTIONS, cleanScopes, describeScopes } from '../mcpScopes.js';
 
 const router = Router();
@@ -20,10 +23,31 @@ const sectionCatalog = () =>
     APPS.map((app) => [app, Object.entries(SECTIONS[app]).map(([id, section]) => ({ id, ar: section.ar, en: section.en }))])
   );
 
+/** The people a key can be linked to. */
+async function linkable(org) {
+  return (await find('users', (user) => organizationOf(user) === org && isActiveUser(user))).map((user) => ({
+    id: user.id,
+    name: user.name,
+    email: user.email ?? '',
+    department: user.department ?? '',
+    role: user.role,
+  }));
+}
+
 router.get('/', async (req, res) => {
   const org = organizationOf(req.user);
+  const users = await linkable(org);
+  const people = users.map((user) => ({ ...user, names: [user.name, user.email].filter(Boolean) }));
+  // An unlinked key is suggested a person only when its name matches exactly one account.
+  // A suggestion is never applied: an admin confirms it.
+  const keys = (await listKeys(org)).map((key) => {
+    if (key.userId || key.status !== 'active') return key;
+    const found = matchPeople(key.name, people);
+    return { ...key, suggestedUserId: !found.ambiguous && found.matches.length === 1 ? found.matches[0].id : null };
+  });
   res.json({
-    keys: await listKeys(org),
+    users,
+    keys,
     sections: sectionCatalog(),
     masterConfigured: Boolean(String(process.env.NOD_MCP_TOKEN || '').trim()),
     endpoint: `${String(process.env.PUBLIC_URL || '').replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`}/api/mcp`,
@@ -40,12 +64,15 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'invalid_expiry' });
   }
   const expiresAt = Number.isInteger(days) && days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
+  const userId = req.body?.userId ? String(req.body.userId) : null;
+  if (userId && !(await linkable(organizationOf(req.user))).some((user) => user.id === userId)) return res.status(400).json({ error: 'unknown_user' });
   const { key, token } = await createKey({
     name,
     scopes,
     expiresAt,
     createdBy: req.user.id,
     organizationId: organizationOf(req.user),
+    userId,
   });
   await logActivity({
     actorId: req.user.id,
@@ -55,6 +82,16 @@ router.post('/', async (req, res) => {
     meta: { name: key.name, scopes: describeScopes(key.scopes, 'ar').join(' | '), expiresAt },
   });
   res.status(201).json({ key, token });
+});
+
+/** Link a key to a person's Qodo account (or unlink with userId: null). */
+router.patch('/:id', async (req, res) => {
+  const userId = req.body?.userId ? String(req.body.userId) : null;
+  if (userId && !(await linkable(organizationOf(req.user))).some((user) => user.id === userId)) return res.status(400).json({ error: 'unknown_user' });
+  const key = await linkKey(req.params.id, organizationOf(req.user), userId, req.user.id);
+  if (!key) return res.status(404).json({ error: 'not_found' });
+  await logActivity({ actorId: req.user.id, action: 'mcp.key.link', subject: 'mcpKey', subjectId: key.id, meta: { name: key.name, userId } });
+  res.json({ key });
 });
 
 router.post('/:id/revoke', async (req, res) => {

@@ -242,6 +242,28 @@ test('find_people finds names across scripts, and only among people this person 
   assert.equal(self.value.matches[0]?.isYou, true, 'people can always find themselves');
 });
 
+test('MCP keys: only an admin links one to an account, the suggestion is never applied, and a person sees only their own key', async () => {
+  const sales = people.salesMember;
+  // A key named like the person, not linked: suggested, never applied.
+  const created = await api('/mcp-keys', { method: 'POST', cookie: people.admin.cookie, body: { name: 'Sales Member', scopes: { insights: ['crm'] } } });
+  assert.equal(created.status, 201, created.text);
+  const listed = await api('/mcp-keys', { cookie: people.admin.cookie });
+  const row = listed.data.keys.find((key) => key.id === created.data.key.id);
+  assert.equal(row.userId, null);
+  assert.equal(row.suggestedUserId, sales.id, 'suggested by name');
+  assert.ok(listed.data.users.some((user) => user.id === sales.id));
+  // Non-admins cannot read, create or link keys.
+  for (const who of ['salesMember', 'salesManager']) {
+    assert.equal((await api('/mcp-keys', { cookie: people[who].cookie })).status, 403);
+    assert.equal((await api(`/mcp-keys/${row.id}`, { method: 'PATCH', cookie: people[who].cookie, body: { userId: people[who].id } })).status, 403);
+  }
+  // Linking to someone who does not exist is refused; to a real account it works and is unlinked the same way.
+  assert.equal((await api(`/mcp-keys/${row.id}`, { method: 'PATCH', cookie: people.admin.cookie, body: { userId: 'nobody' } })).status, 400);
+  const linked = await api(`/mcp-keys/${row.id}`, { method: 'PATCH', cookie: people.admin.cookie, body: { userId: sales.id } });
+  assert.equal(linked.data.key.userId, sales.id);
+  assert.equal((await api(`/mcp-keys/${row.id}`, { method: 'PATCH', cookie: people.admin.cookie, body: { userId: null } })).data.key.userId, null);
+});
+
 test('the manager screen: members refused, a manager sees their department, the admin everyone', async () => {
   const member = await api('/checkins/team', { cookie: people.salesMember.cookie });
   assert.equal(member.status, 403);

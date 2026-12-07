@@ -26,8 +26,11 @@ type McpKey = {
   lastUsedAt: string | null;
   lastUsedIp: string | null;
   status: 'active' | 'revoked' | 'expired';
+  userId: string | null;
+  suggestedUserId?: string | null;
 };
-type Listing = { keys: McpKey[]; sections: Record<App, Section[]>; masterConfigured: boolean; endpoint: string };
+type Person = { id: string; name: string; email: string; department: string; role: string };
+type Listing = { users: Person[]; keys: McpKey[]; sections: Record<App, Section[]>; masterConfigured: boolean; endpoint: string };
 
 const APPS: { id: App; ar: string; en: string }[] = [
   { id: 'qodo', ar: 'Qodo', en: 'Qodo' },
@@ -60,6 +63,24 @@ export function McpKeys() {
     } catch (error) {
       push(errorMessage(error, lang), 'bad');
     }
+  };
+
+  const person = (id: string | null | undefined) => data?.users.find((user) => user.id === id) ?? null;
+  const link = async (key: McpKey, userId: string | null) => {
+    try {
+      await api.patch(`/mcp-keys/${key.id}`, { userId });
+      push(userId ? L('اتربط المفتاح بالحساب', 'Key linked to the account') : L('اتفك الربط', 'Key unlinked'));
+      await load();
+    } catch (error) {
+      push(errorMessage(error, lang), 'bad');
+    }
+  };
+  const suggestions = (data?.keys ?? []).filter((key) => key.status === 'active' && !key.userId && key.suggestedUserId);
+  const unlinked = (data?.keys ?? []).filter((key) => key.status === 'active' && !key.userId);
+  const linkAllSuggested = async () => {
+    for (const key of suggestions) await api.patch(`/mcp-keys/${key.id}`, { userId: key.suggestedUserId }).catch(() => {});
+    push(L('اتربطت المقترحات', 'Suggested links applied'));
+    await load();
   };
 
   const describe = (scopes: Scopes) =>
@@ -103,6 +124,23 @@ export function McpKeys() {
         </button>
       </div>
 
+      {unlinked.length > 0 && (
+        <div className="card border-s-[3px] border-s-brand-500 p-4">
+          <p className="text-[13px] font-bold text-ink">{L(`${unlinked.length} مفتاح مش مربوط بحساب`, `${unlinked.length} key(s) not linked to an account`)}</p>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-ink-muted">
+            {L(
+              'المساعد (Qodo AI) بيدّي كل شخص من داشبوردات Insights Hub ومبدع وBiBo اللي مفتاحه المربوط بحسابه بيسمح بيه — ومفيش مفتاح مربوط يعني مفيش وصول. اربط كل مفتاح بصاحبه (الاقتراحات بالاسم، وانت اللي بتأكدها).',
+              'Qodo AI gives each person the Insights Hub, Mobde3 and BiBo access their own key allows — and a key not linked to an account gives none. Link each key to its owner (suggestions are by name; you confirm them).'
+            )}
+          </p>
+          {suggestions.length > 0 && (
+            <button type="button" className="btn-primary btn-sm mt-3" onClick={linkAllSuggested}>
+              {L(`اربط ${suggestions.length} مقترح`, `Link ${suggestions.length} suggested`)}
+            </button>
+          )}
+        </div>
+      )}
+
       {data.keys.length === 0 ? (
         <div className="card">
           <EmptyState icon={<KeyRound size={26} />} title={L('مفيش مفاتيح لسه', 'No keys yet')} />
@@ -135,6 +173,24 @@ export function McpKeys() {
                 </p>
               </div>
               {key.status === 'active' && (
+                <label className="flex items-center gap-1.5 text-[12px] text-ink-muted">
+                  <span className="shrink-0 font-semibold">{L('صاحبه', 'Owner')}</span>
+                  <select
+                    className="field !w-auto !py-1.5 text-[12.5px]"
+                    value={key.userId ?? ''}
+                    onChange={(event) => link(key, event.target.value || null)}
+                    aria-label={L('ربط المفتاح بحساب', 'Link the key to an account')}
+                  >
+                    <option value="">{key.suggestedUserId ? L(`— مش مربوط (مقترح: ${person(key.suggestedUserId)?.name ?? ''}) —`, `— not linked (suggested: ${person(key.suggestedUserId)?.name ?? ''}) —`) : L('— مش مربوط —', '— not linked —')}</option>
+                    {data.users.map((user) => (
+                      <option key={user.id} value={user.id}>
+                        {user.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {key.status === 'active' && (
                 <button
                   type="button"
                   className="btn-quiet !min-h-9 gap-1.5 rounded-lg px-2 text-status-bad hover:bg-status-badBg"
@@ -151,6 +207,7 @@ export function McpKeys() {
       <CreateKey
         open={open}
         sections={data.sections}
+        users={data.users}
         onClose={() => setOpen(false)}
         onCreated={async (token, name) => {
           setOpen(false);
@@ -211,11 +268,13 @@ function Copyable({ label, value }: { label: string; value: string }) {
 function CreateKey({
   open,
   sections,
+  users,
   onClose,
   onCreated,
 }: {
   open: boolean;
   sections: Record<App, Section[]>;
+  users: Person[];
   onClose: () => void;
   onCreated: (token: string, name: string) => void;
 }) {
@@ -223,6 +282,7 @@ function CreateKey({
   const L = (ar: string, en: string) => (lang === 'en' ? en : ar);
   const { push } = useToast();
   const [name, setName] = useState('');
+  const [userId, setUserId] = useState('');
   const [choice, setChoice] = useState<Record<App, Choice>>({ qodo: 'none', insights: 'none', pulse: 'none', bibo: 'none' });
   const [picked, setPicked] = useState<Record<App, string[]>>({ qodo: [], insights: [], pulse: [], bibo: [] });
   const [actions, setActions] = useState(false);
@@ -232,6 +292,7 @@ function CreateKey({
   useEffect(() => {
     if (!open) return;
     setName('');
+    setUserId('');
     setChoice({ qodo: 'none', insights: 'none', pulse: 'none', bibo: 'none' });
     setPicked({ qodo: [], insights: [], pulse: [], bibo: [] });
     setActions(false);
@@ -253,6 +314,7 @@ function CreateKey({
     try {
       const result = await api.post<{ token: string; key: { name: string } }>('/mcp-keys', {
         name,
+        userId: userId || null,
         scopes: scopes(),
         expiresInDays: days ? Number(days) : null,
       });
@@ -284,6 +346,17 @@ function CreateKey({
       <div className="space-y-4">
         <Field label={L('اسم الشخص أو الإيجنت', 'Person or agent')} required>
           <input className="field" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={L('مثلاً: أحمد - انستك', 'e.g. Ahmed - Instinct')} />
+        </Field>
+
+        <Field label={L('حساب Qodo بتاعه (عشان المساعد يدّيه صلاحياته)', 'Qodo account (so Qodo AI gives them this access)')}>
+          <select className="field" value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <option value="">{L('— مفيش (مفتاح لإيجنت خارجي) —', '— none (an outside agent) —')}</option>
+            {users.map((user) => (
+              <option key={user.id} value={user.id}>
+                {user.name}
+              </option>
+            ))}
+          </select>
         </Field>
 
         {APPS.map((app) => (
