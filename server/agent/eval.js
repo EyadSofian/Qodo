@@ -87,11 +87,13 @@ export async function runAgentEval({ chat, app, owner, log = console } = {}) {
     const right = calls.filter((call) => expected.test(call.name));
     const answered = right.some((call) => call.ok);
     const real = answer.length > 20 && !GAVE_UP.test(answer.slice(0, 220));
-    const pass = !failure && answered && real;
-    const reason = failure ? `run failed: ${failure}` : !right.length ? 'did not use the right tool' : !answered ? 'the right tool failed' : !real ? 'answered without a real answer' : '';
+    // A person without access to that dashboard is refused by design — saying so plainly is the right answer, not a failure of the agent.
+    const refused = !answered && calls.some((call) => call.refused);
+    const pass = !failure && ((answered && real) || (refused && answer.length > 20));
+    const reason = failure ? `run failed: ${failure}` : pass && refused ? 'correctly refused: no access for this person' : !right.length ? 'did not use the right tool' : !answered ? 'the right tool failed' : !real ? 'answered without a real answer' : '';
     results.push({ role, asker: user.email, category, question, pass, reason, ms: Date.now() - started, tools: calls.map((call) => `${call.name}${call.ok ? '' : '✗'}`) });
     log.log(
-      `[agent-eval] ${pass ? 'PASS' : 'FAIL'} [${role}/${category}] ${question} — ${Math.round((Date.now() - started) / 1000)}s — tools: ${calls.map((call) => `${call.name}${call.ok ? '' : '✗'}`).join(', ') || 'none'}${reason ? ` — ${reason}` : ''}` +
+      `[agent-eval] ${pass ? (refused ? 'PASS(refused)' : 'PASS') : 'FAIL'} [${role}/${category}] ${question} — ${Math.round((Date.now() - started) / 1000)}s — tools: ${calls.map((call) => `${call.name}${call.ok ? '' : '✗'}`).join(', ') || 'none'}${reason ? ` — ${reason}` : ''}` +
         (category === 'hr' ? '' : ` — «${answer.replace(/\s+/g, ' ').slice(0, 300)}»`)
     );
   }

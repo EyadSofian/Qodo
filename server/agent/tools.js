@@ -28,6 +28,25 @@ import { chatTools } from './chatTools.js';
 import { checkinTools } from './checkinTools.js';
 import { peopleTools } from './people.js';
 
+/**
+ * When a tool fails, what else answers the same question. Appended to the error
+ * the model sees, so one failing source never ends the answer.
+ */
+const FALLBACKS = {
+  insights_metrics: 'Try insights_read { surface: "overview", operation: "summary", filters: { from, to } }, or insights_get /api/overview.',
+  insights_campaigns: 'Try insights_get { endpoint: "/api/campaigns", params: { from, to } } or insights_read { surface: "campaigns" }.',
+  insights_creatives: 'Try insights_get { endpoint: "/api/ads", params: { from, to, grain: "ad" } } (results per ad, without images).',
+  insights_read: 'Try insights_list_endpoints for that page, then insights_get on its endpoint.',
+  pulse_overview: 'Try pulse_list_posts, or pulse_list_endpoints then pulse_get { endpoint: "/api/dashboard" }.',
+  pulse_list_posts: 'Try pulse_overview, or pulse_get { endpoint: "/api/dashboard" }.',
+  pulse_calendar: 'Try pulse_get { endpoint: "/api/calendar-posts" } (see pulse_list_endpoints).',
+  bibo_team_day: 'Try bibo_find_employee then bibo_employee_day for the people you care about.',
+  hr_attendance_today: 'Try qodo_get { endpoint: "/api/hr/attendance" }.',
+  hr_employee_profile: 'Try qodo_get { endpoint: "/api/hr/people/search", params: { q } } to find the code first.',
+  project_health: 'Try qodo_get on /api/projects.',
+  list_projects: 'Try qodo_get on /api/projects.',
+};
+
 /** Everything that changes data or reaches another person. */
 export const WRITE_TOOLS = new Set(['create_task', 'chat_send_message', 'pulse_create_draft', 'insights_refresh_data']);
 
@@ -102,12 +121,14 @@ export function bindTools(definitions, ctx, { onCall } = {}) {
           const line = { tool: definition.name, user: ctx.user?.id, ms: Date.now() - started, chars: text.length, args: JSON.stringify(args ?? {}).slice(0, 200) };
           if (failed) console.warn('[agent-tool] error', JSON.stringify({ ...line, error: String(output.error?.message ?? output.error ?? 'isError').slice(0, 300) }));
           else console.log('[agent-tool] ok', JSON.stringify(line));
-          onCall?.({ name: definition.name, ok: !failed, ms: Date.now() - started });
+          const message = failed ? String(output.error?.message ?? output.error ?? '') : '';
+          onCall?.({ name: definition.name, ok: !failed, ms: Date.now() - started, refused: /لا تملك صلاحية|do not have access|not allowed|forbidden/i.test(message) });
+          if (failed && FALLBACKS[definition.name] && typeof output === 'object') return serialise({ ...output, next: FALLBACKS[definition.name] });
           return text;
         } catch (error) {
           console.warn('[agent-tool] threw', JSON.stringify({ tool: definition.name, user: ctx.user?.id, ms: Date.now() - started, args: JSON.stringify(args ?? {}).slice(0, 200), error: String(error?.message ?? error).slice(0, 300) }));
           onCall?.({ name: definition.name, ok: false, ms: Date.now() - started, error: error?.message });
-          return serialise({ error: error?.message || 'tool_failed' });
+          return serialise({ error: error?.message || 'tool_failed', ...(FALLBACKS[definition.name] ? { next: FALLBACKS[definition.name] } : {}) });
         }
       },
       {
