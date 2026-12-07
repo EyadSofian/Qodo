@@ -41,10 +41,117 @@ function TextWithLinks({ text }: { text: string }) {
   );
 }
 
-export function MessageBody({ body, className }: { body: string; className?: string }) {
+/** **bold** inside a line (the assistant's emphasis), text otherwise. */
+function Emphasis({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*\n]{1,200}\*\*)/g);
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+          <strong key={index} className="font-semibold text-qc-text">
+            {part.slice(2, -2)}
+          </strong>
+        ) : (
+          <TextWithLinks key={index} text={part} />
+        )
+      )}
+    </>
+  );
+}
+
+/**
+ * The assistant's answers: short paragraphs, "•" / "-" bullets and "1." steps
+ * as real lists, **bold** for the figures that matter. Still never HTML.
+ */
+function RichText({ text }: { text: string }) {
+  type Item = { text: string; nested: boolean };
+  type Block = { type: 'p'; lines: string[] } | { type: 'ul' | 'ol'; items: Item[] };
+  const blocks: Block[] = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trimEnd();
+    const bullet = line.match(/^(\s*)(?:[•\-*])\s+(.*)$/);
+    const step = line.match(/^(\s*)\d{1,2}[.)]\s+(.*)$/);
+    const last = blocks[blocks.length - 1];
+    if (bullet || step) {
+      const type = bullet ? 'ul' : 'ol';
+      const [, indent, text] = (bullet ?? step)!;
+      const item = { text, nested: indent.length >= 2 };
+      // Nested bullets stay in the list they belong to, whatever their marker.
+      if (last && (last.type === type || (item.nested && last.type !== 'p'))) last.items.push(item);
+      else blocks.push({ type, items: [item] });
+    } else if (!line.trim()) {
+      blocks.push({ type: 'p', lines: [] });
+    } else if (last && last.type === 'p' && last.lines.length) {
+      last.lines.push(line);
+    } else {
+      blocks.push({ type: 'p', lines: [line.replace(/^#{1,4}\s+/, '')] });
+    }
+  }
+  const shown = blocks.filter((block) => (block.type === 'p' ? block.lines.length > 0 : block.items.length > 0));
+  return (
+    <div className="space-y-1.5">
+      {shown.map((block, index) =>
+        block.type === 'p' ? (
+          <p key={index}>
+            {block.lines.map((line, lineIndex) => (
+              <Fragment key={lineIndex}>
+                {lineIndex > 0 && <br />}
+                <Emphasis text={line} />
+              </Fragment>
+            ))}
+          </p>
+        ) : block.type === 'ul' ? (
+          <ul key={index} className="space-y-1 ps-1">
+            {block.items.map((item, itemIndex) =>
+              // A bullet that is only a bold label heads the items under it.
+              /^\*\*[^*]+\*\*:?$/.test(item.text.trim()) ? (
+                <li key={itemIndex} className={cx('pt-1 font-semibold text-qc-text', itemIndex === 0 && 'pt-0')}>
+                  {item.text.trim().replace(/^\*\*|\*\*:?$/g, '')}
+                </li>
+              ) : (
+                <li key={itemIndex} className={cx('flex gap-2', item.nested && 'ps-4')}>
+                  <span className={cx('mt-[0.6em] h-1.5 w-1.5 shrink-0 rounded-full', item.nested ? 'bg-qc-faint' : 'bg-qc-primary/70')} aria-hidden="true" />
+                  <span className="min-w-0">
+                    <Emphasis text={item.text} />
+                  </span>
+                </li>
+              )
+            )}
+          </ul>
+        ) : (
+          <ol key={index} className="space-y-1 ps-1">
+            {block.items.map((item, itemIndex) => (
+              <li key={itemIndex} className={cx('flex gap-2', item.nested && 'ps-7')}>
+                {item.nested ? (
+                  <span className="mt-[0.6em] h-1.5 w-1.5 shrink-0 rounded-full bg-qc-faint" aria-hidden="true" />
+                ) : (
+                  <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-qc-primary-soft text-[11px] font-semibold tabular-nums text-qc-primary">
+                    {block.items.slice(0, itemIndex + 1).filter((entry) => !entry.nested).length}
+                  </span>
+                )}
+                <span className="min-w-0">
+                  <Emphasis text={item.text} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        )
+      )}
+    </div>
+  );
+}
+
+export function MessageBody({ body, className, rich = false }: { body: string; className?: string; rich?: boolean }) {
   const people = useChat((state) => state.people);
   const meId = useChat((state) => state.me?.id);
   const { t } = useChatContext();
+  if (rich) {
+    return (
+      <div className={cx('qc-body qc-rich', className)}>
+        <RichText text={body} />
+      </div>
+    );
+  }
   return (
     <div className={cx('qc-body', className)}>
       {tokenize(body).map((part, index) =>

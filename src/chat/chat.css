@@ -141,6 +141,10 @@
   overflow-wrap: anywhere;
   word-break: normal;
 }
+/* The assistant's answers lay out their own lines and lists. */
+.qc-body.qc-rich {
+  white-space: normal;
+}
 .qc-body a {
   color: rgb(var(--qc-primary));
   text-decoration: underline;

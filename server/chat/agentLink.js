@@ -120,5 +120,16 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     },
   ];
 
+  /** "New conversation" in the app: the workspace agent starts a fresh thread for this person. */
+  onAssistantMessage.reset = async (user) => {
+    if (!config.enabled || !user?.email) return;
+    try {
+      const { body, headers } = await signBridgeRequest(config.secret, { audience: AGENT_BRIDGE_AUDIENCE, email: user.email, payload: { reset: true } });
+      await fetchImpl(`${config.hub}/api/agent-bridge/reset`, { method: 'POST', headers, body, signal: AbortSignal.timeout(15_000) });
+    } catch (error) {
+      log.warn('[chat] agent reset failed —', error?.message);
+    }
+  };
+
   return { onAssistantMessage, deliveryRoute, config };
 }

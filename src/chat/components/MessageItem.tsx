@@ -293,6 +293,15 @@ export function SystemLine({ message }: { message: Message }) {
   const meId = useChat((state) => state.me?.id ?? '');
   const assistantId = useChat((state) => state.assistantId);
   const name = (id: string) => personName(id, people, meId, t, assistantId);
+  if (message.meta.template === 'new_conversation') {
+    return (
+      <div className="flex items-center gap-3 px-6 py-3" data-seq={message.seq}>
+        <span className="h-px flex-1 bg-qc-line" />
+        <span className="text-[11.5px] font-medium text-qc-muted">{t('newConversationDivider')}</span>
+        <span className="h-px flex-1 bg-qc-line" />
+      </div>
+    );
+  }
   const event = message.meta.event ?? 'created';
   // Arabic conjugates the verb for "you", so your own actions have their own sentences.
   const key = `sys_${event}${message.senderId === meId ? '_you' : ''}` as const;
@@ -465,7 +474,7 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
           {message.meta.template ? (
             <AssistantTemplate message={message} mine={mine} />
           ) : (
-            message.body && <MessageBody body={message.body} className="text-[14px] leading-relaxed text-qc-text" />
+            message.body && <MessageBody body={message.body} rich={fromAssistant} className="text-[14px] leading-relaxed text-qc-text" />
           )}
           {message.kind === 'task' && (
             <div className={cx(message.body && 'mt-2.5 border-t border-qc-line/70 pt-2.5')}>

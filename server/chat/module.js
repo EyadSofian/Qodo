@@ -53,7 +53,18 @@ export function createChatModule({
   };
   hooks.onAddedToRoom = (actor, conversation, userIds) => notifier.addedToRoom(actor, conversation, userIds);
 
-  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log });
+  /**
+   * "New conversation" in the Qodo Assistant chat: the host's assistant (the
+   * Qodo agent) starts a fresh thread, and a divider marks where it began.
+   */
+  async function newAssistantConversation(user) {
+    const conversationId = await service.ensureAssistantConversation(user);
+    await assistantHandler?.reset?.(user);
+    await service.sendMessage(user, conversationId, { body: '' }, { asAssistant: true, internal: true, meta: { template: 'new_conversation' } });
+    return { conversationId, agent: Boolean(assistantHandler?.reset) };
+  }
+
+  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation });
   let sweeper = null;
 
   async function start() {

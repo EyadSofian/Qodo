@@ -11,6 +11,7 @@
  * their department, and company-wide data remains administrator-only.
  */
 
+import { matchPeople } from '../../shared/personMatch.js';
 import { create, find, findOne } from '../store.js';
 import {
   PROJECT_TOOL_DEFINITIONS,
@@ -82,19 +83,7 @@ async function nameOf(userId) {
 }
 
 /* Names arrive spelled many ways — «إياد» from a speech transcript, "Eyad" from a
-   directory — so matching ignores Arabic letter variants, diacritics and case. */
-function normalizeName(value) {
-  return String(value ?? '')
-    .normalize('NFKC')
-    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/[إأآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+   directory — so people are matched across scripts by shared/personMatch.js. */
 
 /** Where a task came from when another system created it, e.g. a meeting in Minutes. */
 function sanitizeSource(source) {
@@ -192,6 +181,7 @@ export const TOOL_DEFINITIONS = [
           type: 'string',
           description: 'Full or partial name of the person the task is assigned to.',
         },
+        mine: { type: 'boolean', description: 'Only tasks assigned to the signed-in person ("my tasks", "عليّا").' },
         overdueOnly: { type: 'boolean', description: 'Only unfinished tasks whose due date has passed.' },
         dueWithinDays: { type: 'integer', description: 'Only tasks due within this many days from today.' },
         limit: { type: 'integer', description: 'Maximum tasks to return. Defaults to 25.' },
@@ -364,15 +354,26 @@ const EXECUTORS = {
       );
     }
 
+    if (input.mine) tasks = tasks.filter((t) => assigneesOf(t).includes(user.id));
+
     if (input.assigneeName) {
-      const term = String(input.assigneeName).toLowerCase();
-      const matches = visiblePeople(
-        user,
-        await find(
-          'users',
-          (u) => u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term)
-        )
-      );
+      // «مي» finds Mai, "Mohamed" finds «محمد» (shared/personMatch.js). People
+      // can always find themselves, whatever limits their directory.
+      const visible = visiblePeople(user, await find('users', isActiveUser));
+      const people = visible.some((u) => u.id === user.id) ? visible : [...visible, user];
+      const found = matchPeople(input.assigneeName, people.map((u) => ({ ...u, names: [u.name, u.email].filter(Boolean) })));
+      const matches = found.matches;
+      if (found.ambiguous && matches.length > 1) {
+        return {
+          tasks: [],
+          ambiguous: true,
+          candidates: matches.map((m) => ({ name: m.name, department: departmentLabel(m.department ?? DEFAULT_DEPARTMENT, lang), title: m.title })),
+          note:
+            lang === 'en'
+              ? `"${input.assigneeName}" matches more than one person. Ask which one they mean.`
+              : `«${input.assigneeName}» يطابق أكتر من شخص. اسأل يقصد مين.`,
+        };
+      }
       if (matches.length === 0) {
         return {
           tasks: [],
@@ -574,9 +575,8 @@ const EXECUTORS = {
       const email = String(input.assigneeEmail || '').trim().toLowerCase();
       let matches = email ? people.filter((u) => String(u.email || '').toLowerCase() === email) : [];
       if (matches.length === 0 && input.assigneeName) {
-        const term = normalizeName(input.assigneeName);
-        const exact = people.filter((u) => normalizeName(u.name) === term);
-        matches = exact.length ? exact : people.filter((u) => term && normalizeName(u.name).includes(term));
+        const found = matchPeople(input.assigneeName, people.map((u) => ({ ...u, names: [u.name, u.email].filter(Boolean) })));
+        matches = found.ambiguous ? found.matches : found.matches.slice(0, 1);
       }
       const asked = input.assigneeName || input.assigneeEmail;
       if (matches.length === 0) {

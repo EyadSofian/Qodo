@@ -11,12 +11,12 @@
  */
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, AtSign, Bot, ChevronRight, Hash, Info, ListChecks, ListTodo, Megaphone, MessageSquareText, MoreVertical, Pin, Search, Send, Sparkles, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, AtSign, Bot, ChevronRight, Hash, Info, ListChecks, ListTodo, Megaphone, MessageSquareText, MoreVertical, Pin, Search, Send, Sparkles, SquarePen, Users, X } from 'lucide-react';
 import { ASSISTANT_ID } from '@shared/chat/protocol';
-import { ChatApiError } from '../api';
+import { ChatApiError, chatApi } from '../api';
 import { conversationName, dayLabel, personName } from '../format';
 import { errorText } from '../i18n';
-import { clearFocus, loadAround, loadDetail, loadLatest, loadOlder, markRead, setActive, useChat } from '../store';
+import { clearFocus, loadAround, loadDetail, loadLatest, loadOlder, markRead, sendMessage, setActive, useChat } from '../store';
 import { useChatContext } from '../context';
 import type { Message } from '../types';
 import { Composer } from './Composer';
@@ -111,6 +111,7 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
   const [panel, setPanel] = useState<null | 'details' | 'pins' | 'search'>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [failed, setFailed] = useState<string | null>(null);
+  const [startingNew, setStartingNew] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const anchor = useRef<{ height: number; top: number } | null>(null);
@@ -244,6 +245,25 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
     );
   }
 
+  // Qodo Assistant: a fresh thread on demand, and a few things worth asking —
+  // shown while the assistant has the last word (or nothing was said yet).
+  const lastMessage = items[items.length - 1];
+  const showSuggestions = !lastMessage || lastMessage.senderId === assistantId;
+  const suggestions = me?.isAdmin
+    ? [t('suggestCompany'), t('suggestLate'), t('suggestBlocked')]
+    : [t('suggestMyTasks'), t('suggestMyPlan'), t('suggestBlocked')];
+  const startNewConversation = async () => {
+    setStartingNew(true);
+    try {
+      await chatApi.post('/assistant/new');
+      stickToBottom.current = true;
+    } catch {
+      toast({ title: t('newConversationFailed'), tone: 'error' });
+    } finally {
+      setStartingNew(false);
+    }
+  };
+
   const name = conversationName(conversation, people, meId, t);
   const peer = conversation.kind === 'direct' && conversation.peerId ? people[conversation.peerId] : null;
   const isRoom = conversation.kind === 'group' || conversation.kind === 'channel';
@@ -301,7 +321,7 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
       plan.push({ type: 'divider' });
       previous = null;
     }
-    if (message.kind === 'system') {
+    if (message.kind === 'system' || message.meta.template === 'new_conversation') {
       plan.push({ type: 'system', message });
       previous = null;
       continue;
@@ -400,6 +420,18 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
             </span>
           </button>
           <div className="flex items-center gap-0.5">
+            {conversation.kind === 'assistant' && (
+              <button
+                type="button"
+                onClick={startNewConversation}
+                disabled={startingNew}
+                className="me-1 inline-flex h-9 items-center gap-1.5 rounded-full bg-qc-primary-soft px-3 text-[13px] font-semibold text-qc-primary transition-colors hover:bg-qc-primary hover:text-white disabled:opacity-60"
+                aria-label={t('newConversation')}
+              >
+                <SquarePen size={15} />
+                <span className="max-sm:hidden">{t('newConversation')}</span>
+              </button>
+            )}
             <IconButton label={t('searchMessages')} active={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
               <Search size={17} />
             </IconButton>
@@ -501,6 +533,24 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
           )}
         </div>
 
+        {conversation.kind === 'assistant' && !disabledReason && showSuggestions && (
+          <div className="no-scrollbar flex gap-2 overflow-x-auto bg-qc-bg px-3 pb-1 pt-2 sm:px-6" role="list" aria-label={t('assistant')}>
+            {suggestions.map((text) => (
+              <button
+                key={text}
+                type="button"
+                role="listitem"
+                onClick={() => {
+                  stickToBottom.current = true;
+                  sendMessage(id, { body: text }).catch(() => {});
+                }}
+                className="shrink-0 rounded-full border border-qc-line bg-qc-panel px-3.5 py-1.5 text-[12.5px] font-medium text-qc-text transition-colors hover:border-qc-primary/40 hover:bg-qc-primary-soft hover:text-qc-primary"
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
         <Composer
           conversation={conversation}
           memberIds={memberIds}

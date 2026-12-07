@@ -25,6 +25,7 @@ import { QODO_MCP } from '../routes/mcp.js';
 import { gatewayTools } from '../mcpGateway.js';
 import { chatTools } from './chatTools.js';
 import { checkinTools } from './checkinTools.js';
+import { peopleTools } from './people.js';
 
 /** Everything that changes data or reaches another person. */
 export const WRITE_TOOLS = new Set(['create_task', 'chat_send_message', 'pulse_create_draft', 'insights_refresh_data']);
@@ -60,6 +61,7 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   }
   definitions.push(...chatTools(chat));
   definitions.push(...checkinTools());
+  definitions.push(...peopleTools());
   return definitions.map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
 }
 

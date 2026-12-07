@@ -228,6 +228,20 @@ test('a check-in is the person’s own: nobody reads or writes someone else’s 
   assert.equal(sales.value.days[0].plan.find((item) => item.title === 'plan of salesMember').status, 'planned');
 });
 
+test('find_people finds names across scripts, and only among people this person may see', async () => {
+  const admin = await agentCalls(people.admin.cookie, 'find_people', { name: 'sales member' });
+  assert.deepEqual(admin.value.matches.map((m) => m.name), ['Sales Member']);
+  assert.ok(admin.value.matches[0].email, 'the admin sees e-mails');
+  const ambiguous = await agentCalls(people.admin.cookie, 'find_people', { name: 'sales' });
+  assert.equal(ambiguous.value.ambiguous, true, 'two people called Sales …: ask');
+  const member = await agentCalls(people.salesMember.cookie, 'find_people', { name: 'marketing member' });
+  const visible = (await api('/users/directory', { cookie: people.salesMember.cookie }));
+  if (visible.status === 200 && !visible.text.includes('Marketing Member')) assert.deepEqual(member.value.matches, []);
+  assert.ok(member.value.matches.every((m) => !m.email), 'a member never sees e-mails');
+  const self = await agentCalls(people.salesMember.cookie, 'find_people', { name: 'Sales Member' });
+  assert.equal(self.value.matches[0]?.isYou, true, 'people can always find themselves');
+});
+
 test('the manager screen: members refused, a manager sees their department, the admin everyone', async () => {
   const member = await api('/checkins/team', { cookie: people.salesMember.cookie });
   assert.equal(member.status, 403);
