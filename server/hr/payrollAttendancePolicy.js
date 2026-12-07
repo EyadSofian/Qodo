@@ -29,6 +29,13 @@ const groups = {
     "Personnel",
     "شئون العاملين",
     "شؤون العاملين",
+    "Finance & Account",
+    "Finance and Accounting",
+    "LMS",
+    "elearning",
+    "e learning",
+    "Odoo Development Unit",
+    "Instructor Department",
     "Accounts",
     "Accounting",
     "Finance",
@@ -54,6 +61,10 @@ const groups = {
     "تسويق",
   ],
   rotating: [
+    "Sales Operation",
+    "Sales & Operation",
+    "Operation",
+    "Adminstration",
     "Sales",
     "المبيعات",
     "مبيعات",
@@ -84,6 +95,7 @@ const lateExempt = new Set(
   [
     "Trainers",
     "Instructors",
+    "Instructor Department",
     "المدربين",
     "مدربين",
     "القوى العاملة",
@@ -129,10 +141,17 @@ function departmentPlan(department) {
     .split("/")
     .reverse()) {
     const name = normalise(part);
+    const compact = name
+      .replace(/\b(b2b|b2c|department|sector|section)\b/g, " ")
+      .replace(/ +/g, " ")
+      .trim();
     const unprefixed = name
       .replace(/^(قسم|اداره|department of) /, "")
       .replace(/ department$/, "");
-    const plan = planByDepartment.get(name) ?? planByDepartment.get(unprefixed);
+    const plan =
+      planByDepartment.get(name) ??
+      planByDepartment.get(unprefixed) ??
+      planByDepartment.get(compact);
     if (plan) return plan;
   }
   return null;
@@ -144,7 +163,12 @@ export function policyFor(department, profile = {}, roster = {}, odoo = {}) {
     (Array.isArray(odoo.department_id) ? odoo.department_id[1] : "") ||
     department ||
     "";
-  const plan = departmentPlan(name);
+  const plan =
+    departmentPlan(name) ??
+    departmentPlan(
+      Array.isArray(odoo.department_id) ? odoo.department_id[1] : "",
+    ) ??
+    departmentPlan(profile.sector);
   const exempt = roster.excluded || roster.effective_schedule === "exempt";
   const exemptFromLateness = [
     name,
@@ -176,6 +200,9 @@ export function policyFor(department, profile = {}, roster = {}, odoo = {}) {
     odoo.active === false;
   const issues = [];
   if (!plan) issues.push("unknown_department");
+  const sectorPlan = departmentPlan(profile.sector);
+  if (sectorPlan && departmentPlan(name) && sectorPlan !== departmentPlan(name))
+    issues.push("department_plan_conflict");
   if (plan === "fixed" && !assigned) issues.push("shift_required");
   if (plan && plan !== "fixed" && !validDays) issues.push("rest_days_required");
   return {
