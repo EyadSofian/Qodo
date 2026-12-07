@@ -131,7 +131,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
       const interrupt = pendingInterrupt(await graph.getState(config));
       const said = toChatText(lastAnswer(result.messages));
       if (interrupt) {
-        const lang = /[؀-ۿ]/.test(text) || !text ? 'ar' : 'en';
+        const lang = 'ar';
         const actions = actionsAsText(await describeActions(interrupt.value?.actions ?? [], lang));
         const ask = lang === 'en' ? 'Reply "yes" to go ahead, or tell me what to change.' : 'ردّ بـ «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.';
         const intro = lang === 'en' ? 'I am about to:' : 'هعمل الآتي:';

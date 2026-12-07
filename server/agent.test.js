@@ -110,7 +110,7 @@ test('a run that keeps calling tools ends at the step budget with an honest mess
   const loop = Array.from({ length: 10 }, (_, i) => new AIMessage({ content: '', tool_calls: [call('lookup', { q: String(i) }, `l${i}`)] }));
   const { graph } = harness(loop, { maxSteps: 3 });
   const out = await graph.invoke(ask('loop'), cfg('t-budget'));
-  assert.match(out.messages.at(-1).content, /step limit/);
+  assert.match(out.messages.at(-1).content, /الحد الأقصى من الخطوات|للحد الأقصى من الخطوات/);
   // Every tool call in the thread has its result, so the next turn is valid.
   const calls = out.messages.flatMap((m) => m.tool_calls ?? []).map((c) => c.id);
   const answered = out.messages.filter((m) => m instanceof ToolMessage).map((m) => m.tool_call_id);
