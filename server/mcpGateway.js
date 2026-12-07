@@ -2,7 +2,7 @@
  * One MCP endpoint for the whole workspace.
  *
  * Qodo's /api/mcp also offers the tools of the other Engosoft dashboards that
- * run their own MCP server (Insights Hub, Mobde3 / Social Pulse), so an
+ * run their own MCP server (Insights Hub, Mobde3 / Social Pulse, BiBo), so an
  * outside agent connects once, with one token. Each upstream keeps its own
  * token and its own permission checks: this only forwards `tools/call`, and
  * only for tool names that upstream listed itself.
@@ -46,6 +46,14 @@ function upstreams() {
       label: 'Mobde3 (Social Pulse)',
       url: String(process.env.PULSE_MCP_URL || '').trim(),
       token: String(process.env.PULSE_MCP_TOKEN || '').trim(),
+    },
+    {
+      // Employee productivity from BiBo tracking (apps, websites, idle time) analysed
+      // against the person's Odoo job. Its tools are prefixed `bibo_`.
+      id: 'bibo',
+      label: 'BiBo productivity',
+      url: String(process.env.BIBO_MCP_URL || '').trim(),
+      token: String(process.env.BIBO_MCP_TOKEN || '').trim(),
     },
   ].filter((upstream) => allowedUrl(upstream.url) && upstream.token);
 }
