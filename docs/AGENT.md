@@ -57,6 +57,21 @@
 - **اتجرّب** على gpt-5.6-terra الحقيقي (2026-12-07) بـ 7 أسئلة مبيعات وكل رقم اتقارن بالداشبورد مباشرةً لنفس
   التواريخ: الفترة دي، الشهر اللي فات، الأسبوع ده، امبارح، 1–25 نوفمبر، أعلى كورس + تحليل، ومقارنة أسبوعين — كله مطابق.
 
+### مين بياخد إيه من الداشبورد (Insights Hub / مبدع / BiBo)
+
+الداشبورد دي بتتكلّم عن طريق **gateway بتوكن خدمة واحد** مش باسم الشخص، فكانت للأدمن بس. دلوقتي (`server/agent/departmentAccess.js`،
+متنفّذ في الكود مش في التعليمات بس):
+
+| مين | بياخد |
+| --- | --- |
+| الأدمن (الأونر) | كله |
+| **مدير مبيعات** (بيكلّف أو بيراجع شغل فريقه، وبيفتح Insights Hub) | `insights_read` على شاشات المبيعات بس: overview، leads، lost، teams (التارجت وأداء كل واحد)، courses، quarter_leads_review، yoy، weekend |
+| **مدير تسويق** | `insights_read` على شاشات التسويق: campaigns، ads، website، organic، social_media، media_buyers، media_plan، acquisition_performance، attribution، overview، courses — ومعاها أدوات قراية مبدع (`pulse_overview`، `pulse_list_posts`، `pulse_calendar`، `pulse_alerts`، `pulse_website`) |
+| باقي الأقسام، والموظفين اللي مش مديرين | زي ما كان (`insights_metrics` و`insights_campaigns` و`insights_creatives` لو بيفتحوا Insights Hub) |
+| **ولا حد غير الأدمن** | الـ endpoints الخام (`insights_get`/`pulse_get`)، المحاسبة والـ P&L (فيها أسماء عملاء)، BiBo (مراقبة موظفين)، ملفات مبدع، أي كتابة أو تحديث |
+
+وأي طلب لشاشة برّه قسمه بيتقفل في الكود حتى لو الموديل طلبها.
+
 ### كل أداة متختبرة على بيانات حقيقية
 
 - **أدوات الحملات والإعلانات:** `insights_campaigns` (الشغالة دلوقتي = ACTIVE على المنصة نفسها، وأداء كل حملة،
