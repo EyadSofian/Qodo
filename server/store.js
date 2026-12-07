@@ -133,6 +133,10 @@ export const COLLECTIONS = [
   // Personal MCP keys (server/mcpKeys.js): a hash, a scope, an expiry and a
   // revoke stamp per person or agent. The key itself is never stored.
   'mcpKeys',
+  // The Qodo agent's daily check-in (server/agent/checkins.js): one document
+  // per person per day (plan, updates, the messages sent), a per-day index of
+  // who has one, and each person's check-in preferences.
+  'agentCheckins',
 ];
 
 export const newId = () => crypto.randomUUID();

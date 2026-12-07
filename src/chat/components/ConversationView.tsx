@@ -12,6 +12,7 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowRight, AtSign, Bot, ChevronRight, Hash, Info, ListChecks, ListTodo, Megaphone, MessageSquareText, MoreVertical, Pin, Search, Send, Sparkles, Users, X } from 'lucide-react';
+import { ASSISTANT_ID } from '@shared/chat/protocol';
 import { ChatApiError } from '../api';
 import { conversationName, dayLabel, personName } from '../format';
 import { errorText } from '../i18n';
@@ -226,9 +227,9 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
     const now = Date.now();
     return Object.entries(typing ?? {})
       .filter(([userId, until]) => until > now && userId !== meId)
-      .map(([userId]) => people[userId]?.name ?? '')
+      .map(([userId]) => (userId === ASSISTANT_ID ? t('assistant') : people[userId]?.name ?? ''))
       .filter(Boolean);
-  }, [typing, people, meId]);
+  }, [typing, people, meId, t]);
 
   const unseenBelow = useMemo(() => {
     if (atBottom || !conversation) return 0;

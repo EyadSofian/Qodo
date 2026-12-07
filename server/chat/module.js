@@ -41,10 +41,15 @@ export function createChatModule({
   const tasks = createTaskService({ db, adapter, service, realtime, log });
   const ai = createAi({ db, service, provider: aiProvider, log });
 
+  // The host may put a stronger assistant in front of the built-in one (the
+  // workspace's Qodo agent); it returns false for messages it leaves to us.
+  let assistantHandler = null;
   hooks.ai = ai;
   hooks.afterMessage = async (event) => {
     await notifier.afterMessage(event);
-    if (event.conversation.kind === 'assistant' && !event.asAssistant) await ai.onAssistantMessage(event);
+    if (event.conversation.kind !== 'assistant' || event.asAssistant) return;
+    const handled = assistantHandler ? await assistantHandler(event) : false;
+    if (!handled) await ai.onAssistantMessage(event);
   };
   hooks.onAddedToRoom = (actor, conversation, userIds) => notifier.addedToRoom(actor, conversation, userIds);
 
@@ -73,5 +78,10 @@ export function createChatModule({
     await db.close();
   }
 
-  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter };
+  /** `fn(event) → Promise<boolean>`: answer a message to Qodo Assistant, or return false to leave it to the built-in one. */
+  function setAssistantHandler(fn) {
+    assistantHandler = typeof fn === 'function' ? fn : null;
+  }
+
+  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter, setAssistantHandler };
 }

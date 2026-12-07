@@ -1,0 +1,181 @@
+/**
+ * The Qodo agent inside Qodo Chat: the person's private "Qodo Assistant"
+ * conversation is answered by the same LangGraph agent as the in-app panel —
+ * same tools, same permissions (it runs as the person) — plus the daily
+ * check-in, whose morning and evening messages land in this conversation.
+ *
+ * Chat has no confirmation card, so an action (a task, a message to someone)
+ * is put to the person in words, and runs only when their next message is a
+ * plain yes («موافق», «تمام نفّذ», "yes"). A no, or anything else, declines
+ * it; anything else is then answered as a new message.
+ *
+ * Messages from one person are answered one at a time, in order. One thread
+ * per person per day keeps the model's context about today.
+ */
+
+import { Command } from '@langchain/langgraph';
+import { HumanMessage } from '@langchain/core/messages';
+import { ASSISTANT_ID, plainText } from '../../shared/chat/protocol.js';
+import { findOne } from '../store.js';
+import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
+import { chatUser } from '../chat/adapters/qodo.js';
+import { agentConfig, createChatModel } from './model.js';
+import { bindTools, toolDefinitionsFor } from './tools.js';
+import { buildAgentGraph } from './graph.js';
+import { buildSystemPrompt } from './prompt.js';
+import { agentCheckpointer } from './checkpointer.js';
+import { actionsAsText, describeActions } from './actions.js';
+import { checkinPromptSection, messageText, nowClock, toChatText } from './checkins.js';
+
+const CHAT_SURFACE = `## Where you are
+You are answering inside Qodo Chat, in the person's private "Qodo Assistant" conversation (also where your daily check-in messages arrive).
+- The chat shows plain text only: no markdown, no **bold**, no # headings, no tables. Short lines; "•" for lists.
+- Keep replies chat-length: a few lines unless they asked for a report.
+- Actions (create_task, chat_send_message, …): just call the tool. The chat lists what you are about to do and the person answers «موافق» to run it — do not ask for confirmation yourself.`;
+
+const YES_WORDS = new Set(['موافق', 'موافقه', 'نفذ', 'نفذها', 'نفذه', 'اه', 'ايوه', 'ايوا', 'تمام', 'ماشي', 'اوكي', 'اوك', 'يلا', 'اكيد', 'ok', 'okay', 'yes', 'yep', 'yeah', 'sure', 'confirm', 'confirmed', 'go', 'do', 'it', 'please', 'من', 'فضلك', 'لو', 'سمحت']);
+const NO_WORDS = new Set(['لا', 'لأ', 'لاء', 'مش', 'موافق', 'الغي', 'الغيها', 'الغاء', 'بلاش', 'no', 'nope', 'cancel', 'dont', 'stop']);
+
+const normalise = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[ً-ْـ]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+/** A plain yes: every word is a yes-word ("تمام نفّذ" yes; "تمام بس غيّر التاريخ" no). */
+export function isApproval(text) {
+  const words = normalise(text);
+  return words.length > 0 && words.length <= 5 && words.every((word) => YES_WORDS.has(word)) && !words.includes('مش');
+}
+
+/** A plain no. */
+export function isRefusal(text) {
+  const words = normalise(text);
+  return words.length > 0 && words.length <= 4 && words.every((word) => NO_WORDS.has(word)) && words.some((word) => word !== 'موافق');
+}
+
+const pendingInterrupt = (state) => state?.tasks?.flatMap((task) => task.interrupts ?? [])[0] ?? null;
+
+function lastAnswer(messages) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    const type = message?.getType?.() ?? message?.type;
+    if (type === 'human') break;
+    if (type === 'ai') {
+      const text = messageText(message).trim();
+      if (text) return text;
+    }
+  }
+  return '';
+}
+
+/**
+ * The handler the chat module calls for every person's message to Qodo
+ * Assistant. Returns false to let the chat's own assistant answer (agent not
+ * configured, or a person the agent does not serve).
+ */
+export function createChatAgentHandler({ chat, app, log = console, graphFactory } = {}) {
+  const queues = new Map();
+  const hits = new Map();
+
+  function allowed(userId) {
+    const now = Date.now();
+    const recent = (hits.get(userId) ?? []).filter((at) => now - at < 10 * 60_000);
+    if (recent.length >= 40) return false;
+    recent.push(now);
+    hits.set(userId, recent);
+    return true;
+  }
+
+  async function reply(identity, conversationId, body, meta = {}) {
+    return chat.service.sendMessage(identity, conversationId, { body }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
+  }
+
+  async function graphFor(user, now) {
+    if (graphFactory) return graphFactory(user, now);
+    const definitions = await toolDefinitionsFor(user, { chat });
+    const systemPrompt = [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, await checkinPromptSection(user, { now })].join('\n\n');
+    return buildAgentGraph({
+      model: createChatModel(agentConfig()),
+      tools: bindTools(definitions, { user, app }),
+      writeNames: definitions.filter((definition) => definition.write).map((definition) => definition.name),
+      systemPrompt,
+      checkpointer: await agentCheckpointer(),
+    });
+  }
+
+  async function answer({ user, identity, conversationId, text }) {
+    const now = nowClock();
+    const config = { configurable: { thread_id: `${user.id}:chat:${now.day}` }, recursionLimit: 40 };
+    const graph = await graphFor(user, now);
+    const typing = setInterval(() => chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID }), 3000);
+    chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID });
+    try {
+      let result;
+      if (pendingInterrupt(await graph.getState(config))) {
+        if (isApproval(text)) {
+          result = await graph.invoke(new Command({ resume: { approved: true } }), config);
+        } else {
+          result = await graph.invoke(new Command({ resume: { approved: false } }), config);
+          // Anything but a plain no is a new request, answered on its own.
+          if (!isRefusal(text)) result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
+        }
+      } else {
+        result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
+      }
+      const interrupt = pendingInterrupt(await graph.getState(config));
+      const said = toChatText(lastAnswer(result.messages));
+      if (interrupt) {
+        const lang = /[؀-ۿ]/.test(text) || !text ? 'ar' : 'en';
+        const actions = actionsAsText(await describeActions(interrupt.value?.actions ?? [], lang));
+        const ask = lang === 'en' ? 'Reply "yes" to go ahead, or tell me what to change.' : 'ردّ بـ «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.';
+        const intro = lang === 'en' ? 'I am about to:' : 'هعمل الآتي:';
+        await reply(identity, conversationId, [said, `${intro}\n${actions}`, ask].filter(Boolean).join('\n\n'), { pendingAction: true });
+        return;
+      }
+      await reply(identity, conversationId, said || '…');
+    } finally {
+      clearInterval(typing);
+    }
+  }
+
+  return async function onAssistantMessage({ user: chatIdentity, conversation, message }) {
+    if (message.senderId === ASSISTANT_ID) return true;
+    if (!agentConfig().enabled && !graphFactory) return false;
+    const user = await findOne('users', (candidate) => candidate.id === chatIdentity.id);
+    if (!user || !isActiveUser(user) || hrWorkspaceOnly(user)) return false;
+    const identity = chatUser(user);
+    const directory = await chat.service.people(identity.orgId);
+    const text = plainText(message.body, (id) => directory.get(id)?.name ?? id).trim().slice(0, 8000);
+
+    const previous = queues.get(user.id) ?? Promise.resolve();
+    const run = previous
+      .catch(() => {})
+      .then(async () => {
+        if (!text) {
+          await reply(identity, conversation.id, 'لسه مش بقدر أقرا الملفات والصور هنا — اكتبلي اللي محتاجه في رسالة.');
+          return;
+        }
+        if (!allowed(user.id)) {
+          await reply(identity, conversation.id, '', { template: 'rate_limited' });
+          return;
+        }
+        try {
+          await answer({ user, identity, conversationId: conversation.id, text });
+        } catch (error) {
+          log.warn('[agent] chat answer failed —', error?.message);
+          await reply(identity, conversation.id, '', { template: 'ai_error' }).catch(() => {});
+        }
+      });
+    queues.set(user.id, run);
+    run.finally(() => {
+      if (queues.get(user.id) === run) queues.delete(user.id);
+    });
+    return true;
+  };
+}

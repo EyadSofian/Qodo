@@ -16,34 +16,16 @@
 
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import { Command, MemorySaver } from '@langchain/langgraph';
+import { Command } from '@langchain/langgraph';
 import { HumanMessage } from '@langchain/core/messages';
-import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { requireAuth } from '../auth.js';
-import { find } from '../store.js';
 import { hrWorkspaceOnly } from '../../shared/permissions.js';
 import { agentConfig, createChatModel } from '../agent/model.js';
 import { bindTools, toolDefinitionsFor } from '../agent/tools.js';
 import { buildAgentGraph } from '../agent/graph.js';
 import { buildSystemPrompt } from '../agent/prompt.js';
-
-/** One checkpointer per process; Postgres tables are created on first use. */
-let checkpointerPromise = null;
-export function agentCheckpointer() {
-  checkpointerPromise ??= (async () => {
-    const url = process.env.AGENT_DATABASE_URL || process.env.DATABASE_URL || process.env.CHAT_DATABASE_URL;
-    if (!url) return new MemorySaver();
-    try {
-      const saver = PostgresSaver.fromConnString(url, { schema: 'qodo_agent' });
-      await saver.setup();
-      return saver;
-    } catch (error) {
-      console.warn('[agent] Postgres checkpointer unavailable, using memory:', error?.message);
-      return new MemorySaver();
-    }
-  })();
-  return checkpointerPromise;
-}
+import { agentCheckpointer } from '../agent/checkpointer.js';
+import { describeActions } from '../agent/actions.js';
 
 const TOOL_LABELS = {
   search_tasks: { ar: 'بيدوّر في المهام', en: 'Searching tasks' },
@@ -58,49 +40,15 @@ const TOOL_LABELS = {
   chat_list_conversations: { ar: 'بيشوف المحادثات', en: 'Listing chats' },
   chat_read_conversation: { ar: 'بيقرا المحادثة', en: 'Reading the chat' },
   chat_send_message: { ar: 'بيبعت الرسالة', en: 'Sending the message' },
+  checkin_get: { ar: 'بيشوف خطة اليوم', en: "Reading the day's plan" },
+  checkin_record_plan: { ar: 'بيسجّل خطة اليوم', en: "Recording the day's plan" },
+  checkin_record_update: { ar: 'بيسجّل التحديثات', en: 'Recording the updates' },
+  checkin_set_preferences: { ar: 'بيظبط مواعيد المتابعة', en: 'Updating check-in preferences' },
+  team_checkins: { ar: 'بيشوف يوم الفريق', en: "Reading the team's day" },
   insights_metrics: { ar: 'بيجيب أرقام التسويق والمبيعات', en: 'Fetching marketing & sales figures' },
   support_metrics: { ar: 'بيجيب أرقام خدمة العملاء', en: 'Fetching support figures' },
 };
 const labelFor = (name, lang) => TOOL_LABELS[name]?.[lang] ?? (lang === 'en' ? 'Working…' : 'بيشتغل…');
-
-/** A confirmation card the person can read: who, what, when — not raw JSON. */
-async function describeActions(actions, lang) {
-  const users = await find('users', () => true);
-  const ar = lang !== 'en';
-  return actions.map((action) => {
-    const args = action.args ?? {};
-    if (action.name === 'create_task') {
-      const byEmail = (email) => users.find((u) => String(u.email || '').toLowerCase() === String(email).toLowerCase())?.name ?? email;
-      const assignees = [args.assigneeEmail ? byEmail(args.assigneeEmail) : null, args.assigneeName].filter(Boolean);
-      return {
-        name: action.name,
-        title: ar ? 'إنشاء مهمة' : 'Create a task',
-        details: [
-          [ar ? 'المهمة' : 'Task', args.title ?? ''],
-          ...(assignees.length ? [[ar ? 'المكلّف' : 'Assignee', assignees[0]]] : []),
-          ...(args.dueDate ? [[ar ? 'الاستحقاق' : 'Due', args.dueDate]] : []),
-          ...(args.priority ? [[ar ? 'الأولوية' : 'Priority', args.priority]] : []),
-          ...(args.department ? [[ar ? 'القسم' : 'Department', args.department]] : []),
-        ],
-      };
-    }
-    if (action.name === 'chat_send_message') {
-      return {
-        name: action.name,
-        title: ar ? 'رسالة في Qodo Chat' : 'Qodo Chat message',
-        details: [
-          [ar ? 'إلى' : 'To', (args.recipients ?? []).map((r) => users.find((u) => String(u.email || '').toLowerCase() === String(r).toLowerCase())?.name ?? r).join('، ')],
-          [ar ? 'الرسالة' : 'Message', String(args.body ?? '').slice(0, 600)],
-        ],
-      };
-    }
-    return {
-      name: action.name,
-      title: action.name,
-      details: Object.entries(args).slice(0, 8).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]),
-    };
-  });
-}
 
 /** Text out of a streamed model chunk (string, or Anthropic-style blocks). */
 function chunkText(message) {

@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import express from 'express';
 import { createAgentRouter } from './routes/agent.js';
+import { createChatAgentHandler } from './agent/chatAgent.js';
+import { startDailyCheckins } from './agent/checkins.js';
 import cookieParser from 'cookie-parser';
 
 import { attachUser } from './auth.js';
@@ -221,6 +223,10 @@ try {
 } catch (error) {
   console.error('[chat] storage unavailable —', error.message);
 }
+// The Qodo agent answers in the Qodo Assistant chat (when a model key is set),
+// and runs the daily check-in when AGENT_CHECKINS is on.
+chat.setAssistantHandler(createChatAgentHandler({ chat, app }));
+startDailyCheckins({ chat });
 
 // Recruitment moved off the workbook: bring any rows not yet in Qodo across.
 // Idempotent by construction, so every deploy may run it.
