@@ -11,6 +11,13 @@
  *   AGENT_MODEL      model id; defaults below
  *   AGENT_BASE_URL   an OpenAI-compatible endpoint (OpenRouter, Azure, a gateway)
  *   AGENT_TEMPERATURE  sampling temperature for non-reasoning models (default 0.2)
+ *   AGENT_REASONING_EFFORT  for reasoning models (gpt-5 family, o-series):
+ *                    minimal | low | medium | high (default medium — measured on
+ *                    2026-12-07 it was the setting that batched independent
+ *                    tool calls in one step instead of one per round trip)
+ *
+ * OpenAI's gpt-5 family only accepts function tools together with reasoning
+ * on the Responses API, so those models are sent there.
  *
  * The agent is off until a key is present — the in-app assistant then answers
  * "not configured" instead of failing.
@@ -36,6 +43,7 @@ export function agentConfig(env = process.env) {
     env.AGENT_API_KEY || (provider === 'anthropic' ? env.ANTHROPIC_API_KEY : env.OPENAI_API_KEY) || '';
   const model = String(env.AGENT_MODEL || (provider === 'openai' ? env.OPENAI_MODEL : '') || DEFAULT_MODEL[provider]).trim();
   const temperature = Number.isFinite(Number(env.AGENT_TEMPERATURE)) ? Number(env.AGENT_TEMPERATURE) : 0.2;
+  const effort = ['minimal', 'low', 'medium', 'high'].includes(String(env.AGENT_REASONING_EFFORT)) ? String(env.AGENT_REASONING_EFFORT) : 'medium';
   return {
     enabled: Boolean(apiKey),
     provider,
@@ -43,6 +51,7 @@ export function agentConfig(env = process.env) {
     apiKey,
     baseURL: env.AGENT_BASE_URL || undefined,
     temperature,
+    effort,
   };
 }
 
@@ -61,12 +70,13 @@ export function createChatModel(config = agentConfig()) {
       maxRetries: 2,
     });
   }
+  const reasoning = isReasoningModel(config.model);
   return new ChatOpenAI({
     apiKey: config.apiKey,
     model: config.model,
     streaming: true,
     maxRetries: 2,
-    ...(isReasoningModel(config.model) ? {} : { temperature: config.temperature }),
+    ...(reasoning ? { reasoning: { effort: config.effort }, useResponsesApi: !config.baseURL } : { temperature: config.temperature }),
     ...(config.baseURL ? { configuration: { baseURL: config.baseURL } } : {}),
   });
 }
