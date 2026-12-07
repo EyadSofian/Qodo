@@ -110,13 +110,14 @@ export function PayrollPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow={t('الرواتب والمزايا', 'Payroll & Benefits')}
-        title={t('تكلفة الرواتب', 'Payroll cost')}
-        description={data.source ? t(`من ${data.source.fileName} · رُفع ${date(data.source.importedAt, lang)}`, `From ${data.source.fileName} · uploaded ${date(data.source.importedAt, lang)}`) : t('لم يُرفع ملف الرواتب بعد.', 'No payroll workbook has been uploaded yet.')}
+        title={t('الرواتب الشهرية', 'Monthly payroll')}
+        description={t('كشف كل شهر في مكان واحد. افتح راتب الموظف لمعرفة الاستحقاق والخصومات بالتفصيل.','Monthly statements in one place. Open an employee salary to see entitlement and deductions.')}
         actions={access?.manage ? <Link to="/hr/settings?section=imports" className="btn-ghost btn-sm"><Upload size={15} />{t('رفع ملف رواتب', 'Upload payroll')}</Link> : null}
       />
 
       <PayrollClosing canManage={Boolean(access?.manage)} sourceName={data.source?.fileName} sourceStamp={data.source?.importedAt} />
 
+      <details className="rounded-2xl border border-surface-line bg-white p-4"><summary className="cursor-pointer font-semibold text-navy">{t('بيانات الرواتب الأساسية والتأمينات','Salary source data and benefits')}</summary><div className="mt-5 space-y-6">
       <div className="hr-stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Metric emphasis icon={Wallet} tone="success" label={t('إجمالي المسير (USD)', 'Total payroll (USD)')} value={usd(analytics.totalUsd, lang)} hint={money(analytics.totalEgp, lang)} />
         <Metric icon={Calculator} label={t('متوسط الموظف', 'Average per employee')} value={usd(analytics.averageUsd, lang)} />
@@ -206,6 +207,7 @@ export function PayrollPage() {
           </Card>
         </section>
       </div>
+      </div></details>
     </div>
   );
 }
