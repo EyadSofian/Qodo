@@ -14,18 +14,20 @@
  */
 
 import { Command } from '@langchain/langgraph';
-import { HumanMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { ASSISTANT_ID, plainText } from '../../shared/chat/protocol.js';
 import { findOne } from '../store.js';
 import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { chatUser } from '../chat/adapters/qodo.js';
-import { agentConfig, createChatModel } from './model.js';
+import { agentConfig, createChatModel, liteConfig } from './model.js';
 import { bindTools, toolDefinitionsFor } from './tools.js';
 import { buildAgentGraph } from './graph.js';
-import { buildSystemPrompt } from './prompt.js';
+import { buildLitePrompt, buildSystemPrompt } from './prompt.js';
+import { quickReply } from './quickReplies.js';
+import { recordModelCall, recordTurn } from './usage.js';
 import { agentCheckpointer } from './checkpointer.js';
 import { actionsAsText, describeActions } from './actions.js';
-import { checkinPromptSection, getPrefs, messageText, nowClock, setPrefs, toChatText } from './checkins.js';
+import { checkinPromptSection, getDay, getPrefs, messageText, nowClock, setPrefs, toChatText } from './checkins.js';
 import { extractBlocks } from '../../shared/chat/blocks.js';
 
 const CHAT_SURFACE = `## Where you are
@@ -42,6 +44,30 @@ You are answering inside Qodo Chat, in the person's private "Qodo Assistant" con
   - stats: 2–6 headline figures (value as text with its currency or %, change = % vs the previous period when the tool gives it). progress: percentages of a target (0–100+). bars: 3–12 things compared on one measure (numbers only, largest first). note: one line — tone good / warning / bad / info.
   - Only figures your tools returned, exactly as returned. Valid JSON, one block per answer, and the words around it still carry the answer and «قراءتي» — the block replaces the bullet list of figures, not the reading: never repeat the block's figures as bullets in the text. No block for answers without figures.
 - Actions (create_task, chat_send_message, …): just call the tool. The chat shows what you are about to do with «موافق» / «إلغاء» buttons — do not ask for confirmation yourself. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
+
+/** The lite path's tools: a person's own work, a task for someone, a message, the check-in, their HR file. */
+export const LITE_TOOLS = new Set([
+  'find_people', 'create_task', 'search_tasks', 'task_summary', 'chat_send_message',
+  'checkin_get', 'checkin_record_plan', 'checkin_record_update', 'checkin_set_preferences', 'hr_employee_profile',
+]);
+
+/** Words that mean figures, dashboards or analysis: those always go to the full agent. */
+const HEAVY = /مبيع|سيلز|تارجت|تحقيق|ليدز|ليد|حمل|اعلان|تحليل|ارقام|رقم|ايراد|تحصيل|اوردر|كورس|مشروع|مشاريع|فريق|قسم|الشركه|تقرير|ريبورت|قارن|مقارن|نسبه|kpi|sales|lead|campaign|revenue|report|compare|team|project|insight|dashboard|داشبورد|بيبو|bibo|سوشيال|بوست|منافس/i;
+/** A simple personal request: make a task, remind, message someone, "what's on me". */
+const LIGHT = /(اعمل|اعملي|اعملها|اعمله|ضيف|ضيفي|سجل|سجلي|انشئ|حط|create|add|make).{0,40}(مهم|تاسك|task)|فكرني|ذكرني|فكّرني|ذكّرني|remind|ابعت|ابعتلي|ابعتله|ابعتلها|بلغ|بلّغ|قول ل|send|مهمتي|مهامي|تاسكاتي|خلصت|خلّصت|اتأخرت في|خطتي|خطة النهارده/i;
+
+/**
+ * Whether a message can go to the lite model (only when AGENT_LITE_MODEL is
+ * set). `checkinWaiting`: today's check-in asked them for their plan or their
+ * update, so this is most likely the answer — recording it is lite work too.
+ */
+export function wantsLite(text, { checkinWaiting = false } = {}) {
+  const value = String(text || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  if (HEAVY.test(value)) return false;
+  if (checkinWaiting && value.length <= 1500) return true;
+  if (value.length > 400) return false;
+  return LIGHT.test(value);
+}
 
 const YES_WORDS = new Set(['موافق', 'موافقه', 'نفذ', 'نفذها', 'نفذه', 'اه', 'ايوه', 'ايوا', 'تمام', 'ماشي', 'اوكي', 'اوك', 'يلا', 'اكيد', 'ok', 'okay', 'yes', 'yep', 'yeah', 'sure', 'confirm', 'confirmed', 'go', 'do', 'it', 'please', 'من', 'فضلك', 'لو', 'سمحت']);
 const NO_WORDS = new Set(['لا', 'لأ', 'لاء', 'مش', 'موافق', 'الغي', 'الغيها', 'الغاء', 'بلاش', 'no', 'nope', 'cancel', 'dont', 'stop']);
@@ -106,18 +132,32 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     return chat.service.sendMessage(identity, conversationId, { body }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
   }
 
-  async function graphFor(user, now) {
-    if (graphFactory) return graphFactory(user, now);
-    const definitions = await toolDefinitionsFor(user, { chat });
-    const systemPrompt = [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, await checkinPromptSection(user, { now })].join('\n\n');
+  /**
+   * The full agent, or — for simple personal requests, when AGENT_LITE_MODEL
+   * is set — the lite one: the cheaper model, a tenth of the prompt and only
+   * the tools those requests need. Both write to the same thread.
+   */
+  async function graphFor(user, now, { lite = false } = {}) {
+    if (graphFactory) return graphFactory(user, now, { lite });
+    const all = await toolDefinitionsFor(user, { chat });
+    const cheap = lite ? liteConfig() : null;
+    const config = cheap ?? agentConfig();
+    const definitions = cheap ? all.filter((definition) => LITE_TOOLS.has(definition.name)) : all;
+    const systemPrompt = cheap
+      ? [buildLitePrompt(user), await checkinPromptSection(user, { now })].join('\n\n')
+      : [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, await checkinPromptSection(user, { now })].join('\n\n');
     return buildAgentGraph({
-      model: createChatModel(agentConfig()),
+      model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}` }),
       tools: bindTools(definitions, { user, app }),
       writeNames: definitions.filter((definition) => definition.write).map((definition) => definition.name),
       systemPrompt,
       checkpointer: await agentCheckpointer(),
+      onUsage: (message) => recordModelCall(user, config.model, message, { log }),
     });
   }
+
+  /** Which path each thread's last turn took, so a «موافق» resumes on the same one. */
+  const tiers = new Map();
 
   /**
    * One turn: the reply text, and whether it waits for «موافق». Each Qodo
@@ -134,9 +174,30 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
       threadId = `${user.id}:chat:${now.day}${threadEpoch ? `:${threadEpoch}` : ''}`;
     }
     const config = { configurable: { thread_id: threadId }, recursionLimit: 40 };
-    const graph = await graphFor(user, now);
+    let lite = tiers.get(threadId) ?? false;
+    let graph = await graphFor(user, now, { lite });
+    const waiting = pendingInterrupt(await graph.getState(config));
+    if (!waiting) {
+      // "مهامي" / "رصيد اجازاتي" / "بصمتي": answered from the data, no model, no tokens.
+      const quick = await quickReply(user, text, { log });
+      if (quick) {
+        // Kept in the thread, so a follow-up («طب الأولى فيها إيه؟») has the context.
+        await graph.updateState(config, { messages: [new HumanMessage(text), new AIMessage(quick.text)] }, 'agent').catch((error) => log.warn('[agent] quick reply not kept in the thread —', error?.message));
+        await recordTurn(user, { quick: true });
+        return { text: toChatText(quick.text, 7800, { keepBold: true }), pendingAction: false, blocks: quick.blocks ?? [] };
+      }
+      const checkinWaiting = ['awaiting_plan', 'awaiting_update'].includes((await getDay(user.id, now.day).catch(() => null))?.state);
+      const wanted = Boolean(liteConfig()) && wantsLite(text, { checkinWaiting });
+      if (wanted !== lite) {
+        lite = wanted;
+        graph = await graphFor(user, now, { lite });
+      }
+    }
+    if (tiers.size > 5000) tiers.clear();
+    tiers.set(threadId, lite);
+    await recordTurn(user);
     let result;
-    if (pendingInterrupt(await graph.getState(config))) {
+    if (waiting) {
       if (isApproval(text)) {
         result = await graph.invoke(new Command({ resume: { approved: true } }), config);
       } else {

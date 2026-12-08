@@ -17,6 +17,7 @@ import cookieParser from 'cookie-parser';
 import { createChatModule } from './module.js';
 import { createStandaloneAdapter } from './adapters/standalone.js';
 import { createAgentLink } from './agentLink.js';
+import { createAppLink } from './appLink.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', '..', 'dist-chat');
@@ -60,6 +61,8 @@ if (agentLink.config.enabled) {
   app.post('/api/chat/bridge/assistant', ...agentLink.deliveryRoute);
 }
 console.log(`[chat] Qodo agent link ${agentLink.config.enabled ? `on → ${agentLink.config.hub}` : 'off (needs CHAT_SSO_HUB_ORIGIN and CHAT_SSO_SECRET)'}`);
+// The app's own tabs (leave, attendance, absences, tasks, reminders), from the linked workspace.
+app.use('/api/chat/app', createAppLink({ chat }).router);
 app.use('/api/chat', chat.router);
 app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'qodo-chat', uptime: Math.round(process.uptime()) }));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));

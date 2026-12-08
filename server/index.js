@@ -15,6 +15,8 @@ import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
 import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
 import { startDailyCheckins } from './agent/checkins.js';
+import { createAppBridgeRouter } from './routes/appBridge.js';
+import { startTaskReminders } from './agent/taskReminders.js';
 import { scheduleAgentAudit } from './agent/audit.js';
 import cookieParser from 'cookie-parser';
 
@@ -80,6 +82,8 @@ app.use('/api/agent-bridge', createAgentBridgeRouter({
   reset: (user) => chatAgent?.resetUser(user),
   transcribe: (audio, mimeType) => transcribeAudio(audio, mimeType),
 }));
+// The Qodo Chat app's tabs (leave, attendance, tasks, reminders), signed the same way.
+app.use('/api/app-bridge', createAppBridgeRouter());
 app.use(express.json({ limit: '256kb' }));
 app.use(cookieParser());
 
@@ -249,6 +253,8 @@ if (transcriptionConfig().enabled) chat.setTranscriber((_user, audio, mimeType) 
 // AGENT_AUDIT=on: production calls every read tool and endpoint once and logs what fails.
 scheduleAgentAudit({ chat, app });
 startDailyCheckins({ chat });
+// Task reminders at the times each person picked in the chat app (a template, no AI).
+startTaskReminders({ chat });
 
 // Recruitment moved off the workbook: bring any rows not yet in Qodo across.
 // Idempotent by construction, so every deploy may run it.

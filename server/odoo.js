@@ -177,6 +177,20 @@ export async function searchRead(model, domain, fields, options = {}) {
 }
 
 /**
+ * Create one record — the only write Qodo makes to Odoo: an employee's own
+ * leave request from the Qodo Chat app (server/hr/selfService.js).
+ *
+ * Never retried, unlike reads: a create that timed out may still have landed,
+ * and a second attempt would file the same request twice.
+ */
+export async function createRecord(model, values, context = {}) {
+  if (!odooConfigured()) throw new OdooError('odoo_not_configured', 503);
+  const { db, apiKey } = CONFIG();
+  const user = await uid();
+  return rpcOnce('object', 'execute_kw', [db, user, apiKey, model, 'create', [values], { context }]);
+}
+
+/**
  * Aggregation, done by Postgres.
  *
  * The alternative — reading every row and counting in JavaScript — means pulling

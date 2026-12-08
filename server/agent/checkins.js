@@ -41,7 +41,7 @@ import { DEFAULT_DEPARTMENT, getDepartment, getJobRole, getSubteam, isSettledSta
 import { isAssignee } from '../../shared/workflow.js';
 import { chatUser } from '../chat/adapters/qodo.js';
 import { CHAT_BRIDGE_AUDIENCE, signBridgeRequest } from '../chat/bridge.js';
-import { agentConfig, createChatModel } from './model.js';
+import { agentConfig, createChatModel, liteConfig } from './model.js';
 import { playbookFor } from './playbooks.js';
 
 export const COLLECTION = 'agentCheckins';
@@ -342,7 +342,8 @@ export function fallbackMessage(kind, context) {
 }
 
 export async function composeMessage(kind, context, { model } = {}) {
-  const llm = model ?? createChatModel({ ...agentConfig(), effort: 'low' });
+  // A short greeting: the lite model when one is set (AGENT_LITE_MODEL), low effort either way.
+  const llm = model ?? createChatModel({ ...(liteConfig() ?? agentConfig()), effort: 'low' });
   const response = await llm.invoke([new SystemMessage(COMPOSER_RULES), new HumanMessage(JSON.stringify({ kind, ...context }))]);
   const text = toChatText(messageText(response));
   if (!text) throw new Error('empty_message');

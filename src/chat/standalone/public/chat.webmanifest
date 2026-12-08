@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Qodo Chat",
-  "short_name": "Qodo Chat",
-  "description": "محادثات إنجوسوفت: رسائل مباشرة، مجموعات، قنوات، ملفات ومهام.",
+  "name": "مساعد — Engosoft",
+  "short_name": "مساعد",
+  "description": "تطبيق موظفي إنجوسوفت: المحادثات، الإجازات، الحضور، الغياب والمهام.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",

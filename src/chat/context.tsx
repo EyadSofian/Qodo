@@ -4,7 +4,10 @@ import { createContext, useContext } from 'react';
 import type { ChatLang, Translate } from './i18n';
 import type { Message } from './types';
 
-export type ChatView = 'chats' | 'mentions' | 'tasks' | 'settings' | 'admin';
+export type ChatView = 'chats' | 'mentions' | 'tasks' | 'settings' | 'admin' | 'leave' | 'attendance' | 'absences' | 'work';
+
+/** The app's own tabs (standalone, linked to a workspace): full-width screens, not a list beside a conversation. */
+export const APP_VIEWS: ChatView[] = ['leave', 'attendance', 'absences', 'work'];
 
 export type DialogRequest =
   | { type: 'newChat' }
@@ -43,6 +46,8 @@ export interface ChatContextValue {
   signOut?: () => void;
   /** Same-origin links (a task in Task Management) go through the host's router when embedded. */
   navigate: (url: string) => void;
+  /** The Holidays / Attendance / Absences / Tasks tabs and task reminders are on (standalone, linked to a workspace). */
+  appTabs: boolean;
 }
 
 export const ChatContext = createContext<ChatContextValue | null>(null);

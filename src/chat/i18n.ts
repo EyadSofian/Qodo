@@ -12,7 +12,7 @@ export type ChatLang = 'ar' | 'en';
 const KEY = 'engosoft.lang';
 
 const ar = {
-  appName: 'Qodo Chat',
+  appName: 'مساعد',
   chats: 'المحادثات',
   channels: 'القنوات',
   mentions: 'الإشارات',
@@ -305,7 +305,7 @@ const ar = {
   tooManyFiles: 'الحد الأقصى {count} ملفات للرسالة',
   dropFiles: 'أفلت الملفات للإرفاق',
   connectionLost: 'انقطع الاتصال — نحاول إعادة الاتصال…',
-  unavailable: 'Qodo Chat غير متاح',
+  unavailable: 'مساعد غير متاح دلوقتي',
   unavailableBody: 'الخدمة تحتاج قاعدة بيانات PostgreSQL. اطلب من مسؤول النظام ضبط DATABASE_URL.',
   loadFailed: 'تعذّر التحميل',
   signIn: 'تسجيل الدخول',
@@ -320,7 +320,7 @@ const ar = {
   ssoFailed: 'الدخول بحساب Engosoft ما نجحش. جرّب تاني أو ادخل بالبريد.',
   ssoDisabled: 'الحساب ده موقوف في الشات. كلّم مسؤول النظام.',
   ssoNoAccount: 'مفيش حساب في الشات بالبريد ده. كلّم مسؤول النظام.',
-  installTitle: 'ثبّت Qodo Chat على موبايلك',
+  installTitle: 'ثبّت «مساعد» على موبايلك',
   installBody: 'يفتح كتطبيق بشاشة كاملة ويوصلك إشعار بكل رسالة.',
   installAction: 'تثبيت',
   installIosBody: 'في Safari: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».',
@@ -355,7 +355,7 @@ const ar = {
 export type ChatStrings = typeof ar;
 
 const en: ChatStrings = {
-  appName: 'Qodo Chat',
+  appName: 'Mosaed',
   chats: 'Chats',
   channels: 'Channels',
   mentions: 'Mentions',
@@ -648,7 +648,7 @@ const en: ChatStrings = {
   tooManyFiles: 'At most {count} files per message',
   dropFiles: 'Drop files to attach',
   connectionLost: 'Connection lost — reconnecting…',
-  unavailable: 'Qodo Chat is unavailable',
+  unavailable: 'Mosaed is unavailable',
   unavailableBody: 'The service needs a PostgreSQL database. Ask an administrator to set DATABASE_URL.',
   loadFailed: 'Could not load',
   signIn: 'Sign in',
@@ -663,7 +663,7 @@ const en: ChatStrings = {
   ssoFailed: 'Signing in with Engosoft did not work. Try again or use your email.',
   ssoDisabled: 'This account is disabled in the chat. Ask an administrator.',
   ssoNoAccount: 'There is no chat account for this email. Ask an administrator.',
-  installTitle: 'Install Qodo Chat on your phone',
+  installTitle: 'Install Mosaed on your phone',
   installBody: 'It opens full screen like an app and notifies you of every message.',
   installAction: 'Install',
   installIosBody: 'In Safari: tap Share, then “Add to Home Screen”.',

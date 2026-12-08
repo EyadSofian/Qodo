@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { AtSign, CalendarDays, ExternalLink, ListTodo, ScrollText, UserPlus } from 'lucide-react';
+import { AtSign, CalendarDays, ExternalLink, ListTodo, ScrollText, ShieldCheck, UserPlus } from 'lucide-react';
 import { ChatApiError, chatApi } from '../api';
 import { dateOnly, fullStamp, personName } from '../format';
 import { errorText, type ChatLang } from '../i18n';
@@ -12,6 +12,7 @@ import { setSettings, useChat } from '../store';
 import { useChatContext } from '../context';
 import type { ChatTask, Message, Settings, TaskStatus } from '../types';
 import { SearchResults } from './DetailsPanel';
+import { RemindersSection } from './AppTabs';
 import { Avatar, Button, cx, EmptyState, Field, Modal, Pill, Segmented, Spinner, Switch, TextInput, useToast } from './ui';
 
 function ViewHeader({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -161,7 +162,7 @@ async function urlBase64ToUint8Array(base64: string) {
 }
 
 export function SettingsView() {
-  const { t, lang, setLang, theme, setTheme, signOut } = useChatContext();
+  const { t, lang, setLang, theme, setTheme, signOut, appTabs, setView } = useChatContext();
   const toast = useToast();
   const settings = useChat((state) => state.settings);
   const capabilities = useChat((state) => state.capabilities);
@@ -256,6 +257,20 @@ export function SettingsView() {
               )}
             </div>
           </div>
+          {appTabs && <RemindersSection />}
+          {appTabs && (
+            // The phone's bottom bar has no room for these two; they live here instead.
+            <div className="flex flex-wrap gap-2 py-3 md:hidden">
+              <Button pill size="sm" icon={<AtSign size={14} />} onClick={() => setView('mentions')}>
+                {t('mentions')}
+              </Button>
+              {capabilities?.isAdmin && (
+                <Button pill size="sm" icon={<ShieldCheck size={14} />} onClick={() => setView('admin')}>
+                  {t('admin')}
+                </Button>
+              )}
+            </div>
+          )}
           <div className="py-3">
             <p className="mb-1 text-[11.5px] font-semibold text-qc-faint">{t('preferences')}</p>
             <Switch checked={settings.enterToSend} onChange={(value) => void update({ enterToSend: value })} label={t('enterToSend')} />
