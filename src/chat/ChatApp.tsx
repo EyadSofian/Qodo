@@ -169,9 +169,13 @@ function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => 
           <span key={activeIndex} />
         </span>
       )}
-      <div className="mb-4 hidden h-10 w-10 place-items-center rounded-[30%] bg-qc-primary text-[15px] font-bold text-qc-on-primary md:grid" aria-hidden="true">
-        {floating ? 'م' : 'Q'}
-      </div>
+      {floating ? (
+        <img src="/mosaed-icon.svg" alt="" className="mb-4 hidden h-10 w-10 rounded-[22%] md:block" />
+      ) : (
+        <div className="mb-4 hidden h-10 w-10 place-items-center rounded-[30%] bg-qc-primary text-[15px] font-bold text-qc-on-primary md:grid" aria-hidden="true">
+          Q
+        </div>
+      )}
       {items.map((item) => {
         const active = view === item.view;
         return (
