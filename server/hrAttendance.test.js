@@ -129,6 +129,7 @@ function startFingerprint() {
 }
 
 /** A minimal Odoo: one employee (registration 216) with one leave and one away permission. */
+let changeOdooOrganization;
 function startOdoo() {
   const rows = {
     'hr.employee': [{ id: 7, name: 'Mahmoud Hassan', registration_number: '216', work_email: 'mahmoud@test.local', department_id: [3, 'Operations'], job_title: 'Operations Manager', parent_id: false, active: true }],
@@ -140,6 +141,13 @@ function startOdoo() {
       { id: 12, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [1, 'Annual leave'], request_date_from: '2099-01-04', request_date_to: '2099-01-05', number_of_days: 2, state: 'confirm' },
     ],
     'hr.leave.allocation': [{ id: 20, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [1, 'Annual leave'], number_of_days: 21, leaves_taken: 6, state: 'validate', date_from: '2026-01-01', date_to: false }],
+  };
+  changeOdooOrganization = () => {
+    rows['hr.employee'][0].department_id = [5, 'eLearning Sector / LMS Department'];
+    rows['hr.department'] = [
+      { id: 4, name: 'eLearning Sector', parent_id: false },
+      { id: 5, name: 'LMS Department', parent_id: [4, 'eLearning Sector'] },
+    ];
   };
   return listen((req, res) => {
     let body = '';
@@ -313,5 +321,22 @@ describe('attendance routes and MCP tools', () => {
     assert.equal(all.json.people.leave[0].timeOff, 'Annual leave');
     const marketing = await mcpCall('hr_attendance_today', { department: 'التسويق' });
     assert.deepEqual(Object.keys(marketing.json.people).sort(), ['in', 'late', 'ontime']);
+  });
+
+  test('People refresh replaces a cached Odoo department and separates its sector', async () => {
+    const initial = await get('/api/hr/people?refresh=1');
+    assert.equal(initial.status, 200);
+    assert.equal(initial.body.odoo.refreshCompleted, true);
+    assert.equal(initial.body.employees.find((person) => person.employeeCode === '216').department, 'Operations');
+    changeOdooOrganization();
+    const cached = await get('/api/hr/people');
+    assert.equal(cached.body.employees.find((person) => person.employeeCode === '216').department, 'Operations');
+    const fresh = await get('/api/hr/people?refresh=1');
+    const employee = fresh.body.employees.find((person) => person.employeeCode === '216');
+    assert.equal(fresh.body.odoo.refreshCompleted, true);
+    assert.equal(employee.department, 'LMS Department');
+    assert.equal(employee.sector, 'eLearning Sector');
+    assert.equal(employee.organizationSource, 'odoo');
+    assert.equal(fresh.body.employees.filter((person) => person.employeeCode === '216').length, 1);
   });
 });

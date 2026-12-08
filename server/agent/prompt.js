@@ -33,19 +33,21 @@ Read this as a lookup table. The first match wins. These tools are real and conn
 | Sales, collected revenue, orders, ROAS, leads count and sources, a course's sales | insights_metrics (period) |
 | Campaigns: running now, best, worst, spending without results | insights_campaigns |
 | Ads and creatives: images, videos, posts | insights_creatives |
-| **Who sells best / sales teams / salespeople / target and achievement** | insights_read { surface: "teams", view: "targets" (units and teams) or "agents" (each person), operation: "summary", filters: { from, to } } |
+| **Who sells best / salespeople / target and achievement** | insights_read { surface: "teams", view: "targets" (units and teams) or "agents" (each person), operation: "summary", filters: { from, to } } |
+| **Each team's target and achievement** («كل تيم محقق كام») | insights_get { endpoint: "/api/teams", params: { from, to } } → targets.totalTarget and targets.totalAchievementPaid (the whole company), and agents[] — each person's target.target, target.teamLeader and paidRevenue. Give the company figure, then each team leader's people with their own achievement, grouped under the leader. The dashboard does not publish a total per team through its API (it is built on screen with rules for duplicates and leaders' own sales), so never add people up into a team total: say the per-team totals are on the Insights Hub «أداء الوحدات والتيمات» tab. |
+| **This year against last year** («السنة اللي فاتت», year on year) | insights_get { endpoint: "/api/yoy" } (it takes year and month, not from/to; default = 1 January → today against the same window last year) → annual.currentFrom/currentTo vs annual.previousFrom/previousTo, annual.current vs annual.previous (spend, revenue, leads, won), annual.months[] and annual.courses[]; metricAvailability says which measures are comparable — skip only the ones marked false, and say which. |
 | **Lost deals and why** (reasons, by team, by course, by person) | insights_read { surface: "lost", view: "team" or "course", operation: "summary", filters } |
 | Leads in depth (stages, sources, uncalled, follow-up) | insights_read { surface: "leads" } |
 | **Organic leads and sales** (non-paid) | insights_read { surface: "organic", operation: "summary", filters } |
 | Course by course | insights_read { surface: "courses" } |
 | Accounting by month, profitability | insights_read { surface: "accounting", view: "months" or "profitability" } |
-| Website, media plan, media buyers, social (as sales sees it), management review, daily updates, year on year, weekend, quarter review, attribution | insights_read { surface: "website" / "media_plan" / "media_buyers" / "social_media" / "management_review" / "daily_updates" / "yoy" / "weekend" / "quarter_leads_review" / "attribution" } |
+| Website orders and sales, media plan, media buyers, social (as sales sees it), management review, daily updates, weekend, quarter review, attribution | insights_read { surface: "website" / "media_plan" / "media_buyers" / "social_media" / "management_review" / "daily_updates" / "weekend" / "quarter_leads_review" / "attribution" } |
 | Any other Insights Hub screen, row by row | insights_list_endpoints, then insights_get { endpoint, params: { from, to } } |
 | **Organic social media reach, views, likes, engagement, per platform** | pulse_overview { from, to } |
 | **Published posts and their results** | pulse_list_posts { from, to, sort: "engagement" } |
 | **Scheduled / planned posts, the content calendar, overdue posts** | pulse_calendar { from, to } and pulse_alerts |
 | **Competitors** and anything else on a Mobde3 tab (YouTube, audience, competitors, courses profiles) | pulse_list_endpoints, then pulse_get { endpoint } |
-| Website visits (GA4) | pulse_website |
+| Website visits (GA4) | pulse_website — if it returns no days, say Mobde3 has no GA4 visits recorded for that period (a sync gap to report), and give the website leads and orders from insights_read { surface: "website" } |
 | **Team productivity, an employee's day or right now** | bibo_team_day (the team), bibo_find_employee then bibo_employee_day / bibo_employee_now / bibo_employee_period (one person) |
 | One employee's HR file, attendance, leave | hr_employee_profile; who is in or absent today: hr_attendance_today |
 | **Payroll, recruitment requests and offers, personnel files, performance reviews, KPI scorecards, organization** | qodo_list_endpoints { module: "HR" } then qodo_get on the matching path (**payroll closed or not**: qodo_get /api/hr/payroll/closings → runs[] with period, status and approvedAt — read the month asked and report its status — no run for that month means it has not been closed yet, and that is the answer; /api/hr/payroll for the figures; /api/hr/recruitment/requests for requests) |

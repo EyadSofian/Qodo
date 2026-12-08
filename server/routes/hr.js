@@ -313,7 +313,7 @@ router.put('/employees/:employeeCode/link', requirePermission(PERMISSIONS.HR_MAN
 
 router.get('/access', h(async (req) => ({ access: await hrAccess(req.user) })));
 router.get('/overview', h((req) => hrHome(req.user)));
-router.get('/people', h((req) => peopleDirectory(req.user)));
+router.get('/people', h((req) => peopleDirectory(req.user, { refresh: req.query.refresh === '1' })));
 router.get('/people/search', h((req) => searchPeople(req.user, req.query.q, req.query.limit)));
 
 /**
