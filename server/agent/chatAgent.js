@@ -9,8 +9,8 @@
  * plain yes («موافق», «تمام نفّذ», "yes"). A no, or anything else, declines
  * it; anything else is then answered as a new message.
  *
- * Messages from one person are answered one at a time, in order. One thread
- * per person per day keeps the model's context about today.
+ * Messages from one person are answered one at a time, in order. Each
+ * conversation keeps its own memory, so an old conversation can be picked up again.
  */
 
 import { Command } from '@langchain/langgraph';
@@ -109,11 +109,21 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     });
   }
 
-  /** One turn of the person's day thread: the reply text, and whether it waits for «موافق». */
-  async function turn(user, text) {
+  /**
+   * One turn: the reply text, and whether it waits for «موافق». Each Qodo
+   * Assistant conversation has its own memory (keyed by its id), so going back
+   * to an old conversation picks up where it left off. Without a conversation
+   * (an older standalone chat) it is one thread per person per day.
+   */
+  async function turn(user, text, { conversationId } = {}) {
     const now = nowClock();
-    const { threadEpoch } = await getPrefs(user.id);
-    const config = { configurable: { thread_id: `${user.id}:chat:${now.day}${threadEpoch ? `:${threadEpoch}` : ''}` }, recursionLimit: 40 };
+    let threadId;
+    if (typeof conversationId === 'string' && /^[0-9a-f-]{36}$/i.test(conversationId)) threadId = `${user.id}:chat:c:${conversationId}`;
+    else {
+      const { threadEpoch } = await getPrefs(user.id);
+      threadId = `${user.id}:chat:${now.day}${threadEpoch ? `:${threadEpoch}` : ''}`;
+    }
+    const config = { configurable: { thread_id: threadId }, recursionLimit: 40 };
     const graph = await graphFor(user, now);
     let result;
     if (pendingInterrupt(await graph.getState(config))) {
@@ -151,7 +161,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     const typing = setInterval(() => chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID }), 3000);
     chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID });
     try {
-      const out = await turn(user, text);
+      const out = await turn(user, text, { conversationId });
       await reply(identity, conversationId, out.text, out.pendingAction ? { pendingAction: true } : {});
     } finally {
       clearInterval(typing);
@@ -162,11 +172,11 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
    * For the standalone chat (server/routes/agentBridge.js): the same turn,
    * queued and rate-limited the same way, returned instead of posted.
    */
-  async function bridgeTurn(user, text) {
+  async function bridgeTurn(user, text, options = {}) {
     return enqueue(user.id, async () => {
       if (!text) return { text: 'لسه مش بقدر أقرا الملفات والصور هنا — اكتبلي اللي محتاجه في رسالة.', pendingAction: false };
       if (!allowed(user.id)) return { text: '', template: 'rate_limited', pendingAction: false };
-      return turn(user, text);
+      return turn(user, text, options);
     });
   }
 

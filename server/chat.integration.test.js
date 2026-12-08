@@ -467,6 +467,52 @@ describe('Qodo Chat — tasks and the assistant', { skip: SKIP }, () => {
     assert.equal(summary.body.error, 'ai_not_configured');
   });
 
+  test('«new conversation» starts a conversation of its own, kept in a history that can be reopened', async () => {
+    const assistantOf = async (person) => (await call(person, 'GET', '/bootstrap')).body.conversations.filter((entry) => entry.kind === 'assistant');
+    const [first] = await assistantOf(people.sara);
+    await call(people.sara, 'POST', `/conversations/${first.id}/messages`, { body: 'How did sales do this week?' });
+    await settle(200);
+
+    // A new, empty conversation of its own: nothing of the first comes along.
+    const started = await call(people.sara, 'POST', '/assistant/new', {});
+    assert.equal(started.status, 200);
+    assert.equal(started.body.created, true);
+    const second = started.body.conversationId;
+    assert.notEqual(second, first.id);
+    const fresh = await call(people.sara, 'GET', `/conversations/${second}/messages`);
+    assert.equal(fresh.body.messages.length, 0);
+
+    // The chat list keeps one Qodo Assistant entry: the current one.
+    assert.deepEqual((await assistantOf(people.sara)).map((entry) => entry.id), [second]);
+
+    // Pressing it again before asking anything does not pile up empty conversations.
+    const again = await call(people.sara, 'POST', '/assistant/new', {});
+    assert.equal(again.body.conversationId, second);
+    assert.equal(again.body.created, false);
+
+    // The history lists both, the first titled by its first question.
+    let history = (await call(people.sara, 'GET', '/assistant/conversations')).body.conversations;
+    assert.equal(history.find((entry) => entry.id === first.id)?.title, 'How did sales do this week?');
+    assert.equal(history.find((entry) => entry.id === second)?.current, true);
+
+    // Reopening the first makes it current again, with its messages, and files the second away.
+    await call(people.sara, 'POST', `/conversations/${second}/messages`, { body: 'Who is late today?' });
+    const reopened = await call(people.sara, 'POST', `/assistant/conversations/${first.id}/open`, {});
+    assert.equal(reopened.status, 200);
+    assert.equal(reopened.body.conversationId, first.id);
+    assert.deepEqual((await assistantOf(people.sara)).map((entry) => entry.id), [first.id]);
+    const old = await call(people.sara, 'GET', `/conversations/${first.id}/messages`);
+    assert.ok(old.body.messages.some((entry) => entry.body === 'How did sales do this week?'));
+    history = (await call(people.sara, 'GET', '/assistant/conversations')).body.conversations;
+    assert.equal(history.find((entry) => entry.id === first.id)?.current, true);
+    assert.equal(history.find((entry) => entry.id === second)?.title, 'Who is late today?');
+
+    // Nobody else can list or reopen it.
+    assert.ok(!(await call(people.omar, 'GET', '/assistant/conversations')).body.conversations.some((entry) => entry.id === first.id));
+    assert.equal((await call(people.omar, 'POST', `/assistant/conversations/${second}/open`, {})).status, 404);
+    assert.equal((await call(people.sara, 'POST', '/assistant/conversations/not-an-id/open', {})).status, 404);
+  });
+
   test('a chat-only task can be completed by its assignee from the card', async () => {
     const saved = adapter.createTask;
     adapter.createTask = async () => null;

@@ -77,6 +77,8 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
 
   router.get('/bootstrap', handle((req) => service.bootstrap(me(req))));
   router.post('/assistant/new', handle((req) => newAssistantConversation(me(req))));
+  router.get('/assistant/conversations', handle(async (req) => ({ conversations: await service.assistantConversations(me(req)) })));
+  router.post('/assistant/conversations/:id/open', handle((req) => service.reopenAssistantConversation(me(req), req.params.id)));
   router.get('/unread', handle((req) => service.unreadSummary(me(req))));
   router.get('/presence', handle((req) => ({ online: realtime.onlineIds(me(req).orgId) })));
   router.get('/people', handle(async (req) => {

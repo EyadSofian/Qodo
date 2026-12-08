@@ -17,6 +17,7 @@ import {
   assistantKey,
   directKey,
   parseMentions,
+  plainText,
 } from '../../shared/chat/protocol.js';
 import {
   canAddMembers,
@@ -281,7 +282,9 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
       user.orgId,
       user.id,
     ]);
-    return result.map(listEntry);
+    // Past Qodo Assistant conversations live in the assistant's own history list, not here.
+    const currentAssistant = assistantKey(user.id);
+    return result.filter((row) => row.kind !== 'assistant' || row.direct_key === currentAssistant).map(listEntry);
   }
 
   async function conversationFor(user, conversationId) {
@@ -481,6 +484,91 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
       );
       return conversation.id;
     });
+  }
+
+  /*
+   * Conversations with Qodo Assistant. A person has one *current* one (the
+   * assistant key — where check-ins and «new chat» land, and the one the
+   * conversation list shows) and any number of past ones, kept under
+   * `<assistant key>:past:<id>` so the unique key still holds. «New
+   * conversation» files the current one away and starts an empty one; opening
+   * a past one makes it current again. Each has its own messages and, in the
+   * agent, its own memory.
+   */
+  const pastAssistantKey = (userId, conversationId) => `${assistantKey(userId)}:past:${conversationId}`;
+
+  async function startAssistantConversation(user) {
+    const key = assistantKey(user.id);
+    const current = await db.row(
+      `SELECT c.id, EXISTS (SELECT 1 FROM ${S}.messages m WHERE m.conversation_id = c.id AND m.sender_id = $3 AND m.deleted_at IS NULL) AS used
+         FROM ${S}.conversations c WHERE c.org_id = $1 AND c.direct_key = $2`,
+      [user.orgId, key, user.id]
+    );
+    // Nothing asked yet: the current one already is a new conversation.
+    if (current && !current.used) return { conversationId: current.id, created: false };
+    const conversationId = await db.transaction(async (tx) => {
+      if (current) await tx.query(`UPDATE ${S}.conversations SET direct_key = $2, updated_at = now() WHERE id = $1`, [current.id, pastAssistantKey(user.id, current.id)]);
+      const id = newId();
+      await tx.query(`INSERT INTO ${S}.conversations (id, org_id, kind, direct_key, created_by, title) VALUES ($1, $2, 'assistant', $3, $4, NULL)`, [id, user.orgId, key, ASSISTANT_ID]);
+      await tx.query(`INSERT INTO ${S}.members (conversation_id, user_id, org_id, role) VALUES ($1, $2, $3, 'member') ON CONFLICT DO NOTHING`, [id, user.id, user.orgId]);
+      return id;
+    });
+    if (current) realtime.publish([user.id], 'conversation.removed', { conversationId: current.id });
+    realtime.publish([user.id], 'conversation.updated', { conversationId });
+    return { conversationId, created: true };
+  }
+
+  /** Every conversation this person has had with Qodo Assistant, newest first, titled by its first question. */
+  async function assistantConversations(user) {
+    const key = assistantKey(user.id);
+    const rows = await db.rows(
+      `SELECT c.id, c.created_at, c.last_message_at, c.direct_key = $3 AS current,
+              (SELECT m.body FROM ${S}.messages m
+                WHERE m.conversation_id = c.id AND m.sender_id = $2 AND m.deleted_at IS NULL AND m.kind = 'text'
+                ORDER BY m.seq ASC LIMIT 1) AS first_body
+         FROM ${S}.conversations c
+         JOIN ${S}.members mem ON mem.conversation_id = c.id AND mem.user_id = $2 AND mem.left_at IS NULL
+        WHERE c.org_id = $1 AND c.kind = 'assistant' AND (c.direct_key = $3 OR c.direct_key LIKE $4)
+        ORDER BY COALESCE(c.last_message_at, c.created_at) DESC
+        LIMIT 200`,
+      [user.orgId, user.id, key, `${key}:past:%`]
+    );
+    const directory = new Map((await adapter.directory(user.orgId)).map((person) => [person.id, person.name]));
+    return rows
+      // A past conversation where nothing was asked is not worth listing.
+      .filter((row) => row.current || row.first_body)
+      .map((row) => {
+        const title = row.first_body ? plainText(row.first_body, (id) => directory.get(id) ?? id).replace(/\s+/g, ' ').trim() : '';
+        return {
+          id: row.id,
+          title: title.length > 80 ? `${title.slice(0, 79)}…` : title,
+          current: Boolean(row.current),
+          createdAt: row.created_at,
+          lastMessageAt: row.last_message_at,
+        };
+      });
+  }
+
+  /** Open a past conversation again: it becomes the current one, and the current one is filed away. */
+  async function reopenAssistantConversation(user, conversationId) {
+    if (!isUuid(conversationId)) fail('not_found', 404);
+    const key = assistantKey(user.id);
+    const target = await db.row(
+      `SELECT c.id, c.direct_key FROM ${S}.conversations c
+         JOIN ${S}.members mem ON mem.conversation_id = c.id AND mem.user_id = $3 AND mem.left_at IS NULL
+        WHERE c.org_id = $1 AND c.id = $2 AND c.kind = 'assistant'`,
+      [user.orgId, conversationId, user.id]
+    );
+    if (!target || (target.direct_key !== key && target.direct_key !== pastAssistantKey(user.id, target.id))) fail('not_found', 404);
+    if (target.direct_key === key) return { conversationId: target.id };
+    const current = await db.row(`SELECT id FROM ${S}.conversations WHERE org_id = $1 AND direct_key = $2`, [user.orgId, key]);
+    await db.transaction(async (tx) => {
+      if (current) await tx.query(`UPDATE ${S}.conversations SET direct_key = $2, updated_at = now() WHERE id = $1`, [current.id, pastAssistantKey(user.id, current.id)]);
+      await tx.query(`UPDATE ${S}.conversations SET direct_key = $2, updated_at = now() WHERE id = $1`, [target.id, key]);
+    });
+    if (current) realtime.publish([user.id], 'conversation.removed', { conversationId: current.id });
+    realtime.publish([user.id], 'conversation.updated', { conversationId: target.id });
+    return { conversationId: target.id };
   }
 
   async function assistantConversationOf(user, recipientId) {
@@ -1317,6 +1405,9 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     openDirect,
     ensureAssistantConversation,
     assistantConversationOf,
+    startAssistantConversation,
+    assistantConversations,
+    reopenAssistantConversation,
     createRoom,
     browseChannels,
     joinChannel,

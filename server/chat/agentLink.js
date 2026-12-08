@@ -61,7 +61,7 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     const typing = setInterval(() => chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID }), 3000);
     chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID });
     try {
-      const { body, headers } = await signBridgeRequest(config.secret, { audience: AGENT_BRIDGE_AUDIENCE, email: user.email, payload: { text } });
+      const { body, headers } = await signBridgeRequest(config.secret, { audience: AGENT_BRIDGE_AUDIENCE, email: user.email, payload: { text, conversationId } });
       const response = await fetchImpl(`${config.hub}/api/agent-bridge/turn`, { method: 'POST', headers, body, signal: AbortSignal.timeout(180_000) });
       if (response.status === 404 || response.status === 403) {
         await reply(user, conversationId, notLinkedText(user.email));
