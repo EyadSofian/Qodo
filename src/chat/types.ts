@@ -173,6 +173,8 @@ export interface Capabilities {
   canSpeakAsAssistant: boolean;
   canCreateTasks: boolean;
   ai: { enabled: boolean; provider?: string; model?: string; features: string[] };
+  /** Voice messages to Qodo Assistant (transcribed on the server). */
+  voice?: boolean;
   push: { configured: boolean; publicKey: string | null; managedByHost?: boolean };
   taskSystem: string;
   limits: {

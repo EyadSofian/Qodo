@@ -26,6 +26,7 @@ import { gatewayTools } from '../mcpGateway.js';
 import { RAW_RESULT } from '../mcp.js';
 import { chatTools } from './chatTools.js';
 import { departmentGatewayTools } from './departmentAccess.js';
+import { withAssigneeNotice } from './taskNotice.js';
 import { checkinTools } from './checkinTools.js';
 import { peopleTools } from './people.js';
 
@@ -97,7 +98,8 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   definitions.push(...chatTools(chat));
   definitions.push(...checkinTools());
   definitions.push(...peopleTools());
-  return definitions.map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
+  // A task created for someone else is also announced in their Qodo Assistant chat.
+  return withAssigneeNotice(definitions, { chat, user }).map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
 }
 
 /** How a refusal reads, in a tool's error (so the eval and the logs tell "not yours to see" from "broken"). */

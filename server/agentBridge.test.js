@@ -96,3 +96,25 @@ test('a check-in message is posted only when the workspace signed it, and only t
   assert.equal((await call(link.deliveryRoute, { headers: stranger.headers, body: stranger.body })).status, 404);
   assert.equal(posted.length, 1);
 });
+
+test('the standalone chat names the conversation, passes the answer\'s blocks on, and transcribes through the workspace', async () => {
+  const { chat, posted } = fakeChat();
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url, email: await verifyBridgeRequest(SECRET, { audience: AGENT_BRIDGE_AUDIENCE, authorization: init.headers.Authorization, rawBody: init.body }), body });
+    if (url.endsWith('/transcribe')) return Response.json({ text: 'كام ليد النهارده؟' });
+    return Response.json({ text: 'جالنا 40 ليد.', pendingAction: true, blocks: [{ type: 'stats', items: [{ label: 'الليدز', value: '40' }] }, { type: 'evil', html: '<script>' }] });
+  };
+  const link = createAgentLink({ chat, config: { hub: 'https://qodo.example', secret: SECRET, enabled: true }, fetchImpl, log: { warn() {} } });
+  await link.onAssistantMessage({ user: sara, conversation: { id: 'conv-7' }, message: { senderId: sara.id, body: 'كام ليد؟' } });
+  await settle();
+  assert.equal(calls[0].body.conversationId, 'conv-7', 'each conversation keeps its own memory in the workspace');
+  assert.deepEqual(posted[0].meta.blocks, [{ type: 'stats', items: [{ label: 'الليدز', value: '40' }] }], 'only valid blocks pass');
+
+  const heard = await link.transcribe(sara, Buffer.from('audio-bytes'), 'audio/webm');
+  assert.deepEqual(heard, { text: 'كام ليد النهارده؟' });
+  const transcribe = calls.find((call) => call.url === 'https://qodo.example/api/agent-bridge/transcribe');
+  assert.equal(transcribe.email, sara.email);
+  assert.equal(Buffer.from(transcribe.body.audio, 'base64').toString(), 'audio-bytes');
+});

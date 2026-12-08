@@ -1,0 +1,56 @@
+/**
+ * Voice messages to Qodo Assistant: the recording is transcribed with OpenAI
+ * (gpt-transcribe by default; AGENT_TRANSCRIBE_MODEL changes it) and the words
+ * are sent as the person's message, so the agent acts on them like typed text
+ * — actions still wait for «موافق».
+ *
+ * The audio is not kept: only the transcript is stored, as the message.
+ */
+
+import { agentConfig } from './model.js';
+
+export const VOICE_LIMITS = Object.freeze({ bytes: 10 * 1024 * 1024, seconds: 180 });
+
+/** Words the model should spell as the company does. */
+const VOCABULARY =
+  'محادثة مع مساعد شركة إنجوسوفت (Engosoft) بالعامية المصرية. كلمات متكررة: تاسك، تاسكات، ليد، ليدز، Lost، Won، تارجت، تحصيل، أوردر، ' +
+  'كورس، PMP، CFM، BIM، CMRP، Insights Hub، مبدع، BiBo، Qodo، CRM، Odoo، سيلز، ماركتينج، حملة، كرييتف، أورجانيك، ريتش.';
+
+export function transcriptionConfig(env = process.env) {
+  const agent = agentConfig(env);
+  const apiKey = env.OPENAI_API_KEY || (agent.provider === 'openai' ? agent.apiKey : '');
+  return {
+    enabled: Boolean(apiKey),
+    apiKey,
+    model: String(env.AGENT_TRANSCRIBE_MODEL || 'gpt-transcribe').trim(),
+    baseURL: String(env.AGENT_TRANSCRIBE_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
+  };
+}
+
+const EXTENSIONS = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/m4a': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
+
+/** `{ text }` for one recording. Throws with a short code on failure. */
+export async function transcribeAudio(buffer, mimeType, { fetchImpl = fetch, config = transcriptionConfig() } = {}) {
+  if (!config.enabled) throw Object.assign(new Error('voice_not_configured'), { code: 'voice_not_configured' });
+  if (!buffer?.length) throw Object.assign(new Error('empty_recording'), { code: 'empty_recording' });
+  if (buffer.length > VOICE_LIMITS.bytes) throw Object.assign(new Error('recording_too_long'), { code: 'recording_too_long' });
+  const type = String(mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type }), `voice.${EXTENSIONS[type] ?? 'webm'}`);
+  form.append('model', config.model);
+  form.append('prompt', VOCABULARY);
+  const response = await fetchImpl(`${config.baseURL}/audio/transcriptions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${config.apiKey}` },
+    body: form,
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw Object.assign(new Error(`transcription_failed: HTTP ${response.status} ${detail.slice(0, 200)}`), { code: 'transcription_failed' });
+  }
+  const data = await response.json();
+  const text = String(data?.text ?? '').trim();
+  if (!text) throw Object.assign(new Error('nothing_heard'), { code: 'nothing_heard' });
+  return { text };
+}

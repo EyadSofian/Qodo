@@ -19,7 +19,7 @@ import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { AGENT_BRIDGE_AUDIENCE, keepRawBody, verifyBridgeRequest } from '../chat/bridge.js';
 import { agentConfig } from '../agent/model.js';
 
-export function createAgentBridgeRouter({ turn, reset, log = console }) {
+export function createAgentBridgeRouter({ turn, reset, transcribe, log = console }) {
   const router = Router();
   router.post('/turn', express.json({ limit: '64kb', verify: keepRawBody }), async (req, res) => {
     const email = await verifyBridgeRequest(process.env.SSO_SECRET, {
@@ -49,6 +49,23 @@ export function createAgentBridgeRouter({ turn, reset, log = console }) {
     if (!user || !isActiveUser(user)) return res.status(404).json({ error: 'unknown_user' });
     await reset(user);
     res.json({ ok: true });
+  });
+  // A voice message from the standalone chat: transcribed here, where the OpenAI key is.
+  router.post('/transcribe', express.json({ limit: '15mb', verify: keepRawBody }), async (req, res) => {
+    const email = await verifyBridgeRequest(process.env.SSO_SECRET, { audience: AGENT_BRIDGE_AUDIENCE, authorization: req.get('authorization'), rawBody: req.rawBody });
+    if (!email) return res.status(401).json({ error: 'unauthorized' });
+    const user = await findOne('users', (candidate) => String(candidate.email || '').toLowerCase() === email);
+    if (!user || !isActiveUser(user)) return res.status(404).json({ error: 'unknown_user' });
+    if (hrWorkspaceOnly(user)) return res.status(403).json({ error: 'forbidden' });
+    if (!transcribe) return res.status(503).json({ error: 'voice_not_configured' });
+    const audio = Buffer.from(String(req.body?.audio ?? ''), 'base64');
+    try {
+      res.json(await transcribe(audio, String(req.body?.mimeType ?? '')));
+    } catch (error) {
+      log.warn('[agent] bridge transcription failed —', error?.message);
+      const code = ['empty_recording', 'recording_too_long', 'nothing_heard', 'voice_not_configured'].includes(error?.code) ? error.code : 'transcription_failed';
+      res.status(code === 'transcription_failed' ? 502 : code === 'voice_not_configured' ? 503 : 400).json({ error: code });
+    }
   });
   return router;
 }

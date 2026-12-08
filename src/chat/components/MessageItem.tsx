@@ -29,7 +29,12 @@ import {
   Trash2,
   EyeOff,
   ExternalLink,
+  Mic,
+  ThumbsUp,
+  X as XIcon,
 } from 'lucide-react';
+import { blocksAsText } from '@shared/chat/blocks';
+import { AssistantBlocks, splitAnswer } from './AssistantBlocks';
 import { REACTIONS } from '@shared/chat/protocol';
 import { fileUrl, ChatApiError, chatApi } from '../api';
 import { dateOnly, fileSize, fullStamp, personName, timeOf } from '../format';
@@ -39,6 +44,7 @@ import {
   discardFailed,
   markUnread,
   retrySend,
+  sendMessage,
   setPinned,
   toggleReaction,
   useChat,
@@ -329,9 +335,11 @@ interface Props {
   onReply: (message: Message) => void;
   onEdit: (message: Message) => void;
   onJump: (seq: number, id: string) => void;
+  /** The assistant's latest message is waiting for «موافق»: show the buttons. */
+  actionable?: boolean;
 }
 
-export const MessageItem = memo(function MessageItem({ message, conversation, members, grouped, tail, flash, onReply, onEdit, onJump }: Props) {
+export const MessageItem = memo(function MessageItem({ message, conversation, members, grouped, tail, flash, onReply, onEdit, onJump, actionable }: Props) {
   const { t, lang, openDialog } = useChatContext();
   const me = useChat((state) => state.me);
   const people = useChat((state) => state.people);
@@ -366,13 +374,25 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
     }
   };
 
+  // A reply with cards copies as its words plus the cards' figures as lines.
+  const copyText = () => [preview(message.body), Array.isArray(message.meta.blocks) ? blocksAsText(message.meta.blocks) : ''].filter(Boolean).join('\n\n');
+  const [answering, setAnswering] = useState(false);
+  const answer = async (body: string) => {
+    setAnswering(true);
+    try {
+      await sendMessage(conversation.id, { body });
+    } finally {
+      setAnswering(false);
+    }
+  };
+
   const menuItems = [
     { label: t('reply'), icon: <CornerUpLeft size={14} />, onSelect: () => onReply(message), disabled: deleted || Boolean(message.pending) },
     {
       label: t('copy'),
       icon: <Copy size={14} />,
       onSelect: () => {
-        void navigator.clipboard?.writeText(preview(message.body)).then(() => toast({ title: t('copied'), tone: 'ok' }));
+        void navigator.clipboard?.writeText(copyText()).then(() => toast({ title: t('copied'), tone: 'ok' }));
       },
       disabled: deleted || !message.body,
     },
@@ -474,7 +494,32 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
           {message.meta.template ? (
             <AssistantTemplate message={message} mine={mine} />
           ) : (
-            message.body && <MessageBody body={message.body} rich={fromAssistant} className="text-[14px] leading-relaxed text-qc-text" />
+            <>
+              {message.meta.voice ? (
+                <p className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-qc-muted">
+                  <Mic size={11} />
+                  {t('voiceMessage')}
+                  {typeof (message.meta.voice as { seconds?: number }).seconds === 'number' && (message.meta.voice as { seconds: number }).seconds > 0 && (
+                    <span dir="ltr" className="tabular-nums">· {Math.floor((message.meta.voice as { seconds: number }).seconds / 60)}:{String((message.meta.voice as { seconds: number }).seconds % 60).padStart(2, '0')}</span>
+                  )}
+                </p>
+              ) : null}
+              {fromAssistant && Array.isArray(message.meta.blocks) && message.meta.blocks.length > 0 ? (
+                // The cards and charts sit right after the answer's first line.
+                (() => {
+                  const [first, rest] = splitAnswer(message.body);
+                  return (
+                    <>
+                      {first && <MessageBody body={first} rich className="text-[14px] leading-relaxed text-qc-text" />}
+                      <AssistantBlocks blocks={message.meta.blocks} />
+                      {rest && <MessageBody body={rest} rich className="text-[14px] leading-relaxed text-qc-text" />}
+                    </>
+                  );
+                })()
+              ) : (
+                message.body && <MessageBody body={message.body} rich={fromAssistant} className="text-[14px] leading-relaxed text-qc-text" />
+              )}
+            </>
           )}
           {message.kind === 'task' && (
             <div className={cx(message.body && 'mt-2.5 border-t border-qc-line/70 pt-2.5')}>
@@ -528,6 +573,43 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
       <div className={cx('relative flex min-w-0 flex-col', wide ? 'max-w-[min(420px,88%)]' : 'max-w-[min(620px,78%)]', mine ? 'items-end' : 'items-start')}>
         {showName && <p className="mb-1 max-w-full truncate px-1 text-[11.5px] font-medium text-qc-muted">{senderName}</p>}
         {bubble}
+        {fromAssistant && !deleted && !message.pending && message.kind === 'text' && !message.meta.template && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 px-1">
+            {actionable && (
+              <>
+                <button
+                  type="button"
+                  disabled={answering}
+                  onClick={() => void answer('موافق')}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-qc-primary px-3.5 text-[13px] font-semibold text-qc-on-primary transition-colors hover:bg-qc-primary-strong disabled:opacity-60"
+                >
+                  <ThumbsUp size={14} />
+                  {t('approve')}
+                </button>
+                <button
+                  type="button"
+                  disabled={answering}
+                  onClick={() => void answer('لا')}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-qc-line bg-qc-panel px-3.5 text-[13px] font-semibold text-qc-text transition-colors hover:bg-qc-hover disabled:opacity-60"
+                >
+                  <XIcon size={14} />
+                  {t('decline')}
+                </button>
+              </>
+            )}
+            {message.body && (
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard?.writeText(copyText()).then(() => toast({ title: t('copied'), tone: 'ok' }))}
+                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11.5px] font-medium text-qc-muted transition-colors hover:bg-qc-hover hover:text-qc-text"
+                aria-label={t('copyReply')}
+              >
+                <Copy size={12} />
+                {t('copyReply')}
+              </button>
+            )}
+          </div>
+        )}
         {message.reactions.length > 0 && (
           <div className={cx('relative z-[1] -mt-1.5 flex flex-wrap gap-1 px-2', mine ? 'justify-end' : 'justify-start')}>
             {message.reactions.map((reaction) => {

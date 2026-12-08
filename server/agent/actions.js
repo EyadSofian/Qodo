@@ -5,6 +5,7 @@
  */
 
 import { find } from '../store.js';
+import { DEPARTMENTS } from '../../shared/departments.js';
 
 /** A confirmation card the person can read: who, what, when — not raw JSON. */
 export async function describeActions(actions, lang) {
@@ -22,8 +23,8 @@ export async function describeActions(actions, lang) {
           [ar ? 'المهمة' : 'Task', args.title ?? ''],
           ...(assignees.length ? [[ar ? 'المكلّف' : 'Assignee', assignees[0]]] : []),
           ...(args.dueDate ? [[ar ? 'الاستحقاق' : 'Due', args.dueDate]] : []),
-          ...(args.priority ? [[ar ? 'الأولوية' : 'Priority', args.priority]] : []),
-          ...(args.department ? [[ar ? 'القسم' : 'Department', args.department]] : []),
+          ...(args.priority ? [[ar ? 'الأولوية' : 'Priority', ar ? ({ low: 'منخفضة', normal: 'عادية', high: 'عالية', urgent: 'عاجلة' }[args.priority] ?? args.priority) : args.priority]] : []),
+          ...(args.department ? [[ar ? 'القسم' : 'Department', DEPARTMENTS.find((entry) => entry.id === args.department)?.[ar ? 'ar' : 'en'] ?? args.department]] : []),
         ],
       };
     }

@@ -20,6 +20,7 @@ import { createFileService } from './files.js';
 import { createTaskService } from './tasks.js';
 import { createAi, createProvider } from './ai.js';
 import { createChatRouter } from './router.js';
+import { fail } from './policy.js';
 
 export function createChatModule({
   adapter,
@@ -65,7 +66,31 @@ export function createChatModule({
     return { conversationId, created, agent: Boolean(assistantHandler) };
   }
 
-  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation });
+  /*
+   * Voice messages to Qodo Assistant: the host transcribes (the workspace with
+   * OpenAI, the standalone chat through the workspace), and the words are sent
+   * as the person's own message in their current assistant conversation — so
+   * the assistant answers them like typed text. Only the transcript is kept.
+   */
+  let transcriber = null;
+  hooks.voiceEnabled = () => Boolean(transcriber);
+  async function voiceMessage(user, { audio, mimeType, seconds, clientId }) {
+    if (!transcriber) fail('voice_not_configured', 503);
+    let text;
+    try {
+      ({ text } = await transcriber(user, audio, mimeType));
+    } catch (error) {
+      log.warn('[chat] voice transcription failed —', error?.message);
+      const code = ['empty_recording', 'recording_too_long', 'nothing_heard', 'voice_not_configured'].includes(error?.code) ? error.code : 'transcription_failed';
+      fail(code, code === 'voice_not_configured' ? 503 : code === 'transcription_failed' ? 502 : 400);
+    }
+    const conversationId = await service.ensureAssistantConversation(user);
+    const duration = Math.max(0, Math.min(Math.round(Number(seconds) || 0), 600));
+    const message = await service.sendMessage(user, conversationId, { body: text, clientId }, { meta: { voice: { seconds: duration } } });
+    return { conversationId, message };
+  }
+
+  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation, voiceMessage });
   let sweeper = null;
 
   async function start() {
@@ -95,5 +120,10 @@ export function createChatModule({
     assistantHandler = typeof fn === 'function' ? fn : null;
   }
 
-  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter, setAssistantHandler };
+  /** `fn(user, audioBuffer, mimeType) → Promise<{ text }>`: turns a voice message into words (null turns voice off). */
+  function setTranscriber(fn) {
+    transcriber = typeof fn === 'function' ? fn : null;
+  }
+
+  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter, setAssistantHandler, setTranscriber };
 }

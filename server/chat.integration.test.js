@@ -513,6 +513,38 @@ describe('Qodo Chat — tasks and the assistant', { skip: SKIP }, () => {
     assert.equal((await call(people.sara, 'POST', '/assistant/conversations/not-an-id/open', {})).status, 404);
   });
 
+  test('a voice message is transcribed and sent as the person\'s message to Qodo Assistant', async () => {
+    const voice = (person, audio, headers = {}) =>
+      call(person, 'POST', '/assistant/voice', undefined, { raw: audio, headers: { 'Content-Type': 'audio/webm', 'X-Voice-Seconds': '7', ...headers } });
+
+    // Off until the host gives the chat a transcriber.
+    chat.setTranscriber(null);
+    assert.equal((await call(people.omar, 'GET', '/bootstrap')).body.capabilities.voice, false);
+    assert.equal((await voice(people.omar, Buffer.from('audio'))).status, 503);
+
+    const heard = [];
+    chat.setTranscriber(async (user, audio, mimeType) => {
+      heard.push({ user: user.id, bytes: audio.length, mimeType });
+      return { text: 'مين عنده تاسكات متأخرة؟' };
+    });
+    assert.equal((await call(people.omar, 'GET', '/bootstrap')).body.capabilities.voice, true);
+    const sent = await voice(people.omar, Buffer.from('fake-opus-audio'));
+    assert.equal(sent.status, 200);
+    assert.deepEqual(heard, [{ user: people.omar.id, bytes: 15, mimeType: 'audio/webm' }]);
+    assert.equal(sent.body.message.body, 'مين عنده تاسكات متأخرة؟');
+    assert.equal(sent.body.message.senderId, people.omar.id);
+    assert.deepEqual(sent.body.message.meta.voice, { seconds: 7 });
+    const current = (await call(people.omar, 'GET', '/bootstrap')).body.conversations.find((entry) => entry.kind === 'assistant');
+    assert.equal(sent.body.conversationId, current.id, 'into their current assistant conversation');
+
+    // A failed transcription posts nothing and says why.
+    chat.setTranscriber(async () => { throw Object.assign(new Error('silence'), { code: 'nothing_heard' }); });
+    const silent = await voice(people.omar, Buffer.from('x'));
+    assert.equal(silent.status, 400);
+    assert.equal(silent.body.error, 'nothing_heard');
+    chat.setTranscriber(null);
+  });
+
   test('a chat-only task can be completed by its assignee from the card', async () => {
     const saved = adapter.createTask;
     adapter.createTask = async () => null;
