@@ -95,11 +95,11 @@ async function loadIndex() {
  * `timeoutMs` bounds the wait: a page render will not sit behind a 30-second
  * Odoo, it takes the last good index (or none) and the next render catches up.
  */
-export async function odooEmployeeIndex({ wait = true, timeoutMs = null, allowStale = true } = {}) {
+export async function odooEmployeeIndex({ wait = true, timeoutMs = null, allowStale = true, refresh = false } = {}) {
   if (!odooConfigured()) return null;
   const fresh = (value) => value && Date.now() - value.at < INDEX_TTL_MS;
   const usable = (value) => allowStale || fresh(value) ? value : null;
-  if (fresh(index)) return index;
+  if (fresh(index) && !refresh) return index;
   if (!indexPromise) {
     indexPromise = loadIndex()
       .then((value) => {

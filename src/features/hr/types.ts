@@ -771,6 +771,11 @@ export interface EmployeeSummary {
   documentCompletionRate: number | null;
   totalSalary?: number | null;
   directManager?: string;
+  organizationSource?: 'odoo' | 'hr' | 'unassigned';
+  organizationPath?: string;
+  organizationMismatch?: boolean;
+  hrDepartment?: string;
+  hrSector?: string;
   photoUrl?: string | null;
   location?: string;
   age?: number | null;
@@ -799,7 +804,7 @@ export interface PeopleData {
   /** Everyone (`hr.view`), the caller's Odoo team (`hr.people.team`), or only themselves. */
   scope?: 'all' | 'team' | 'self';
   selfOnly: boolean;
-  odoo?: { connected: boolean; odooOnly: number | null; onLeaveToday: number | null; teamUnlinked?: boolean };
+  odoo?: { connected: boolean; checkedAt?: string | null; refreshCompleted?: boolean; odooOnly: number | null; onLeaveToday: number | null; teamUnlinked?: boolean };
 }
 
 export interface HomeData {

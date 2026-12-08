@@ -34,6 +34,7 @@ import { recruitmentOverview } from './recruitment/desk.js';
 import { performanceOverview } from './performance.js';
 import { PAYROLL_TYPES } from './personnel.js';
 import { attendanceConfigured, attendanceDashboardUrl } from './attendance.js';
+import { peopleOrganization } from '../../shared/hrPeopleOrganization.js';
 
 function rights(user) {
   return {
@@ -94,12 +95,13 @@ export async function hrAccess(user) {
  * the owner asked a manager to see of their own people. Anyone else reads only
  * themselves.
  */
-export async function peopleDirectory(user) {
+export async function peopleDirectory(user, { refresh = false } = {}) {
+  const requestedAt = Date.now();
   const r = rights(user);
   const organizationId = organizationOf(user);
   const [state, index, timeOff] = await Promise.all([
     organizationState(organizationId),
-    odooEmployeeIndex({ timeoutMs: 2500 }),
+    odooEmployeeIndex({ timeoutMs: refresh ? 12000 : 2500, refresh }),
     odooTimeOff({ timeoutMs: 2500 }),
   ]);
   const profiles = [...state.profiles.values()];
@@ -120,15 +122,18 @@ export async function peopleDirectory(user) {
     .filter((profile) => profile.sources.master || profile.sources.payroll)
     .map((profile) => {
       const odoo = resolver.odooFor(profile.employeeCode);
+      const publicOdoo = odoo ? resolver.publicFor(odoo) : null;
       const seat = profile.linkedUserId ? seats.find((row) => row.userId === profile.linkedUserId) : null;
       return {
         ...employeeSummary(profile, r.payroll || inTeamCode(profile.employeeCode)),
-        directManager: profile.directManager,
+        ...peopleOrganization(profile, odoo, index),
+        title: publicOdoo?.jobTitle || profile.title,
+        directManager: publicOdoo?.manager?.name || profile.directManager,
         photoUrl: odoo && knownPhoto(odoo.id) !== false ? photoUrlFor(profile.employeeCode) : null,
         location: odooWorkLocation(odoo) || (seat ? offices.get(seat.officeId)?.zone ?? '' : ''),
         age: ageOn(profile.birthDate, today),
         source: 'hr',
-        odoo: odoo ? resolver.publicFor(odoo) : null,
+        odoo: publicOdoo,
         onLeave: odoo ? leaveToday.get(odoo.id) ?? null : null,
       };
     });
@@ -140,8 +145,7 @@ export async function peopleDirectory(user) {
         employeeCode: code,
         nameEnglish: odoo.name,
         nameArabic: '',
-        department: odoo.department,
-        sector: '',
+        ...peopleOrganization({}, row, index),
         title: odoo.jobTitle,
         hiringDate: odoo.since,
         birthDate: null,
@@ -167,13 +171,16 @@ export async function peopleDirectory(user) {
   employees.sort((left, right) => (left.status === 'active' ? 0 : 1) - (right.status === 'active' ? 0 : 1) || (left.nameArabic || left.nameEnglish).localeCompare(right.nameArabic || right.nameEnglish, 'ar'));
   const counted = r.people ? profiles : team ? visible : null;
   const reachable = (odooId) => r.people || Boolean(team?.odooIds.has(odooId));
+  const analytics = counted ? workforceAnalytics(counted, counted.filter((profile) => profile.insurance?.insuranceNumber)) : null;
   return {
     employees,
-    analytics: counted ? workforceAnalytics(counted, counted.filter((profile) => profile.insurance?.insuranceNumber)) : null,
+    analytics,
     scope: r.people ? 'all' : team ? 'team' : 'self',
     selfOnly: !r.people && !team,
     odoo: {
       connected: Boolean(index),
+      checkedAt: index ? new Date(index.at).toISOString() : null,
+      refreshCompleted: refresh ? Boolean(index && index.at >= requestedAt) : undefined,
       odooOnly: counted ? resolver.odooOnly.filter((row) => reachable(row.id)).length : null,
       onLeaveToday: counted ? [...leaveToday].filter(([odooId, entry]) => reachable(odooId) && !entry.away).length : null,
       // A team scope that found no Odoo employee for this account — the page says so.
@@ -230,8 +237,7 @@ export async function odooOnlyProfile(user, code) {
     employeeCode: resolver.codeFor(row.id),
     nameEnglish: odoo.name,
     nameArabic: '',
-    department: odoo.department,
-    sector: '',
+    ...peopleOrganization({}, row, index),
     title: odoo.jobTitle,
     hiringDate: odoo.since,
     birthDate: null,
