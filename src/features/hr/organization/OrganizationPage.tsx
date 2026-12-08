@@ -5,7 +5,8 @@
  * somebody without HR rights lands straight on it.
  */
 
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
+import { lazyPage } from '../../../lib/lazyPage';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Armchair, ChevronDown, Cloud, Network, Search, UserCheck, UsersRound, UserX } from 'lucide-react';
 import { cx } from '../../../lib/utils';
@@ -20,7 +21,7 @@ import { PillTabs } from '../ui/PillTabs';
 import { OdooDepartments, OdooPeopleChart } from './OdooChart';
 import { EmptyBlock, ErrorBlock, PageSkeleton, Skeleton } from '../ui/states';
 
-const OfficesPlan = lazy(() => import('../../../pages/Offices').then((module) => ({ default: function OfficesPlan() { return <module.Offices embedded />; } })));
+const OfficesPlan = lazyPage(() => import('../../../pages/Offices').then((module) => ({ default: function OfficesPlan() { return <module.Offices embedded />; } })));
 
 const MATCH_BAR: Record<OrgPosition['matchState'], string> = { matched: 'bg-brand-500', vacant: 'bg-warning-500', unmatched: 'bg-danger-500' };
 

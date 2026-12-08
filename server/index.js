@@ -176,12 +176,16 @@ if (fs.existsSync(DIST)) {
         // Hashed bundles are immutable; index.html must never be cached or a
         // deploy leaves people on the old app.
         if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
-        else if (/\.[0-9a-f]{8,}\./.test(filePath)) {
+        else if (/[\\/]assets[\\/]/.test(filePath)) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
       },
     })
   );
+  // A bundle that is not here belongs to an older deploy. Answering with the
+  // app's HTML made the browser fail to load it as a script and blanked the
+  // page; a plain 404 lets the app reload itself into the new version.
+  app.use('/assets', (_req, res) => res.status(404).type('text/plain').send('not_found'));
   app.get('*', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
 } else {
   app.get('*', (_req, res) =>
