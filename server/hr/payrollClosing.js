@@ -9,6 +9,9 @@ import {
   payrollCycle,
   summariseClosing,
   closingAmounts,
+  attendanceTotals,
+  ATTENDANCE_FIELDS,
+  ROW_NUMBERS,
   PAYROLL_POLICY_VERSION,
 } from "../../shared/payrollClosing.js";
 import { HRError, forbidden, notFound } from "./errors.js";
@@ -17,7 +20,17 @@ import { odooTimeOff } from "./odooTimeOff.js";
 import { odooEmployeeIndex } from "./odooPeople.js";
 import { odooResolver } from "./odooHR.js";
 import { existingFields, searchRead } from "../odoo.js";
-import { evaluateAttendance, policyFor } from "./payrollAttendancePolicy.js";
+import {
+  evaluateAttendance,
+  policyFor,
+  judgeWorkedDay,
+  punchMinute,
+} from "./payrollAttendancePolicy.js";
+import {
+  settingsDocument,
+  effectivePayrollSettings,
+  rowSettings,
+} from "./payrollSettings.js";
 import { localDay, addCalendarDays } from "../../shared/recruitment/sla.js";
 import { logActivity } from "../auth.js";
 const COLLECTION = "payrollClosings";
@@ -45,23 +58,29 @@ export async function listPayrollClosings(user) {
           range: s.range,
           employees: s.employees,
           unresolved: s.unresolved,
+          overtimePending: s.overtimePending,
           totals: s.totals,
           updatedAt: s.updatedAt,
           source: s.source,
           approvedAt: s.approvedAt,
+          policyVersion: s.policyVersion,
         };
       }),
     canManage: can(user, PERMISSIONS.HR_MANAGE),
+    policyVersion: PAYROLL_POLICY_VERSION,
   };
 }
-export async function payrollClosing(user, id) {
-  rights(user);
+async function rawClosing(user, id) {
   const r = await findOne(
     COLLECTION,
     (r) => r.id === id && r.organizationId === organizationOf(user),
   );
   if (!r) throw notFound();
-  return summariseClosing(r);
+  return r;
+}
+export async function payrollClosing(user, id) {
+  rights(user);
+  return summariseClosing(await rawClosing(user, id));
 }
 async function historicalTimeOff(range) {
   const existing = await odooTimeOff({ refresh: true, timeoutMs: 12000 });
@@ -113,7 +132,30 @@ async function historicalTimeOff(range) {
     })),
   };
 }
-async function attendanceEvidence(user, profile, range, timeOff, index) {
+
+/** Day states that still need a person before the statement can close. */
+const OPEN_DAY_STATES = new Set(["review", "pending"]);
+
+/** The day as a closing keeps it: the judgment and what an edit needs. */
+function savedDay(d) {
+  const p = d.policy;
+  return {
+    date: d.date,
+    status: p.state,
+    reason: p.reason,
+    lateMinutes: p.lateMinutes,
+    deductionDays: p.deductionDays,
+    shortMinutes: p.shortMinutes,
+    extraMinutes: p.extraMinutes,
+    workedMinutes: p.workedMinutes,
+    newHire: Boolean(p.newHire),
+    basis: p.basis ?? null,
+    first: d.first ?? null,
+    last: d.last ?? null,
+  };
+}
+
+async function attendanceEvidence(user, profile, range, timeOff, index, shift) {
   try {
     const resolver = odooResolver([profile], index);
     const odoo = resolver.odooFor(profile.employeeCode);
@@ -126,8 +168,6 @@ async function attendanceEvidence(user, profile, range, timeOff, index) {
       return {
         days: [],
         issues: ["attendance_missing"],
-        absenceDays: 0,
-        latePenaltyDays: 0,
       };
     const days = data.days.filter(
       (d) => d.date >= range.from && d.date <= range.to,
@@ -141,6 +181,7 @@ async function attendanceEvidence(user, profile, range, timeOff, index) {
         shift_end: data.employee?.shift_end ?? data.shift?.end,
       },
       odoo ?? {},
+      shift,
     );
     const boundary = data.days.find(
       (d) => d.date === addCalendarDays(range.to, 1),
@@ -189,15 +230,6 @@ async function attendanceEvidence(user, profile, range, timeOff, index) {
       )
     )
       issues.push("pending_leave");
-    const unresolved = new Set([
-      "review",
-      "pending",
-      "missing_punch",
-      "short_hours",
-      "early",
-    ]);
-    if (evaluated.days.some((d) => unresolved.has(d.policy.state)))
-      issues.push("attendance_review");
     if (
       profile.hiringDate >= range.from ||
       (profile.resignationDate && profile.resignationDate <= range.to)
@@ -205,32 +237,183 @@ async function attendanceEvidence(user, profile, range, timeOff, index) {
       issues.push("employment_proration");
     return {
       policy,
-      days: evaluated.days.map((d) => ({
-        date: d.date,
-        status: d.policy.state,
-        reason: d.policy.reason,
-        lateMinutes: d.policy.lateMinutes,
-        deductionDays: d.policy.deductionDays,
-        first: d.first,
-        last: d.last,
-      })),
+      days: evaluated.days.map(savedDay),
       issues,
-      absenceDays: evaluated.days.filter((d) => d.policy.state === "absent")
-        .length,
-      latePenaltyDays: evaluated.days.reduce(
-        (s, d) => s + (d.policy.deductionDays ?? 0),
-        0,
-      ),
     };
   } catch {
     return {
       days: [],
       issues: ["attendance_unavailable"],
-      absenceDays: 0,
-      latePenaltyDays: 0,
     };
   }
 }
+
+/**
+ * Recompute what a row takes from its days, after HR's day edits, keeping
+ * every figure HR set by hand (`overrides`).
+ */
+export function deriveRow(row) {
+  const days = row.attendance?.days ?? [];
+  const adjustments = row.dayAdjustments ?? {};
+  const totals = attendanceTotals(days, adjustments);
+  const overrides = row.overrides ?? {};
+  const next = { ...row };
+  for (const key of ATTENDANCE_FIELDS)
+    if (!overrides[key]) next[key] = totals[key];
+  next.missingPunches = totals.missingPunches;
+  next.overtimeSuggestedMinutes = totals.overtimeSuggestedMinutes;
+  if (!overrides.overtimeMinutes)
+    next.overtimeMinutes = totals.overtimeSuggestedMinutes;
+  const open = days.some(
+    (d) => OPEN_DAY_STATES.has(d.status) && !adjustments[d.date]?.waive,
+  );
+  next.issues = [
+    ...(row.issues ?? []).filter((i) => i !== "attendance_review"),
+    ...(open ? ["attendance_review"] : []),
+  ];
+  return next;
+}
+
+function buildRow(p, evidence, effective, range) {
+  const outside =
+    (p.hiringDate && p.hiringDate > range.to) ||
+    (p.resignationDate && p.resignationDate <= range.from);
+  const issues = [...evidence.issues];
+  if (p.status !== "active" && !p.resignationDate)
+    issues.push("employment_status");
+  if (!p.sources.payroll) issues.push("salary_missing");
+  return deriveRow({
+    employeeCode: p.employeeCode,
+    name: p.nameArabic || p.nameEnglish,
+    department: p.department || p.payroll?.department || "",
+    baseSalary:
+      typeof p.payroll?.baseSalary === "number" ? p.payroll.baseSalary : null,
+    payableDays: 30,
+    absenceDays: 0,
+    latePenaltyDays: 0,
+    missingPunchDays: 0,
+    shortMinutes: 0,
+    overtimeMinutes: 0,
+    ...rowSettings(effective),
+    addition: 0,
+    administrativeDeduction: 0,
+    issues,
+    attendance: evidence,
+    dayAdjustments: {},
+    overrides: {},
+    excluded: Boolean(outside),
+    reviewed: Boolean(outside),
+    reason: outside
+      ? "خارج فترة الخدمة وفق تاريخ التعيين أو المغادرة المسجل."
+      : "",
+    manual: false,
+  });
+}
+
+/** Fields HR set by hand on a statement saved before `overrides` existed. */
+function legacyOverrides(row, history = []) {
+  if (row.overrides) return row.overrides;
+  const out = {};
+  for (const h of history)
+    if (h.action === "row_updated" && h.employeeCode === row.employeeCode)
+      for (const key of Object.keys(h.changes ?? {}))
+        if (ROW_NUMBERS.includes(key)) out[key] = true;
+  return out;
+}
+
+/** Re-judge one saved day against HR's punch times. */
+function editedDay(day, adjustment, policy) {
+  const original = day.original ?? day;
+  if (!adjustment?.first || !adjustment?.last)
+    return day.original ? { ...day.original } : day;
+  const first = punchMinute(adjustment.first);
+  const last = punchMinute(adjustment.last);
+  const basis = original.basis ?? {
+    required: policy?.requiredMinutes ?? 480,
+    permission: 0,
+    skipLateness: Boolean(original.newHire || policy?.exemptFromLateness),
+    half: false,
+    rest: ["off", "rest_day_work"].includes(original.status),
+  };
+  const judged = judgeWorkedDay(policy ?? {}, basis, first, last);
+  return {
+    ...original,
+    status: judged.state,
+    reason: judged.reason,
+    lateMinutes: judged.lateMinutes,
+    deductionDays: judged.deductionDays,
+    shortMinutes: judged.shortMinutes,
+    extraMinutes: judged.extraMinutes,
+    workedMinutes: judged.workedMinutes,
+    first: adjustment.first,
+    last: adjustment.last,
+    original,
+  };
+}
+
+function withDayEdits(row) {
+  const adjustments = row.dayAdjustments ?? {};
+  const days = (row.attendance?.days ?? []).map((d) =>
+    adjustments[d.date] || d.original
+      ? editedDay(d, adjustments[d.date], row.attendance.policy)
+      : d,
+  );
+  return { ...row, attendance: { ...row.attendance, days } };
+}
+
+/**
+ * A fresh row from new data, keeping what HR did on the previous one: day
+ * edits, hand-set figures, overtime decision, additions, exclusion and the
+ * note. "Reviewed" survives only when the net did not move.
+ */
+export function carryOver(previous, fresh, history = []) {
+  if (!previous) return fresh;
+  const overrides = legacyOverrides(previous, history);
+  const next = {
+    ...fresh,
+    dayAdjustments: previous.dayAdjustments ?? {},
+    overrides,
+    addition: previous.addition ?? 0,
+    administrativeDeduction: previous.administrativeDeduction ?? 0,
+    reason: previous.reason || fresh.reason,
+    excluded: fresh.excluded || Boolean(previous.excluded),
+    manual: Boolean(previous.manual),
+  };
+  if (previous.overtimeApproved !== undefined)
+    next.overtimeApproved = previous.overtimeApproved;
+  for (const key of Object.keys(overrides))
+    if (ROW_NUMBERS.includes(key) && previous[key] !== undefined)
+      next[key] = previous[key];
+  const result = deriveRow(withDayEdits(next));
+  result.reviewed =
+    Boolean(previous.reviewed) &&
+    closingAmounts(previous).net === closingAmounts(result).net;
+  return result;
+}
+
+async function attendanceSources(range) {
+  const [timeOff, index] = await Promise.all([
+    historicalTimeOff(range).catch(() => null),
+    odooEmployeeIndex({ allowStale: false, timeoutMs: 12000 }).catch(
+      () => null,
+    ),
+  ]);
+  return { timeOff, index };
+}
+
+async function freshRow(user, profile, range, sources, settings) {
+  const effective = effectivePayrollSettings(settings, profile);
+  const evidence = await attendanceEvidence(
+    user,
+    profile,
+    range,
+    sources.timeOff,
+    sources.index,
+    effective.shift,
+  );
+  return buildRow(profile, evidence, effective, range);
+}
+
 export async function createPayrollClosing(user, body) {
   rights(user, true);
   let range;
@@ -251,8 +434,6 @@ export async function createPayrollClosing(user, body) {
       throw new HRError("payroll_closing_locked", 409);
     if (body.revision !== previous.revision)
       throw new HRError("payroll_closing_conflict", 409);
-    if (previous.history.some((h) => h.action === "row_updated"))
-      throw new HRError("payroll_refresh_has_reviews", 409);
   }
   if (org !== DEFAULT_ORGANIZATION_ID)
     throw new HRError("payroll_attendance_org_unavailable", 409);
@@ -264,14 +445,15 @@ export async function createPayrollClosing(user, body) {
     body.sourceImportedAt !== source.importedAt
   )
     throw new HRError("payroll_source_changed", 409);
-  const [timeOff, index] = await Promise.all([
-    historicalTimeOff(range).catch(() => null),
-    odooEmployeeIndex({ allowStale: false, timeoutMs: 12000 }).catch(
-      () => null,
-    ),
+  const [sources, settings] = await Promise.all([
+    attendanceSources(range),
+    settingsDocument(org),
   ]);
   const profiles = [...state.profiles.values()].filter(
     (p) => p.sources.payroll || (p.sources.master && p.status === "active"),
+  );
+  const before = new Map(
+    (previous?.rows ?? []).map((r) => [r.employeeCode, r]),
   );
   const rows = new Array(profiles.length);
   let cursor = 0;
@@ -280,42 +462,12 @@ export async function createPayrollClosing(user, body) {
       while (cursor < profiles.length) {
         const pos = cursor++,
           p = profiles[pos];
-        const evidence = await attendanceEvidence(
-          user,
-          p,
-          range,
-          timeOff,
-          index,
+        const row = await freshRow(user, p, range, sources, settings);
+        rows[pos] = carryOver(
+          before.get(p.employeeCode),
+          row,
+          previous?.history,
         );
-        const outside =
-          (p.hiringDate && p.hiringDate > range.to) ||
-          (p.resignationDate && p.resignationDate <= range.from);
-        const issues = [...evidence.issues];
-        if (p.status !== "active" && !p.resignationDate)
-          issues.push("employment_status");
-        if (!p.sources.payroll) issues.push("salary_missing");
-        rows[pos] = {
-          employeeCode: p.employeeCode,
-          name: p.nameArabic || p.nameEnglish,
-          department: p.department || p.payroll?.department || "",
-          baseSalary:
-            typeof p.payroll?.baseSalary === "number"
-              ? p.payroll.baseSalary
-              : null,
-          payableDays: 30,
-          absenceDays: evidence.absenceDays,
-          latePenaltyDays: evidence.latePenaltyDays,
-          addition: 0,
-          administrativeDeduction: 0,
-          issues,
-          attendance: evidence,
-          excluded: Boolean(outside),
-          reviewed: Boolean(outside),
-          reason: outside
-            ? "خارج فترة الخدمة وفق تاريخ التعيين أو المغادرة المسجل."
-            : "",
-          manual: false,
-        };
       }
     }),
   );
@@ -368,27 +520,108 @@ export async function createPayrollClosing(user, body) {
   });
   return summariseClosing(doc);
 }
+
+const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
+
+function cleanDayEdit(body, row) {
+  const edit = body.day;
+  if (!edit || typeof edit !== "object" || typeof edit.date !== "string")
+    throw new HRError("payroll_value_invalid");
+  const day = row.attendance?.days?.find((d) => d.date === edit.date);
+  if (!day) throw notFound();
+  if (edit.clear === true) return { date: edit.date, value: null };
+  const reason = typeof edit.reason === "string" ? edit.reason.trim() : "";
+  if (!reason) throw new HRError("payroll_reason_required");
+  const value = {
+    waive: edit.waive === true,
+    reason: reason.slice(0, 500),
+  };
+  const first = String(edit.first ?? "").trim();
+  const last = String(edit.last ?? "").trim();
+  if (first || last) {
+    if (!TIME.test(first) || !TIME.test(last))
+      throw new HRError("payroll_punch_invalid");
+    if (punchMinute(last) - punchMinute(first) <= 15)
+      throw new HRError("payroll_punch_invalid");
+    const original = day.original ?? day;
+    if (["leave", "out_of_scope"].includes(original.status))
+      throw new HRError("payroll_day_not_editable");
+    value.first = first;
+    value.last = last;
+  }
+  if (!value.waive && !value.first)
+    throw new HRError("payroll_value_invalid");
+  return { date: edit.date, value };
+}
+
+async function saveRow(user, raw, employeeCode, transform, historyEntry) {
+  const rows = raw.rows.map((r) =>
+    r.employeeCode === employeeCode ? transform(r) : r,
+  );
+  const saved = await (
+    await getStore()
+  ).update(
+    COLLECTION,
+    raw.id,
+    {
+      rows,
+      revision: raw.revision + 1,
+      updatedBy: user.id,
+      history: [
+        ...(raw.history ?? []),
+        {
+          at: new Date().toISOString(),
+          actorId: user.id,
+          employeeCode,
+          ...historyEntry,
+        },
+      ],
+    },
+    raw,
+  );
+  if (!saved) throw new HRError("payroll_closing_conflict", 409);
+  return saved;
+}
+
 export async function updatePayrollClosing(user, id, body) {
   rights(user, true);
-  const current = await payrollClosing(user, id);
-  if (current.status !== "draft")
-    throw new HRError("payroll_closing_locked", 409);
-  if (body.revision !== current.revision)
+  const raw = await rawClosing(user, id);
+  if (raw.status !== "draft") throw new HRError("payroll_closing_locked", 409);
+  if (body.revision !== raw.revision)
     throw new HRError("payroll_closing_conflict", 409);
-  const row = current.rows.find(
+  const stored = raw.rows.find(
     (r) => r.employeeCode === String(body.employeeCode),
   );
-  if (!row) throw notFound();
+  if (!stored) throw notFound();
+  const row = { ...stored, overrides: legacyOverrides(stored, raw.history) };
+
+  if (Object.hasOwn(body, "day")) {
+    const { date, value } = cleanDayEdit(body, row);
+    const before = row.dayAdjustments?.[date] ?? null;
+    const saved = await saveRow(
+      user,
+      raw,
+      row.employeeCode,
+      (r) => {
+        const dayAdjustments = { ...(r.dayAdjustments ?? {}) };
+        if (value)
+          dayAdjustments[date] = {
+            ...value,
+            at: new Date().toISOString(),
+            by: user.id,
+          };
+        else delete dayAdjustments[date];
+        return deriveRow(
+          withDayEdits({ ...r, overrides: row.overrides, dayAdjustments }),
+        );
+      },
+      { action: "day_updated", date, changes: { before, after: value } },
+    );
+    return summariseClosing(saved);
+  }
+
   const patch = {};
-  const numbers = [
-    "baseSalary",
-    "payableDays",
-    "absenceDays",
-    "latePenaltyDays",
-    "addition",
-    "administrativeDeduction",
-  ];
-  for (const key of numbers)
+  for (const key of ROW_NUMBERS)
     if (Object.hasOwn(body, key)) {
       if (
         key === "baseSalary" &&
@@ -412,57 +645,146 @@ export async function updatePayrollClosing(user, id, body) {
         throw new HRError("payroll_value_invalid");
       patch[key] = body[key];
     }
+  if (Object.hasOwn(body, "overtimeApproved")) {
+    if (typeof body.overtimeApproved !== "boolean")
+      throw new HRError("payroll_value_invalid");
+    patch.overtimeApproved = body.overtimeApproved;
+  }
   if (Object.hasOwn(body, "reason")) {
     if (typeof body.reason !== "string")
       throw new HRError("payroll_value_invalid");
     patch.reason = body.reason.trim().slice(0, 2000);
   }
-  if (!Object.keys(patch).length) throw new HRError("payroll_value_invalid");
-  const manual = numbers.some(
-    (key) => Object.hasOwn(patch, key) && patch[key] !== row[key],
+  const reset = Array.isArray(body.reset)
+    ? body.reset.filter((k) =>
+        [...ATTENDANCE_FIELDS, "overtimeMinutes"].includes(k),
+      )
+    : [];
+  if (!Object.keys(patch).length && !reset.length)
+    throw new HRError("payroll_value_invalid");
+  // A figure changes "by hand" when it moves away from what the row holds;
+  // overtime minutes only when they move away from the suggestion.
+  const changed = ROW_NUMBERS.filter(
+    (key) =>
+      Object.hasOwn(patch, key) &&
+      patch[key] !==
+        (key === "overtimeMinutes" ? row.overtimeSuggestedMinutes : row[key]),
+  );
+  const manual = changed.some(
+    (key) => !["medicalInsurance", "socialInsurance"].includes(key),
   );
   if (manual && !patch.reason && !row.reason)
     throw new HRError("payroll_reason_required");
-  const rows = current.rows.map((r) => {
-    const { amounts, problems, ...stored } = r;
-    return r.employeeCode === row.employeeCode
-      ? { ...stored, ...patch, manual: r.manual || manual }
-      : stored;
-  });
-  const raw = await findOne(
-    COLLECTION,
-    (r) => r.id === id && r.organizationId === organizationOf(user),
-  );
-  const saved = await (
-    await getStore()
-  ).update(
-    COLLECTION,
-    id,
-    {
-      rows,
-      revision: current.revision + 1,
-      updatedBy: user.id,
-      history: [
-        ...current.history,
-        {
-          at: new Date().toISOString(),
-          actorId: user.id,
-          action: "row_updated",
-          employeeCode: row.employeeCode,
-          changes: Object.fromEntries(
-            Object.keys(patch).map((k) => [
-              k,
-              { before: row[k], after: patch[k] },
-            ]),
-          ),
-        },
-      ],
+  const overrides = { ...row.overrides };
+  for (const key of changed) overrides[key] = true;
+  for (const key of reset) delete overrides[key];
+  const saved = await saveRow(
+    user,
+    raw,
+    row.employeeCode,
+    (r) => {
+      const next = {
+        ...r,
+        ...patch,
+        overrides,
+        manual: Boolean(r.manual || manual),
+      };
+      return deriveRow(next);
     },
-    { ...raw, revision: current.revision },
+    {
+      action: "row_updated",
+      changes: Object.fromEntries(
+        [...Object.keys(patch), ...reset.map((k) => "reset:" + k)].map((k) => [
+          k,
+          k.startsWith("reset:")
+            ? { before: row[k.slice(6)], after: "calculated" }
+            : { before: row[k], after: patch[k] },
+        ]),
+      ),
+    },
   );
-  if (!saved) throw new HRError("payroll_closing_conflict", 409);
   return summariseClosing(saved);
 }
+
+/** Re-read one person's attendance and settings into an open statement. */
+export async function recalculatePayrollRow(user, id, employeeCode, body) {
+  rights(user, true);
+  const raw = await rawClosing(user, id);
+  if (raw.status !== "draft") throw new HRError("payroll_closing_locked", 409);
+  if (body.revision !== raw.revision)
+    throw new HRError("payroll_closing_conflict", 409);
+  const saved = await recalculateInto(user, raw, String(employeeCode));
+  return summariseClosing(saved);
+}
+
+async function recalculateInto(user, raw, employeeCode) {
+  const previous = raw.rows.find((r) => r.employeeCode === employeeCode);
+  if (!previous) throw notFound();
+  const org = organizationOf(user);
+  const state = await organizationState(org);
+  const profile = state.profiles.get(employeeCode);
+  if (!profile) throw notFound();
+  const [sources, settings] = await Promise.all([
+    attendanceSources(raw.range),
+    settingsDocument(org),
+  ]);
+  const fresh = await freshRow(user, profile, raw.range, sources, settings);
+  return saveRow(
+    user,
+    raw,
+    employeeCode,
+    () => carryOver(previous, fresh, raw.history),
+    { action: "row_recalculated" },
+  );
+}
+
+/**
+ * After HR changes a person's payroll settings, carry the change into every
+ * open statement: insurance and the overtime cap at once; a new shift means
+ * re-reading the person's attendance.
+ */
+export async function applySettingsToDrafts(user, profile, settings, options) {
+  const org = organizationOf(user);
+  const drafts = await find(
+    COLLECTION,
+    (r) =>
+      r.organizationId === org &&
+      r.status === "draft" &&
+      r.rows?.some((row) => row.employeeCode === profile.employeeCode),
+  );
+  const effective = rowSettings(effectivePayrollSettings(settings, profile));
+  const results = [];
+  for (const raw of drafts) {
+    try {
+      if (options?.recalculate)
+        await recalculateInto(user, raw, profile.employeeCode);
+      else
+        await saveRow(
+          user,
+          raw,
+          profile.employeeCode,
+          (r) => {
+            const overrides = legacyOverrides(r, raw.history);
+            const next = { ...r, overrides };
+            for (const [key, value] of Object.entries(effective))
+              if (!overrides[key]) next[key] = value;
+            return deriveRow(next);
+          },
+          { action: "settings_applied" },
+        );
+      results.push({ id: raw.id, period: raw.period, updated: true });
+    } catch (error) {
+      results.push({
+        id: raw.id,
+        period: raw.period,
+        updated: false,
+        error: error?.code ?? "payroll_closing_conflict",
+      });
+    }
+  }
+  return results;
+}
+
 export async function approvePayrollClosing(user, id, body) {
   rights(user, true);
   const current = await payrollClosing(user, id);
@@ -475,10 +797,7 @@ export async function approvePayrollClosing(user, id, body) {
       unresolved: current.unresolved,
     });
   const now = new Date().toISOString();
-  const raw = await findOne(
-    COLLECTION,
-    (r) => r.id === id && r.organizationId === organizationOf(user),
-  );
+  const raw = await rawClosing(user, id);
   const saved = await (
     await getStore()
   ).update(
@@ -496,7 +815,7 @@ export async function approvePayrollClosing(user, id, body) {
         { at: now, actorId: user.id, action: "approved" },
       ],
     },
-    { ...raw, revision: current.revision },
+    raw,
   );
   if (!saved) throw new HRError("payroll_closing_conflict", 409);
   await logActivity({

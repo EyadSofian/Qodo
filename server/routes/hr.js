@@ -18,7 +18,8 @@ import { fail as failWith, handle } from './hrFail.js';
 import recruitmentRoutes from './hrRecruitment.js';
 import { employeeOdoo, hrAccess, hrHome, odooOnlyProfile, organizationOverview, payrollOverview, peopleDirectory } from '../hr/workspace.js';
 import { performanceOverview, reviewFor, saveReview } from '../hr/performance.js';
-import { listPayrollClosings, payrollClosing, createPayrollClosing, updatePayrollClosing, approvePayrollClosing } from '../hr/payrollClosing.js';
+import { listPayrollClosings, payrollClosing, createPayrollClosing, updatePayrollClosing, approvePayrollClosing, recalculatePayrollRow } from '../hr/payrollClosing.js';
+import { payrollSettingsOverview, updatePayrollDefaults, employeePayrollSettings, updateEmployeePayrollSettings } from '../hr/payrollSettings.js';
 import { buildReport, reportsFor } from '../hr/reports.js';
 import { applyRecruitmentWorkbookSnapshot, auditLog, reconciliationView, saveSettings, settingsView } from '../hr/admin.js';
 import { saveRewardRules } from '../hr/recruitment/rewards.js';
@@ -353,6 +354,11 @@ router.post('/payroll/closings', h(req => createPayrollClosing(req.user, req.bod
 router.get('/payroll/closings/:id', h(req => payrollClosing(req.user, req.params.id)));
 router.patch('/payroll/closings/:id', h(req => updatePayrollClosing(req.user, req.params.id, req.body ?? {})));
 router.post('/payroll/closings/:id/approve', h(req => approvePayrollClosing(req.user, req.params.id, req.body ?? {})));
+router.post('/payroll/closings/:id/rows/:employeeCode/recalculate', h(req => recalculatePayrollRow(req.user, req.params.id, req.params.employeeCode, req.body ?? {})));
+router.get('/payroll/settings', h(req => payrollSettingsOverview(req.user)));
+router.put('/payroll/settings', h(req => updatePayrollDefaults(req.user, req.body ?? {})));
+router.get('/payroll/settings/employees/:employeeCode', h(req => employeePayrollSettings(req.user, req.params.employeeCode)));
+router.put('/payroll/settings/employees/:employeeCode', h(req => updateEmployeePayrollSettings(req.user, req.params.employeeCode, req.body ?? {})));
 
 router.get('/organization', h((req) => organizationOverview(req.user)));
 
