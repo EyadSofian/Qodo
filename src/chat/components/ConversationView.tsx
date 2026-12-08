@@ -11,7 +11,7 @@
  */
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, AtSign, Bot, ChevronRight, Hash, Info, ListChecks, ListTodo, Megaphone, MessageSquareText, MoreVertical, Pin, Search, Send, Sparkles, SquarePen, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, AtSign, Bot, ChevronRight, Hash, History, Info, ListChecks, ListTodo, Megaphone, MessageSquareText, MoreVertical, Pin, Search, Send, Sparkles, SquarePen, Users, X } from 'lucide-react';
 import { ASSISTANT_ID } from '@shared/chat/protocol';
 import { ChatApiError, chatApi } from '../api';
 import { conversationName, dayLabel, personName } from '../format';
@@ -21,6 +21,7 @@ import { useChatContext } from '../context';
 import type { Message } from '../types';
 import { Composer } from './Composer';
 import { DetailsPanel } from './DetailsPanel';
+import { AssistantHistory } from './AssistantHistory';
 import { MessageItem, SystemLine } from './MessageItem';
 import { usePlainPreview } from './MessageBody';
 import { Avatar, Button, CountBadge, cx, EmptyState, IconButton, Menu, Spinner, useToast } from './ui';
@@ -94,7 +95,7 @@ function AssistantIntro() {
 }
 
 export function ConversationView({ id, onBack, target }: { id: string; onBack: () => void; target: { seq?: number; messageId?: string | null } | null }) {
-  const { t, lang, openDialog } = useChatContext();
+  const { t, lang, openDialog, openConversation } = useChatContext();
   const toast = useToast();
   const preview = usePlainPreview();
   const conversation = useChat((state) => state.conversations[id]);
@@ -108,7 +109,7 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
   const meId = me?.id ?? '';
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
-  const [panel, setPanel] = useState<null | 'details' | 'pins' | 'search'>(null);
+  const [panel, setPanel] = useState<null | 'details' | 'pins' | 'search' | 'history'>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [failed, setFailed] = useState<string | null>(null);
   const [startingNew, setStartingNew] = useState(false);
@@ -257,8 +258,10 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
   const startNewConversation = async () => {
     setStartingNew(true);
     try {
-      await chatApi.post('/assistant/new');
+      // A conversation of its own: the current one is kept in the history list.
+      const { conversationId } = await chatApi.post<{ conversationId: string }>('/assistant/new');
       stickToBottom.current = true;
+      if (conversationId && conversationId !== id) openConversation(conversationId);
     } catch {
       toast({ title: t('newConversationFailed'), tone: 'error' });
     } finally {
@@ -434,6 +437,11 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
                 <span className="max-sm:hidden">{t('newConversation')}</span>
               </button>
             )}
+            {conversation.kind === 'assistant' && (
+              <IconButton label={t('conversationHistory')} active={panel === 'history'} onClick={() => setPanel(panel === 'history' ? null : 'history')}>
+                <History size={17} />
+              </IconButton>
+            )}
             <IconButton label={t('searchMessages')} active={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
               <Search size={17} />
             </IconButton>
@@ -568,7 +576,8 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
         />
       </section>
 
-      {panel && (
+      {panel === 'history' && <AssistantHistory openId={id} version={items.length} onClose={() => setPanel(null)} onNew={() => void startNewConversation()} starting={startingNew} />}
+      {panel && panel !== 'history' && (
         <DetailsPanel
           id={id}
           mode={panel}

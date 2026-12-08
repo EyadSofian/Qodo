@@ -34,7 +34,9 @@ export function createAgentBridgeRouter({ turn, reset, log = console }) {
     if (hrWorkspaceOnly(user)) return res.status(403).json({ error: 'forbidden' });
     const text = String(req.body?.text ?? '').trim().slice(0, 8000);
     try {
-      res.json(await turn(user, text));
+      // The standalone chat names the conversation, so each keeps its own memory.
+      const conversationId = typeof req.body?.conversationId === 'string' ? req.body.conversationId.slice(0, 64) : undefined;
+      res.json(await turn(user, text, { conversationId }));
     } catch (error) {
       log.warn('[agent] bridge turn failed —', error?.message);
       res.status(502).json({ error: 'agent_failed' });
