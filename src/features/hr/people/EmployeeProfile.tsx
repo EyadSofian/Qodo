@@ -29,6 +29,7 @@ import { EmptyBlock, ErrorBlock, PageSkeleton } from '../ui/states';
 import { PillTabs } from '../ui/PillTabs';
 import { AttendanceFigures, AttendancePanel, AttendanceToday, TodayChip, useEmployeeAttendance } from '../attendance/EmployeeAttendance';
 import { presetRange } from '../attendance/model';
+import { EmployeePayrollSettings } from '../payroll/EmployeePayrollSettings';
 
 type EditSection = 'master' | 'payroll' | 'insurance' | 'bank';
 type ProfileTab = 'overview' | 'attendance' | 'leave' | 'records' | 'payroll';
@@ -492,6 +493,11 @@ export function EmployeeProfile() {
                   ))}
                 </dl>
               ) : <EmptyBlock title={t('لا يوجد سجل راتب لهذا الكود', 'No payroll row for this code')} />}
+            </Section>
+          )}
+          {canPayroll && !odooOnly && (
+            <Section icon={Fingerprint} title={t('إعدادات الرواتب: الشيفت والتأمينات', 'Payroll settings: shift and insurance')}>
+              <EmployeePayrollSettings employeeCode={employee.employeeCode} lang={lang} />
             </Section>
           )}
           {showsPayroll && !odooOnly && (

@@ -7,7 +7,11 @@ import { Card, SectionTitle } from "../ui/primitives";
 import type { Run, Row } from "./payrollTypes";
 import { PayrollStatement } from "./PayrollStatement";
 import { payrollMoney, payrollMonth } from "./payrollPresentation";
-import { payrollCycle } from "@shared/payrollClosing";
+import {
+  payrollCycle,
+  PAYROLL_POLICY_VERSION,
+} from "@shared/payrollClosing";
+import { DayTable, OvertimeDecision, PayrollDefaultsForm } from "./PayrollAdjustments";
 
 const labels: Record<string, string> = {
   unpaid_leave_review: "إجازة بدون راتب تحتاج تسوية",
@@ -56,6 +60,7 @@ const attendanceLabels: Record<string, string> = {
   early: "انصراف مبكر",
   short_hours: "ساعات ناقصة",
   missing_punch: "بصمة ناقصة",
+  rest_day_work: "شغل في يوم راحة",
   review: "يحتاج مراجعة",
   pending: "بيانات غير مكتملة",
   out_of_scope: "خارج الفترة",
@@ -96,6 +101,8 @@ const friendly: Record<string, string> = {
   payroll_source_changed: "ملف الرواتب اتغير؛ حدّث الصفحة وراجع المصدر الجديد.",
   payroll_source_missing: "ارفع بيانات الرواتب أولًا.",
   payroll_confirmation_required: "أكد مصدر الأساسي ولائحة الحضور.",
+  payroll_punch_invalid: "اكتب وقت دخول وخروج صحيح (الخروج بعد الدخول).",
+  payroll_day_not_editable: "اليوم ده إجازة أو خارج فترة الخدمة؛ استخدم إلغاء الخصم أو مراجعة الصف.",
 };
 export function PayrollClosing({
   canManage,
@@ -126,13 +133,17 @@ export function PayrollClosing({
   useEffect(() => {
     setConfirmed(false);
   }, [sourceName, sourceStamp]);
-  const call = async (action: () => Promise<Run>) => {
+  const call = async (action: () => Promise<Run>, keepOpen?: string) => {
     setBusy(true);
     setError("");
     try {
       const next = await action();
       setRun(next);
-      setEdit(null);
+      setEdit(
+        keepOpen
+          ? (next.rows.find((r) => r.employeeCode === keepOpen) ?? null)
+          : null,
+      );
       setApproving(false);
       await reload();
     } catch (e) {
@@ -183,11 +194,21 @@ export function PayrollClosing({
       "أيام الاستحقاق",
       "أيام الغياب",
       "جزاء التأخير بالأيام",
+      "مرات نسيان البصمة",
+      "أيام خصم البصمة",
+      "دقائق نقص الساعات",
+      "الإضافي المقترح بالدقائق",
+      "الإضافي المعتمد بالدقائق",
       "خصم الغياب",
       "خصم التأخير",
+      "خصم البصمة",
+      "خصم نقص الساعات",
+      "قيمة الإضافي",
+      "التأمين الطبي",
+      "التأمين الاجتماعي",
       "زيادة",
       "خصم إداري",
-      "صافي الأساسي",
+      "الصافي",
       "مستبعد",
       "سبب المراجعة",
       "ملاحظات",
@@ -200,8 +221,18 @@ export function PayrollClosing({
       r.payableDays,
       r.absenceDays,
       r.latePenaltyDays,
+      r.missingPunches ?? 0,
+      r.missingPunchDays ?? 0,
+      r.shortMinutes ?? 0,
+      r.overtimeSuggestedMinutes ?? 0,
+      r.overtimeApproved ? (r.overtimeMinutes ?? 0) : 0,
       r.amounts.absence,
       r.amounts.lateness,
+      r.amounts.missingPunch ?? 0,
+      r.amounts.shortHours ?? 0,
+      r.amounts.overtime ?? 0,
+      r.amounts.medical ?? 0,
+      r.amounts.social ?? 0,
       r.addition,
       r.administrativeDeduction,
       r.excluded ? "" : r.amounts.net,
@@ -219,7 +250,7 @@ export function PayrollClosing({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `basic-payroll-${run.period}-${run.status}.csv`;
+    a.download = `payroll-${run.period}-${run.status}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -367,10 +398,11 @@ export function PayrollClosing({
             </div>
             <p className="text-xs leading-6 text-ink-muted">
               {t(
-                "دورة ٢٠–١٩ على أساس ٣٠ يومًا. سماح ١٥ دقيقة؛ من ١٦–٣٠ ربع يوم، ومن ٣١ نصف يوم. الاستثناءات تحتاج مراجعة موثقة.",
-                "20–19 cycle, 30-day basis. 15-minute grace; 16–30 minutes: quarter day; 31+: half day. Exceptions require documented review.",
+                "دورة ٢٠–١٩ على أساس ٣٠ يومًا، والساعة = الأساسي ÷ ٣٠ ÷ ٨. التأخير: سماح ١٥ دقيقة؛ ١٦–٣٠ ربع يوم، ٣١+ نصف يوم. نسيان البصمة: الأولى سماح وبعدها نص يوم لكل مرة. نقص الساعات بالدقيقة. الإضافي بساعة ونص ويحتاج موافقة، وآخره الحد الأقصى. الموظف الجديد في أول دورة ملوش خصم بصمة أو ساعات.",
+                "20–19 cycle, 30-day basis; an hour is base ÷ 30 ÷ 8. Lateness: 15-minute grace; 16–30 quarter day, 31+ half day. Forgotten punch: first free, then half a day each. Short hours by the minute. Overtime at 1.5× needs approval and stops at the cap. New starters' first cycle: no punch or hours deductions.",
               )}
             </p>
+            <PayrollDefaultsForm lang={lang} />
             <label className="flex gap-2 text-sm">
               <input
                 type="checkbox"
@@ -400,9 +432,7 @@ export function PayrollClosing({
                 : t("مسودة للمراجعة", "Draft for review")}
             </h3>
             <div className="flex gap-2">
-              {canManage &&
-                run.status === "draft" &&
-                !run.history.some((h) => h.action === "row_updated") && (
+              {canManage && run.status === "draft" && (
                   <button
                     className="btn-ghost btn-sm"
                     disabled={busy || !confirmed || period !== run.period}
@@ -422,7 +452,7 @@ export function PayrollClosing({
                   >
                     {t("إعادة سحب البيانات", "Refresh draft data")}
                   </button>
-                )}
+              )}
               <button className="btn-ghost btn-sm" onClick={download}>
                 {t("تصدير CSV", "Export CSV")}
               </button>
@@ -437,26 +467,50 @@ export function PayrollClosing({
               )}
             </div>
           </div>
+          {run.status === "draft" &&
+            run.policyVersion !== PAYROLL_POLICY_VERSION && (
+              <div
+                role="status"
+                className="rounded-xl border border-warning-300 bg-warning-50 p-3 text-sm leading-7 text-warning-900"
+              >
+                {t(
+                  "الكشف ده اتحسب بالقواعد القديمة (من غير البصمة الناقصة ونقص الساعات والإضافي والتأمينات). علّم تأكيد المصدر في «بدء شهر جديد» واضغط «إعادة سحب البيانات» — تعديلاتك ومراجعاتك بتفضل زي ما هي.",
+                  "This draft was calculated with the old rules. Confirm the source under “Start a new month”, then press “Refresh draft data” — your edits and reviews are kept.",
+                )}
+              </div>
+            )}
           <p className="text-xs text-ink-muted">
             {t("المصدر المحفوظ", "Saved source")}: {run.source.fileName} ·{" "}
             {run.range.from} → {run.range.to} · EGP
           </p>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {[
               [
                 t("استحقاق الأساسي", "Basic entitlement"),
                 payrollMoney(run.totals.gross, lang),
               ],
               [
-                t("الزيادات", "Additions"),
-                payrollMoney(run.totals.addition, lang),
+                t("الإضافي والزيادات", "Overtime & additions"),
+                payrollMoney(
+                  (run.totals.overtime ?? 0) + run.totals.addition,
+                  lang,
+                ),
               ],
               [
-                t("إجمالي الخصومات", "Total deductions"),
+                t("الخصومات", "Deductions"),
                 payrollMoney(
                   (run.totals.absence ?? 0) +
                     (run.totals.lateness ?? 0) +
+                    (run.totals.missingPunch ?? 0) +
+                    (run.totals.shortHours ?? 0) +
                     run.totals.administrative,
+                  lang,
+                ),
+              ],
+              [
+                t("التأمينات", "Insurance"),
+                payrollMoney(
+                  (run.totals.medical ?? 0) + (run.totals.social ?? 0),
                   lang,
                 ),
               ],
@@ -471,15 +525,15 @@ export function PayrollClosing({
                 key={name}
                 className={
                   "rounded-xl p-4 " +
-                  (i === 3
-                    ? "bg-[#00168F] text-white"
+                  (i === 4
+                    ? "col-span-2 bg-[#00168F] text-white md:col-span-1"
                     : "bg-neutral-50 text-ink")
                 }
               >
                 <span
                   className={
                     "block text-xs " +
-                    (i === 3 ? "text-white/80" : "text-ink-muted")
+                    (i === 4 ? "text-white/80" : "text-ink-muted")
                   }
                 >
                   {name}
@@ -494,6 +548,15 @@ export function PayrollClosing({
             {run.employees} {t("موظفًا داخل المسير", "included employees")} ·{" "}
             {run.excluded} {t("مستبعدين", "excluded")} · {run.unresolved}{" "}
             {t("صفوف تحتاج مراجعة", "rows to review")}
+            {run.overtimePending ? (
+              <>
+                {" · "}
+                <b className="text-warning-800">
+                  {run.overtimePending}{" "}
+                  {t("إضافي مقترح بانتظار الموافقة", "overtime awaiting approval")}
+                </b>
+              </>
+            ) : null}
           </p>
           {approving && (
             <div className="space-y-2 rounded-xl border border-warning-300 bg-warning-50 p-4">
@@ -541,7 +604,7 @@ export function PayrollClosing({
             onChange={(e) => setQ(e.target.value)}
           />
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-sm">
+            <table className="w-full min-w-[960px] text-sm">
               <caption className="sr-only">
                 {t("كشف رواتب", "Payroll statement")}{" "}
                 {payrollMonth(run.period, lang)}
@@ -551,8 +614,9 @@ export function PayrollClosing({
                   {[
                     t("الموظف", "Employee"),
                     t("استحقاق الأساسي", "Basic entitlement"),
-                    t("الزيادات", "Additions"),
+                    t("الإضافي والزيادات", "Overtime & additions"),
                     t("الخصومات", "Deductions"),
+                    t("التأمينات", "Insurance"),
                     t("صافي المستحق", "Net entitlement"),
                     t("حالة المراجعة", "Review status"),
                   ].map((h) => (
@@ -598,7 +662,17 @@ export function PayrollClosing({
                       <td className="p-3 tabular-nums">
                         {r.excluded
                           ? "—"
-                          : payrollMoney(r.amounts.addition, lang)}
+                          : payrollMoney(
+                              (r.amounts.overtime ?? 0) + r.amounts.addition,
+                              lang,
+                            )}
+                        {!r.excluded && r.overtimePending && (
+                          <small className="mt-1 block font-semibold text-warning-800">
+                            {t("إضافي مقترح", "Suggested")}{" "}
+                            {Math.round(((r.overtimeSuggestedMinutes ?? 0) / 60) * 10) / 10}{" "}
+                            {t("س", "h")}
+                          </small>
+                        )}
                       </td>
                       <td className="p-3 tabular-nums">
                         {r.excluded
@@ -606,7 +680,17 @@ export function PayrollClosing({
                           : payrollMoney(
                               (r.amounts.absence ?? 0) +
                                 (r.amounts.lateness ?? 0) +
-                                r.administrativeDeduction,
+                                (r.amounts.missingPunch ?? 0) +
+                                (r.amounts.shortHours ?? 0) +
+                                r.amounts.administrative,
+                              lang,
+                            )}
+                      </td>
+                      <td className="p-3 tabular-nums">
+                        {r.excluded
+                          ? "—"
+                          : payrollMoney(
+                              (r.amounts.medical ?? 0) + (r.amounts.social ?? 0),
                               lang,
                             )}
                       </td>
@@ -651,6 +735,11 @@ export function PayrollClosing({
                   run={run}
                   lang={lang}
                 />
+                {error && (
+                  <p role="alert" className="rounded-lg bg-danger-50 p-3 text-sm text-danger-700">
+                    {error}
+                  </p>
+                )}
                 {edit.problems.length > 0 && (
                   <div className="rounded-xl bg-warning-50 p-3 text-sm text-warning-900">
                     <b>{t("مطلوب قبل اعتماد المبلغ:", "Before approval:")}</b>{" "}
@@ -660,6 +749,23 @@ export function PayrollClosing({
                 <p className="text-sm text-warning-700">
                   {edit.issues.map((i) => label(i)).join(" · ")}
                 </p>
+                <OvertimeDecision
+                  key={"ot-" + run.revision}
+                  row={run.rows.find((r) => r.employeeCode === edit.employeeCode)!}
+                  canEdit={canManage && run.status === "draft"}
+                  busy={busy}
+                  lang={lang}
+                  onSave={(body) =>
+                    void call(
+                      () =>
+                        api.patch<Run>(
+                          "/hr/payroll/closings/" + encodeURIComponent(run.id),
+                          { revision: run.revision, employeeCode: edit.employeeCode, ...body },
+                        ),
+                      edit.employeeCode,
+                    )
+                  }
+                />
                 {canManage && run.status === "draft" && (
                   <details className="rounded-xl border border-surface-line p-4">
                     <summary className="cursor-pointer font-semibold text-ink">
@@ -688,6 +794,22 @@ export function PayrollClosing({
                             t("جزاء التأخير بالأيام", "Late penalty days"),
                           ],
                           [
+                            "missingPunchDays",
+                            t("أيام خصم البصمة", "Forgotten punch days"),
+                          ],
+                          [
+                            "shortMinutes",
+                            t("دقائق نقص الساعات", "Short minutes"),
+                          ],
+                          [
+                            "medicalInsurance",
+                            t("التأمين الطبي EGP", "Medical insurance EGP"),
+                          ],
+                          [
+                            "socialInsurance",
+                            t("التأمين الاجتماعي EGP", "Social insurance EGP"),
+                          ],
+                          [
                             "addition",
                             t("زيادة يدوية EGP", "Manual addition EGP"),
                           ],
@@ -707,7 +829,7 @@ export function PayrollClosing({
                               value={
                                 edit[key as keyof Row] === null
                                   ? ""
-                                  : String(edit[key as keyof Row])
+                                  : String(edit[key as keyof Row] ?? 0)
                               }
                               disabled={
                                 !canManage || run.status !== "draft" || busy
@@ -787,6 +909,10 @@ export function PayrollClosing({
                                     payableDays: edit.payableDays,
                                     absenceDays: edit.absenceDays,
                                     latePenaltyDays: edit.latePenaltyDays,
+                                    missingPunchDays: edit.missingPunchDays ?? 0,
+                                    shortMinutes: edit.shortMinutes ?? 0,
+                                    medicalInsurance: edit.medicalInsurance ?? 0,
+                                    socialInsurance: edit.socialInsurance ?? 0,
                                     addition: edit.addition,
                                     administrativeDeduction:
                                       edit.administrativeDeduction,
@@ -811,44 +937,40 @@ export function PayrollClosing({
                     </div>
                   </details>
                 )}
-                <details>
-                  <summary>
-                    {t("تفاصيل الحضور المحفوظة", "Saved attendance evidence")}
-                  </summary>
-                  <div className="max-h-72 overflow-auto">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr>
-                          <th>{t("اليوم", "Date")}</th>
-                          <th>{t("الحالة", "Status")}</th>
-                          <th>{t("الدخول", "In")}</th>
-                          <th>{t("الخروج", "Out")}</th>
-                          <th>{t("التأخير بالدقائق", "Late minutes")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {edit.attendance.days.map((d) => (
-                          <tr key={d.date}>
-                            <td>{d.date}</td>
-                            <td>
-                              {lang === "ar"
-                                ? (attendanceLabels[d.status] ?? d.status)
-                                : d.status}{" "}
-                              {d.reason
-                                ? lang === "ar"
-                                  ? (attendanceLabels[d.reason] ?? d.reason)
-                                  : d.reason
-                                : ""}
-                            </td>
-                            <td>{d.first}</td>
-                            <td>{d.last}</td>
-                            <td>{d.lateMinutes ?? "—"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
+                <DayTable
+                  key={"days-" + run.revision}
+                  row={run.rows.find((r) => r.employeeCode === edit.employeeCode)!}
+                  canEdit={canManage && run.status === "draft"}
+                  busy={busy}
+                  lang={lang}
+                  statusLabel={(key) =>
+                    lang === "ar" ? (attendanceLabels[key] ?? key) : key
+                  }
+                  onSaveDay={(day) =>
+                    void call(
+                      () =>
+                        api.patch<Run>(
+                          "/hr/payroll/closings/" + encodeURIComponent(run.id),
+                          { revision: run.revision, employeeCode: edit.employeeCode, day },
+                        ),
+                      edit.employeeCode,
+                    )
+                  }
+                  onRecalculate={() =>
+                    void call(
+                      () =>
+                        api.post<Run>(
+                          "/hr/payroll/closings/" +
+                            encodeURIComponent(run.id) +
+                            "/rows/" +
+                            encodeURIComponent(edit.employeeCode) +
+                            "/recalculate",
+                          { revision: run.revision },
+                        ),
+                      edit.employeeCode,
+                    )
+                  }
+                />
               </section>
             </Modal>
           )}
@@ -865,10 +987,13 @@ export function PayrollClosing({
                         created: "إنشاء المسودة",
                         refreshed: "إعادة سحب البيانات",
                         row_updated: "مراجعة موظف",
+                        day_updated: "تعديل يوم",
+                        row_recalculated: "إعادة حساب موظف",
+                        settings_applied: "تطبيق إعدادات الموظف",
                         approved: "اعتماد الإقفال",
                       }[h.action] ?? h.action)
                     : h.action}{" "}
-                  · {h.employeeCode ?? ""}
+                  · {h.employeeCode ?? ""} {h.date ?? ""}
                 </li>
               ))}
             </ul>

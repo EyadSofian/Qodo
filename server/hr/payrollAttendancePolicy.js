@@ -157,7 +157,36 @@ function departmentPlan(department) {
   return null;
 }
 
-export function policyFor(department, profile = {}, roster = {}, odoo = {}) {
+/**
+ * HR's own shift for one person (payroll settings): it replaces the
+ * department plan, so the start, length and rest days are exactly HR's.
+ */
+function shiftOverride(override) {
+  if (!override) return null;
+  const start = clock(override.shiftStart);
+  if (start === null) return null;
+  const end = clock(override.shiftEnd);
+  const length =
+    end === null ? REQUIRED : end > start ? end - start : end + 1440 - start;
+  const restDays = Array.isArray(override.restDays)
+    ? [...new Set(override.restDays.map(Number))].filter(
+        (day) => Number.isInteger(day) && day >= 0 && day <= 6,
+      )
+    : [FRIDAY, SATURDAY];
+  return {
+    start,
+    required: length >= 4 * 60 && length <= 12 * 60 ? length : REQUIRED,
+    restDays,
+  };
+}
+
+export function policyFor(
+  department,
+  profile = {},
+  roster = {},
+  odoo = {},
+  override = null,
+) {
   const name =
     profile.department ||
     (Array.isArray(odoo.department_id) ? odoo.department_id[1] : "") ||
@@ -198,6 +227,24 @@ export function policyFor(department, profile = {}, roster = {}, odoo = {}) {
   const inactive =
     ["inactive", "resigned", "terminated"].includes(profile.status) ||
     odoo.active === false;
+  const own = shiftOverride(override);
+  if (own)
+    return {
+      department: name,
+      plan: "fixed",
+      shiftSource: "payroll_settings",
+      exempt: Boolean(exempt),
+      exemptFromLateness,
+      inactive,
+      hiredOn: newHire,
+      departedOn: departed,
+      requiredMinutes: own.required,
+      graceMinutes: GRACE,
+      start: own.start,
+      latestStart: own.start,
+      restDays: own.restDays,
+      issues: [],
+    };
   const issues = [];
   if (!plan) issues.push("unknown_department");
   const sectorPlan = departmentPlan(profile.sector);
@@ -213,6 +260,7 @@ export function policyFor(department, profile = {}, roster = {}, odoo = {}) {
     inactive,
     hiredOn: newHire,
     departedOn: departed,
+    shiftSource: "department",
     requiredMinutes: REQUIRED,
     graceMinutes: GRACE,
     start:
@@ -333,18 +381,23 @@ function judgeDay(
 ) {
   const date = day.date;
   const cycle = attendanceCycle(date);
+  const required = policy.requiredMinutes ?? REQUIRED;
   const rests = policy.restDays?.includes(
     new Date(`${date}T12:00Z`).getUTCDay(),
   );
   const first = punches[0];
   const last = punches.length > 1 ? punches.at(-1) : null;
   const worked = last ? Math.round(last.minute - first.minute) : null;
+  // HR: a new starter's first cycle carries no punch or hours deduction.
+  const newHire = Boolean(policy.hiredOn && policy.hiredOn >= cycle.from);
   const result = {
     state: "review",
     reason: null,
     punches,
+    newHire,
+    basis: null,
     workedMinutes: worked,
-    requiredMinutes: REQUIRED,
+    requiredMinutes: required,
     permissionMinutes: null,
     lateMinutes: null,
     earlyMinutes: null,
@@ -390,13 +443,25 @@ function judgeDay(
   if (dayOff && !half && !dayOff.hours && dayOff.days >= 1) {
     return mark("leave", dayOff.kind, { requiredMinutes: 0 });
   }
-  if (rests) return mark("off", "weekly_rest", { requiredMinutes: 0 });
+  if (rests) {
+    // Work on a rest day is overtime, offered to HR for approval.
+    if (last && worked > 15 && !current && !awaitingSync)
+      return mark("rest_day_work", "weekly_rest", {
+        requiredMinutes: 0,
+        extraMinutes: worked,
+        basis: { rest: true },
+      });
+    return mark("off", "weekly_rest", {
+      requiredMinutes: 0,
+      basis: { rest: true },
+    });
+  }
   if (day.type === "holiday") return mark("review", "detected_holiday");
   if (exceptions.some((leave) => leave.kind === "remote"))
     return mark("remote", "approved_remote");
   if (policy.issues.length) return mark("review", policy.issues[0]);
   if (half && ["annual", "holiday"].includes(dayOff.kind))
-    result.requiredMinutes = REQUIRED / 2;
+    result.requiredMinutes = required / 2;
   else if (dayOff) return mark("review", "partial_leave");
 
   const permissionDay = permissions.get(date);
@@ -417,11 +482,20 @@ function judgeDay(
     if (permissionDay.invalidUnit) return mark("review", "permission_units");
   }
   result.permissionMinutes = permission;
-  const skipLateness =
+  const skipLateness = Boolean(
     permission > 0 ||
-    (half && dayOff.kind === "annual") ||
-    policy.exemptFromLateness ||
-    (policy.hiredOn && policy.hiredOn >= cycle.from);
+      (half && dayOff.kind === "annual") ||
+      policy.exemptFromLateness ||
+      newHire,
+  );
+  // What HR's punch edit for this day is judged against.
+  result.basis = {
+    required: result.requiredMinutes,
+    permission,
+    skipLateness,
+    half: Boolean(half),
+    rest: false,
+  };
   const late =
     !first || skipLateness
       ? 0
@@ -453,28 +527,86 @@ function judgeDay(
       ? mark("missing_punch")
       : mark("review", "time_off_unavailable");
 
-  const short = Math.max(0, result.requiredMinutes - worked - permission);
-  const extra = Math.max(0, worked + permission - result.requiredMinutes);
+  const judged = judgeWorkedDay(policy, result.basis, first.minute, last.minute);
+  const { state, reason, ...details } = judged;
+  if (
+    !timeOffKnown &&
+    (details.shortMinutes || details.lateMinutes || details.earlyMinutes)
+  )
+    return mark("review", "time_off_unavailable", details);
+  return mark(state, reason, details);
+}
+
+/**
+ * Judge a day with two punches — the normal path, and HR's punch edit on a
+ * closing (`basis` is the day's saved required minutes, permission and
+ * lateness exemption). Minutes count from midnight; overnight is +1440.
+ */
+export function judgeWorkedDay(policy, basis, firstMinute, lastMinute) {
+  const worked = Math.round(lastMinute - firstMinute);
+  if (basis.rest)
+    return {
+      state: "rest_day_work",
+      reason: "weekly_rest",
+      workedMinutes: worked,
+      extraMinutes: worked,
+      requiredMinutes: 0,
+      lateMinutes: null,
+      shortMinutes: null,
+      earlyMinutes: null,
+      deductionDays: null,
+    };
+  const required = basis.required ?? policy.requiredMinutes ?? REQUIRED;
+  const permission = basis.permission ?? 0;
+  const late = basis.skipLateness
+    ? 0
+    : policy.latestStart === null || policy.latestStart === undefined
+      ? null
+      : firstMinute > policy.latestStart + GRACE
+        ? Math.ceil(firstMinute - policy.latestStart)
+        : 0;
+  const short = Math.max(0, required - worked - permission);
+  const extra = Math.max(0, worked + permission - required);
   const early =
-    policy.plan === "fixed" && policy.start !== null && !permission && !half
-      ? Math.max(0, Math.ceil(policy.start + REQUIRED - last.minute))
+    policy.plan === "fixed" &&
+    policy.start !== null &&
+    policy.start !== undefined &&
+    !permission &&
+    !basis.half
+      ? Math.max(
+          0,
+          Math.ceil(
+            policy.start + (policy.requiredMinutes ?? REQUIRED) - lastMinute,
+          ),
+        )
       : null;
   const details = {
+    workedMinutes: worked,
+    requiredMinutes: required,
     shortMinutes: short,
     extraMinutes: extra,
     lateMinutes: late,
     earlyMinutes: early,
+    deductionDays: null,
   };
-  if (!timeOffKnown && (short || late || early))
-    return mark("review", "time_off_unavailable", details);
-  if (late === null) return mark("review", "shift_required", details);
+  if (late === null)
+    return { state: "review", reason: "shift_required", ...details };
   if (late)
-    return mark("late", null, {
+    return {
+      state: "late",
+      reason: null,
       ...details,
       deductionDays: late <= 30 ? 0.25 : 0.5,
-    });
-  if (short) return mark("short_hours", null, details);
-  return mark(early ? "early" : "compliant", null, details);
+    };
+  if (short) return { state: "short_hours", reason: null, ...details };
+  return { state: early ? "early" : "compliant", reason: null, ...details };
+}
+
+/** "HH:MM" on a workday → minutes; before 04:00 belongs to the night before. */
+export function punchMinute(value) {
+  const minute = clock(value);
+  if (minute === null) return null;
+  return minute < DAY_START ? minute + 1440 : minute;
 }
 
 export function evaluateAttendance({

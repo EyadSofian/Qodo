@@ -467,7 +467,9 @@ test('monthly basic payroll is permission-scoped, reviewed, revisioned and locke
   assert.equal((await patch({employeeCode:'611',baseSalary:9000})).status,400);
   for(const row of run.rows){const updated=await patch({employeeCode:row.employeeCode,baseSalary:9000,payableDays:30,absenceDays:2,latePenaltyDays:0.25,addition:0,administrativeDeduction:0,reviewed:true,reason:'Checked approved attendance evidence',excluded:row.employeeCode!=='611'});assert.equal(updated.status,200,JSON.stringify(updated.data));run=updated.data;}
   assert.equal(run.unresolved,0);assert.equal(run.totals.net,8325);
-  const refreshReviewed=await request(path,{method:'POST',cookie:adminCookie,body:{period:'2026-11',sourceConfirmed:true,policyConfirmed:true,sourceFileName:source.fileName,sourceImportedAt:source.importedAt,refresh:true,revision:run.revision}});assert.equal(refreshReviewed.status,409);assert.equal(refreshReviewed.data.error,'payroll_refresh_has_reviews');
+  const refreshReviewed=await request(path,{method:'POST',cookie:adminCookie,body:{period:'2026-11',sourceConfirmed:true,policyConfirmed:true,sourceFileName:source.fileName,sourceImportedAt:source.importedAt,refresh:true,revision:run.revision}});assert.equal(refreshReviewed.status,200,JSON.stringify(refreshReviewed.data));
+  // A refresh keeps HR's review: hand-set figures, notes and the reviewed mark when the net is unchanged.
+  run=refreshReviewed.data;assert.equal(run.history.at(-1).action,'refreshed');assert.equal(run.unresolved,0);assert.equal(run.totals.net,8325);
   assert.equal((await request(endpoint,{method:'PATCH',cookie:adminCookie,body:{revision:1,employeeCode:'611',reason:'stale'}})).status,409);
   assert.equal((await request(endpoint,{cookie:reader})).status,200);
   // A member without payroll rights cannot use even an exact run ID.
@@ -477,4 +479,30 @@ test('monthly basic payroll is permission-scoped, reviewed, revisioned and locke
   const approved=await request(endpoint+'/approve',{method:'POST',cookie:adminCookie,body:{revision:run.revision}});
   assert.equal(approved.status,200,JSON.stringify(approved.data));assert.equal(approved.data.status,'approved');assert.equal(approved.data.lockedTotals.net,8325);
   assert.equal((await request(endpoint,{method:'PATCH',cookie:adminCookie,body:{revision:approved.data.revision,employeeCode:'611',absenceDays:0,reason:'edit'}})).status,409);
+});
+
+test('payroll settings: payroll readers see them, managers change them, and open statements follow', async () => {
+  const reader=await login('payroll-reader@test.local','PayrollRead123!');
+  assert.equal((await request('/hr/payroll/settings',{cookie:employeeCookie})).status,403);
+  const overview=await request('/hr/payroll/settings',{cookie:reader});
+  assert.equal(overview.status,200);
+  assert.deepEqual([overview.data.defaults.medicalAmount,overview.data.defaults.socialAmount,overview.data.defaults.overtimeCap],[367,297,1000]);
+  assert.equal((await request('/hr/payroll/settings',{method:'PUT',cookie:reader,body:{revision:0,overtimeCap:900}})).status,403);
+  const {data:{source}}=await request('/hr/payroll',{cookie:adminCookie});
+  const october=await request('/hr/payroll/closings',{method:'POST',cookie:adminCookie,body:{period:'2026-10',sourceConfirmed:true,policyConfirmed:true,sourceFileName:source.fileName,sourceImportedAt:source.importedAt}});
+  assert.equal(october.status,200,JSON.stringify(october.data));
+  const before=october.data.rows.find(r=>r.employeeCode==='611');
+  assert.equal(before.medicalInsurance,0);
+  const employee=await request('/hr/payroll/settings/employees/611',{cookie:reader});
+  assert.equal(employee.status,200);assert.equal(employee.data.effective.medical.enabled,false);
+  assert.equal((await request('/hr/payroll/settings/employees/611',{method:'PUT',cookie:reader,body:{revision:employee.data.revision,medical:{enabled:true}}})).status,403);
+  assert.equal((await request('/hr/payroll/settings/employees/611',{method:'PUT',cookie:adminCookie,body:{revision:employee.data.revision,shift:{shiftStart:'25:00',restDays:[5]}}})).status,400);
+  const saved=await request('/hr/payroll/settings/employees/611',{method:'PUT',cookie:adminCookie,body:{revision:employee.data.revision,medical:{enabled:true}}});
+  assert.equal(saved.status,200,JSON.stringify(saved.data));
+  assert.equal(saved.data.effective.medical.enabled,true);assert.equal(saved.data.effective.medical.amount,367);
+  assert(saved.data.drafts.some(d=>d.period==='2026-10'&&d.updated));
+  const after=(await request('/hr/payroll/closings/'+encodeURIComponent(october.data.id),{cookie:reader})).data.rows.find(r=>r.employeeCode==='611');
+  assert.equal(after.medicalInsurance,367);assert.equal(after.amounts.medical,367);
+  // A stale revision never overwrites someone else's change.
+  assert.equal((await request('/hr/payroll/settings/employees/611',{method:'PUT',cookie:adminCookie,body:{revision:employee.data.revision,medical:null}})).status,409);
 });

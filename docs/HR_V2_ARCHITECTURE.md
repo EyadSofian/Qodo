@@ -543,25 +543,71 @@ balances and requests; never pay, bank or ID numbers) and
 `hr_attendance_today` (who is in, late, absent, on leave, not yet in, per
 department). Both run as the MCP account through the routes above.
 
-### Basic monthly payroll closing
+### Monthly payroll closing
 
 `/hr/payroll` includes a monthly closing desk. `/api/hr/payroll/closings` stores one
 organization-scoped draft per salary month in `payrollClosings`. It snapshots
-`baseSalary` (EGP), its workbook provenance, attendance evidence, and the policy
-version. Neither total salary nor KPI entitlement contributes to basic pay.
-A November closing covers 20 October through 19 November, with a 30-day divisor.
+`baseSalary` (EGP), its workbook provenance, attendance evidence day by day, and
+the policy version. Neither total salary nor KPI entitlement contributes to pay.
+A November closing covers 20 October through 19 November, with a 30-day divisor;
+an hour is base ÷ 30 ÷ 8.
+
+HR's rules (decided 2026-12-08, policy `hr-rules-2026-12-v1`, money in
+`shared/payrollClosing.js`, day judgment in `server/hr/payrollAttendancePolicy.js`):
+
+- Absence: one day each. Lateness: 15-minute grace, 16–30 minutes a quarter
+  day, 31+ half a day.
+- Forgotten punch (one punch, or two within 15 minutes): the first in the cycle
+  is free, every other one is half a day.
+- Short hours: minutes short of the required time (8 hours, or the length of
+  HR's own shift for the person), by the minute at the hour rate. On a late day only the minutes beyond the lateness count (the band
+  already prices the lateness).
+- New starters (hired on or after the cycle's 20th): no lateness, punch or
+  short-hours deduction in that cycle. Absence still counts.
+- Overtime: daily time past the shift when 30 minutes or more, plus every
+  worked minute on a rest day (`rest_day_work`), summed and rounded down to
+  half hours. It is only a suggestion: it enters the net only after HR approves
+  it on the row (`overtimeApproved`, optionally changing the hours with a
+  reason), at 1.5× the hour rate, never above the monthly cap (1000 EGP, for
+  everyone). Pending suggestions are counted but do not block approval.
+- Insurance: medical (default 367) and social (default 297) are deductions per
+  person. Social is on for people with an insurance number in the uploaded
+  insurance file, medical is off, until HR decides otherwise.
+
+Per-person payroll settings live in `payrollSettings` (one document per
+organization, revisioned): own shift (start, end, rest days — replaces the
+department plan, so lateness counts from that start and the shift length is the
+required time), medical and social (on/off/amount), and the company defaults
+(insurance amounts, overtime cap). They survive workbook re-uploads. Routes:
+`GET/PUT /api/hr/payroll/settings`, `GET/PUT
+/api/hr/payroll/settings/employees/:code` (read `hr.payroll`, change
+`hr.payroll` + `hr.manage`). Saving a person's settings carries insurance into
+every open draft at once; a new shift re-reads that person's attendance.
+The profile's Pay tab edits them.
+
+HR edits on a draft row (PATCH with `revision`): any figure by hand (kept in
+`overrides`, so data refreshes do not overwrite it; `reset` returns attendance
+figures to the calculation), the overtime decision, and a day
+(`day: {date, first, last, waive, reason}` — add the missing punch and the day
+is re-judged against its saved basis, or remove that day's deduction; a reason
+is required; `clear: true` restores the device record). `POST
+…/rows/:code/recalculate` re-reads one person. Refreshing a draft re-reads
+everyone and keeps HR's day edits, hand-set figures, overtime decision,
+additions, exclusion and note; "reviewed" survives only where the net did not
+move.
 
 Payroll permission is required for reads and CSV export; changes and approval
 also require HR management. Approval requires every included employee to be
 reviewed, missing inputs to be resolved, and exceptions/overrides/exclusions to
 carry reasons. Missing attendance and leave data stay unresolved, never an
-inferred zero absence. Late penalties use the company grace and quarter/half-day
-bands; punch loss, short hours, partial/unknown leave, employment proration and
-pending requests are flagged for human review. No overtime, insurance, tax,
-loan or KPI deduction is inferred in this first phase.
+inferred zero absence. Days still in `review` or `pending` (unless their
+deduction was removed) keep the row unresolved; forgotten punches, short hours
+and early leaving are now priced, not left for review. No tax, loan or KPI
+deduction is inferred.
 
 Row updates and approval use revisions plus compare-and-swap. Approval stores
 locked monetary amounts and totals, locks mutation, and records its actor and
 time. This approves a statement only; it does not execute payroll transfers.
 Drafts and approved statements can be exported locally as UTF-8 CSV, including
-review reasons and unresolved source warnings.
+every deduction, overtime, insurance, review reasons and unresolved source
+warnings.

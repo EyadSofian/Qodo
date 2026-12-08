@@ -17,9 +17,25 @@ export function PayrollStatement({
   const cash = (value: number | null) => payrollMoney(value, lang);
   const divisor = run.range.divisor;
   const rate = row.baseSalary === null ? null : row.baseSalary / divisor;
-  const absenceDates = row.attendance.days.filter((d) => d.status === "absent");
+  const hourRate = rate === null ? null : rate / 8;
+  const adjustments = row.dayAdjustments ?? {};
+  const absenceDates = row.attendance.days.filter(
+    (d) => d.status === "absent" && !adjustments[d.date]?.waive,
+  );
   const lateDates = row.attendance.days.filter((d) => d.status === "late");
   const known = rate !== null;
+  const minutesFormula = (
+    minutes: number,
+    result: number | null,
+    factor = 1,
+  ) =>
+    known
+      ? `${n(row.baseSalary!)} ÷ ${n(divisor)} ÷ ${n(8)} × ${n(minutes / 60)} ${t("ساعة", "h")}${factor !== 1 ? ` × ${n(factor)}` : ""} = ${cash(result)}`
+      : t("الأساسي غير محدد.", "Basic salary is missing.");
+  const missingPunches = row.missingPunches ?? 0;
+  const overtimeMinutes = row.overtimeMinutes ?? 0;
+  const suggested = row.overtimeSuggestedMinutes ?? 0;
+  const cap = row.overtimeCap ?? 1000;
   const formula = (days: number, result: number | null) =>
     known
       ? `${n(row.baseSalary!)} ÷ ${n(divisor)} × ${n(days)} = ${cash(result)}`
@@ -27,23 +43,94 @@ export function PayrollStatement({
           "الأساسي غير محدد؛ الحساب يحتاج مراجعة.",
           "Basic salary is missing; review required.",
         );
-  const items = [
+  const items: Array<{
+    label: string;
+    value: number | null;
+    formula: string;
+    sign: string;
+    ltr?: boolean;
+    always?: boolean;
+  }> = [
     {
+      ltr: true,
+      always: true,
       label: t("استحقاق الأساسي", "Basic entitlement"),
       value: row.amounts.gross,
       formula: formula(row.payableDays, row.amounts.gross),
       sign: "+",
     },
     {
+      ltr: true,
+      always: true,
       label: t("خصم الغياب", "Absence deduction"),
       value: row.amounts.absence,
       formula: formula(row.absenceDays, row.amounts.absence),
       sign: "−",
     },
     {
+      ltr: true,
+      always: true,
       label: t("خصم التأخير", "Lateness deduction"),
       value: row.amounts.lateness,
       formula: formula(row.latePenaltyDays, row.amounts.lateness),
+      sign: "−",
+    },
+    {
+      label: t("خصم نسيان البصمة", "Forgotten punch deduction"),
+      value: row.amounts.missingPunch ?? 0,
+      formula:
+        missingPunches === 0
+          ? t("لا توجد بصمة ناقصة.", "No forgotten punch.")
+          : t(
+              `نسيان البصمة ${n(missingPunches)} ${missingPunches === 1 ? "مرة" : "مرات"}؛ الأولى سماح والباقي نص يوم لكل مرة = ${n(row.missingPunchDays ?? 0)} يوم. `,
+              `${n(missingPunches)} forgotten punches; the first is free, each other is half a day = ${n(row.missingPunchDays ?? 0)} days. `,
+            ) + (known ? formula(row.missingPunchDays ?? 0, row.amounts.missingPunch ?? 0) : ""),
+      sign: "−",
+    },
+    {
+      label: t("خصم عدم اكتمال الساعات", "Short hours deduction"),
+      value: row.amounts.shortHours ?? 0,
+      formula:
+        (row.shortMinutes ?? 0) === 0
+          ? t("الساعات مكتملة.", "Hours complete.")
+          : `${t(`${n(row.shortMinutes ?? 0)} دقيقة ناقصة: `, `${n(row.shortMinutes ?? 0)} minutes short: `)}${minutesFormula(row.shortMinutes ?? 0, row.amounts.shortHours ?? 0)}`,
+      sign: "−",
+    },
+    {
+      always: suggested > 0,
+      label: t("الإضافي", "Overtime"),
+      value: row.amounts.overtime ?? 0,
+      formula: row.overtimeApproved
+        ? `${minutesFormula(overtimeMinutes, row.amounts.overtime ?? 0, 1.5)}${row.amounts.overtimeCapped ? t(` — الحد الأقصى ${n(cap)} ج.م`, ` — capped at ${n(cap)} EGP`) : ""}`
+        : suggested > 0
+          ? row.overtimeApproved === false
+            ? t(
+                `مقترح ${n(suggested / 60)} ساعة — مرفوض.`,
+                `${n(suggested / 60)} h suggested — rejected.`,
+              )
+            : t(
+                `مقترح ${n(suggested / 60)} ساعة — بانتظار موافقة HR، ولا يدخل الصافي قبلها.`,
+                `${n(suggested / 60)} h suggested — waiting for HR approval; not in the net until approved.`,
+              )
+          : t("لا يوجد إضافي.", "No overtime."),
+      sign: "+",
+    },
+    {
+      label: t("التأمين الطبي", "Medical insurance"),
+      value: row.amounts.medical ?? 0,
+      formula:
+        (row.medicalInsurance ?? 0) > 0
+          ? t("حسب إعدادات الموظف.", "From the employee's settings.")
+          : t("غير مشترك.", "Not enrolled."),
+      sign: "−",
+    },
+    {
+      label: t("التأمين الاجتماعي", "Social insurance"),
+      value: row.amounts.social ?? 0,
+      formula:
+        (row.socialInsurance ?? 0) > 0
+          ? t("حسب إعدادات الموظف.", "From the employee's settings.")
+          : t("غير مشترك.", "Not enrolled."),
       sign: "−",
     },
     {
@@ -120,12 +207,16 @@ export function PayrollStatement({
               )}
         </p>
       </div>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
           [t("الأساسي الشهري", "Monthly base"), cash(row.baseSalary)],
           [
             t("قيمة اليوم", "Daily rate"),
             known ? `${n(rate!, 4)} ${t("ج.م", "EGP")}` : "—",
+          ],
+          [
+            t("قيمة الساعة", "Hourly rate"),
+            hourRate !== null ? `${n(hourRate, 4)} ${t("ج.م", "EGP")}` : "—",
           ],
           [
             t("أيام الاستحقاق", "Payable days"),
@@ -152,7 +243,7 @@ export function PayrollStatement({
               {t("إزاي اتحسب الراتب؟", "How was this amount calculated?")}
             </h4>
             <div className="divide-y divide-surface-line rounded-xl border border-surface-line">
-              {items.map((item) => (
+              {items.filter((item) => item.always || item.value !== 0).map((item) => (
                 <div
                   key={item.label}
                   className="flex flex-wrap items-start justify-between gap-3 p-3"
@@ -161,13 +252,7 @@ export function PayrollStatement({
                     <p className="font-semibold">{item.label}</p>
                     <p
                       className="mt-1 text-xs leading-6 text-ink-muted"
-                      dir={
-                        known &&
-                        item.label !== items[3].label &&
-                        item.label !== items[4].label
-                          ? "ltr"
-                          : undefined
-                      }
+                      dir={known && item.ltr ? "ltr" : undefined}
                     >
                       {item.formula}
                     </p>
@@ -187,14 +272,19 @@ export function PayrollStatement({
               <div className="bg-neutral-50 p-4">
                 <p className="text-xs text-ink-muted">
                   {t(
-                    "الاستحقاق + الزيادات − الغياب − التأخير − الخصم الإداري",
-                    "Entitlement + additions − absence − lateness − administrative deduction",
+                    "الاستحقاق + الإضافي + الزيادات − الغياب − التأخير − البصمة − نقص الساعات − التأمينات − الخصم الإداري",
+                    "Entitlement + overtime + additions − absence − lateness − punches − short hours − insurance − administrative",
                   )}
                 </p>
                 <p dir="ltr" className="mt-2 text-sm font-bold tabular-nums">
-                  {cash(row.amounts.gross)} + {cash(row.amounts.addition)} −{" "}
-                  {cash(row.amounts.absence)} − {cash(row.amounts.lateness)} −{" "}
-                  {cash(row.amounts.administrative)} = {cash(row.amounts.net)}
+                  {cash(row.amounts.gross)} + {cash(row.amounts.overtime ?? 0)} +{" "}
+                  {cash(row.amounts.addition)} − {cash(row.amounts.absence)} −{" "}
+                  {cash(row.amounts.lateness)} −{" "}
+                  {cash(row.amounts.missingPunch ?? 0)} −{" "}
+                  {cash(row.amounts.shortHours ?? 0)} −{" "}
+                  {cash((row.amounts.medical ?? 0) + (row.amounts.social ?? 0))}{" "}
+                  − {cash(row.amounts.administrative)} ={" "}
+                  {cash(row.amounts.net)}
                 </p>
               </div>
             </div>
