@@ -329,6 +329,26 @@ export async function punchesToday({ refresh = false } = {}) {
   return { day, people };
 }
 
+/**
+ * Days at work per fingerprint code over a range, for the system itself (the
+ * sales KPI divides talk time by them), not for a person: no permission check,
+ * and only the code, name, job title, department and the count. A day counts
+ * when the service judged the person at work (`PRESENT_STATUSES`), today's
+ * one-punch "in" included. `null` when the service is not configured.
+ */
+export async function presenceByCode(range) {
+  if (!attendanceConfigured()) return null;
+  const data = await upstream('/dashboard/api/employees', range);
+  return (data?.employees ?? []).map((row) => ({
+    code: comparableCode(row.code),
+    name: String(row.name ?? ''),
+    title: String(row.title ?? ''),
+    department: String(row.department ?? ''),
+    active: row.active !== false,
+    presentDays: (Array.isArray(row.strip) ? row.strip : []).filter(([, status]) => PRESENT_STATUSES.has(status)).length,
+  }));
+}
+
 /** Every tracked employee in the range, with their strip reconciled against time off. */
 export async function attendanceEmployees(user, range = {}) {
   requireWide(user);

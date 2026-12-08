@@ -43,6 +43,7 @@ const FALLBACKS = {
   pulse_calendar: 'Try pulse_get { endpoint: "/api/calendar-posts" } (see pulse_list_endpoints).',
   bibo_team_day: 'Try bibo_find_employee then bibo_employee_day for the people you care about.',
   hr_attendance_today: 'Try qodo_get { endpoint: "/api/hr/attendance" }.',
+  sales_kpi: 'Try qodo_get { endpoint: "/api/kpi/sales", params: { month } }; for the raw figures insights_get { endpoint: "/api/teams" }.',
   hr_employee_profile: 'Try qodo_get { endpoint: "/api/hr/people/search", params: { q } } to find the code first.',
   project_health: 'Try qodo_get on /api/projects.',
   list_projects: 'Try qodo_get on /api/projects.',

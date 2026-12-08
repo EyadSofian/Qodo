@@ -56,6 +56,9 @@ export const COLLECTIONS = [
   // are stored; the grade is derived on read, so a corrected band never leaves
   // stale scores behind.
   'kpiScorecards',
+  // HR's role overrides for the live sales KPI (server/salesKpi.js): who is a
+  // sales admin, who leads which team. The KPI itself is derived on read.
+  'salesKpiSettings',
   'payrollClosings',
   'payrollSettings',
   // HR V2 — recruitment operations live here, not in a workbook payload. The

@@ -38,6 +38,7 @@ const TOOL_LABELS = {
   qodo_get: { ar: 'بيقرا البيانات', en: 'Reading the data' },
   hr_employee_profile: { ar: 'بيفتح ملف الموظف', en: 'Opening the employee profile' },
   hr_attendance_today: { ar: 'بيشوف الحضور', en: 'Checking attendance' },
+  sales_kpi: { ar: 'بيحسب KPI السيلز', en: 'Working out the sales KPI' },
   chat_list_conversations: { ar: 'بيشوف المحادثات', en: 'Listing chats' },
   chat_read_conversation: { ar: 'بيقرا المحادثة', en: 'Reading the chat' },
   chat_send_message: { ar: 'بيبعت الرسالة', en: 'Sending the message' },
