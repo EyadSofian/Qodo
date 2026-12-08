@@ -259,7 +259,7 @@ export function assignmentFor(task, userId) {
  * it falls back to whoever filed it, so a task nobody owns is never stuck.
  */
 export function isDoer(user, task) {
-  if (!user || !task) return false;
+  if (!user || !task || user.role === 'viewer') return false;
   const owners = assigneesOf(task);
   if (owners.length > 0) return owners.includes(user.id);
   return task.createdBy === user.id || canAssignWork(user);
@@ -290,7 +290,7 @@ export function assignmentReady(task, user) {
 }
 
 export function canRespondToAssignment(user, task) {
-  if (!user || !isAssignee(user, task)) return false;
+  if (!user || user.role === 'viewer' || !isAssignee(user, task)) return false;
   const state = taskState(task);
   if (state !== 'assigned' && state !== 'working') return false;
   const mine = assignmentFor(task, user.id);
