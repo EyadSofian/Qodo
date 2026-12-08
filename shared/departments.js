@@ -301,9 +301,10 @@ export const DEPARTMENTS = [
     ],
   },
   {
+    // Keep the existing key so saved tasks and team memberships stay linked.
     id: 'training',
-    ar: 'التدريب',
-    en: 'Training',
+    ar: 'e-learning',
+    en: 'e-learning',
     color: '#0046FF',
     icon: 'calendar',
     stages: [
