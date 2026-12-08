@@ -68,7 +68,7 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
     >
       <div className="w-full max-w-sm">
         <div className="mb-7 flex flex-col items-center text-center">
-          <img src="/chat-icon.svg" alt="" className="h-16 w-16 rounded-[22%]" />
+          <img src="/mosaed-icon.svg" alt="" className="h-16 w-16 rounded-[22%]" />
           <h1 className="mt-4 text-[22px] font-bold text-qc-text">{t('appName')}</h1>
           <p className="mt-1 text-[13.5px] text-qc-muted">{orgName}</p>
         </div>
@@ -208,7 +208,7 @@ function InstallBanner({ lang }: { lang: 'ar' | 'en' }) {
   return (
     <div className="qc-root shrink-0 bg-qc-bg px-3 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
       <div className="qc-float flex items-center gap-3 rounded-2xl bg-qc-panel p-3">
-        <img src="/chat-icon.svg" alt="" className="h-10 w-10 shrink-0 rounded-[22%]" />
+        <img src="/mosaed-icon.svg" alt="" className="h-10 w-10 shrink-0 rounded-[22%]" />
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] font-bold text-qc-text">{t('installTitle')}</p>
           <p className="text-[12px] leading-snug text-qc-muted">{deferred ? t('installBody') : t('installIosBody')}</p>
