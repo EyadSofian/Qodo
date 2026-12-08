@@ -30,7 +30,7 @@ import {
   getSubteams,
   translateStage,
 } from '@shared/departments';
-import {assigneesOf, assignmentRows, isAssignee, isDoer, isReviewer} from '@shared/workflow';
+import {assigneesOf, assignmentRows, isAssignee, isDoer, isReviewer, mayWriteTask} from '@shared/workflow';
 import { equalCreditShares, splitsCredit } from '@shared/taskCredit';
 import {
   formDraftPayload,
@@ -210,7 +210,7 @@ export function TaskDialog({
       const { form, restored } = restoreFormDraft(server, stored?.value, {
         canEditPlan: !archivedNow && can(PERMISSIONS.TASKS_ASSIGN),
         canEditWork:
-          user?.role !== 'viewer' &&
+          mayWriteTask(user, task) &&
           !archivedNow &&
           (can(PERMISSIONS.TASKS_EDIT_ANY) || task.createdBy === user?.id || isAssignee(user, task)),
       });
@@ -379,7 +379,8 @@ export function TaskDialog({
   const archived = Boolean(current?.archivedAt);
 
   const editable = useMemo(() => {
-    if (user?.role === 'viewer') return false;
+    // A viewer works only on what they are named on; nothing else is theirs.
+    if (current ? !mayWriteTask(user, current) : user?.role === 'viewer') return false;
     if (!current) return true;
     if (current.archivedAt) return false;
     if (can(PERMISSIONS.TASKS_EDIT_ANY)) return true;
@@ -862,7 +863,7 @@ export function TaskDialog({
             </aside>
           </div>
 
-          <Comments taskId={current.id} readOnly={archived || user?.role === 'viewer'} />
+          <Comments taskId={current.id} readOnly={archived || !mayWriteTask(user, current)} />
         </div>
       ) : (
         <form id="task-form" onSubmit={submit} className="grid gap-3.5">

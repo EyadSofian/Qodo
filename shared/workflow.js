@@ -255,13 +255,25 @@ export function assignmentFor(task, userId) {
 }
 
 /**
+ * A viewer reads the board and changes nothing on it — except work they are
+ * named on. A task a manager handed to them is theirs to accept, write notes
+ * and comments on, attach to and hand in; refusing that left the task stuck
+ * on «waiting for the assignee» with nobody able to answer.
+ */
+export function mayWriteTask(user, task) {
+  if (!user) return false;
+  return user.role !== 'viewer' || isAssignee(user, task);
+}
+
+/**
  * The person who owes the work. Normally a named partner; on an unassigned task
  * it falls back to whoever filed it, so a task nobody owns is never stuck.
  */
 export function isDoer(user, task) {
-  if (!user || !task || user.role === 'viewer') return false;
+  if (!user || !task) return false;
   const owners = assigneesOf(task);
   if (owners.length > 0) return owners.includes(user.id);
+  if (user.role === 'viewer') return false;
   return task.createdBy === user.id || canAssignWork(user);
 }
 
@@ -290,7 +302,7 @@ export function assignmentReady(task, user) {
 }
 
 export function canRespondToAssignment(user, task) {
-  if (!user || user.role === 'viewer' || !isAssignee(user, task)) return false;
+  if (!user || !isAssignee(user, task)) return false;
   const state = taskState(task);
   if (state !== 'assigned' && state !== 'working') return false;
   const mine = assignmentFor(task, user.id);

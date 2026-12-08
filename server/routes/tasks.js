@@ -39,6 +39,7 @@ import {
   isAssignee,
   isDoer,
   isReviewer,
+  mayWriteTask,
   scoreBand,
   stageForApproval,
   stageForReturn,
@@ -85,12 +86,34 @@ export const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 export const MAX_ASSIGNEES = 8;
 export const EFFORT_POINTS = [1, 2, 3, 5, 8, 13];
 
+/**
+ * The writes a viewer may make, and only on a task they are named on: their
+ * own work — answering the assignment, notes and progress, comments,
+ * deliverables, starting and handing in. Each route still applies its own
+ * gate on top; this only decides whether a viewer reaches it at all.
+ */
+const VIEWER_ASSIGNEE_WRITES = [
+  ['PATCH', /^\/([^/]+)\/?$/],
+  ['POST', /^\/([^/]+)\/(?:assignment|start|submit|comments)\/?$/],
+  ['POST', /^\/([^/]+)\/attachments(?:\/link)?\/?$/],
+  ['DELETE', /^\/([^/]+)\/attachments\/[^/]+\/?$/],
+];
+
 router.use(requireAuth);
-router.use((req, res, next) => {
-  if (req.user.role === 'viewer' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-    return res.status(403).json({ error: 'forbidden' });
+router.use(async (req, res, next) => {
+  if (req.user.role !== 'viewer' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  // Acknowledging a return only ever touches the viewer's own assigned tasks.
+  if (req.method === 'POST' && req.path === '/rework/acknowledge') return next();
+  const taskId = VIEWER_ASSIGNEE_WRITES.map(([method, pattern]) =>
+    req.method === method ? req.path.match(pattern)?.[1] : null
+  ).find(Boolean);
+  try {
+    const task = taskId ? await findOne('tasks', (t) => t.id === taskId) : null;
+    if (task && mayWriteTask(req.user, task)) return next();
+  } catch (error) {
+    return next(error);
   }
-  next();
+  return res.status(403).json({ error: 'forbidden' });
 });
 
 /** Deliverables hang off a task, so they are the same resource, one level down. */

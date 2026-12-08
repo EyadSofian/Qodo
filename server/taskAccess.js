@@ -1,7 +1,7 @@
 import { PERMISSIONS, can, visibilityFor } from '../shared/permissions.js';
 import { DEFAULT_DEPARTMENT } from '../shared/departments.js';
 import { organizationOf, sameOrganization } from '../shared/organization.js';
-import { isAssignee } from '../shared/workflow.js';
+import { isAssignee, mayWriteTask } from '../shared/workflow.js';
 
 export const departmentOf = (record) => record?.department ?? DEFAULT_DEPARTMENT;
 export const subteamOf = (record) => record?.subteam ?? null;
@@ -92,7 +92,7 @@ export function canArchiveTask(user, task) {
  * separate authority and go through `canManageTaskPlan`.
  */
 export function canEditTask(user, task) {
-  if (user?.role === 'viewer') return false;
+  if (!mayWriteTask(user, task)) return false;
   if (!canViewTask(user, task)) return false;
   if (can(user, PERMISSIONS.TASKS_VIEW_ALL) && can(user, PERMISSIONS.TASKS_EDIT_ANY)) return true;
   if (sameDepartment(user, task) && can(user, PERMISSIONS.TASKS_EDIT_ANY)) return true;

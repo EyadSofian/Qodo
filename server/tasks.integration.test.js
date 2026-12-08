@@ -9,6 +9,7 @@ import {
   canArchiveTask,
   canAssignUser,
   canDeleteTask,
+  canEditTask,
   canManageTaskPlan,
   canViewTask,
   visiblePeople,
@@ -19,12 +20,15 @@ import {
   canPublish,
   canResetToPending,
   canReopen,
+  canRespondToAssignment,
   canReview,
   canScoreWork,
   canStart,
   canSubmit,
   isDoer,
+  mayWriteTask,
   stageWriteVerdict,
+  taskState,
 } from '../shared/workflow.js';
 import { DEPARTMENTS, getStage, getSubteam, stageType } from '../shared/departments.js';
 import {
@@ -2294,36 +2298,104 @@ test('reopening approved or signed-off work requires a new visible reason and ap
   }
 });
 
-test('a read-only viewer can read assigned work but cannot change it through any task write route', async () => {
+test('a viewer does the work they are named on, and nothing else', async () => {
   const admin = await login('admin@test.local', 'AdminPass123!');
   const { user: viewer } = await create('/users', {
     name: 'Read only trainee', email: 'readonly-trainee@test.local', password: 'ViewerPass123!',
     role: 'viewer', department: 'training', permissions: ['apps.view', 'tasks.view'],
     appIds: ['tasks', 'chat', 'mail'], visibilityScope: 'own',
   }, admin);
-  const cookie = await login(viewer.email, 'ViewerPass123!');
-  const { task } = await create('/tasks', {
-    title: 'Read-only e-learning task', department: 'training', assigneeIds: [viewer.id],
+  // A second viewer in the same department who can read the whole board.
+  const { user: onlooker } = await create('/users', {
+    name: 'Department onlooker', email: 'onlooker@test.local', password: 'ViewerPass123!',
+    role: 'viewer', department: 'training', permissions: ['apps.view', 'tasks.view', 'tasks.view_team'],
+    visibilityScope: 'department',
   }, admin);
-  const read = await request(`/tasks/${task.id}`, { cookie });
-  assert.equal(read.status, 200);
-  assert.equal(isDoer(viewer, task), false);
+  const cookie = await login(viewer.email, 'ViewerPass123!');
+  const onlookerCookie = await login(onlooker.email, 'ViewerPass123!');
+  const { task } = await create('/tasks', {
+    title: 'Review the Solar lectures', department: 'training', assigneeIds: [viewer.id],
+  }, admin);
+
+  assert.equal(isDoer(viewer, task), true);
+  assert.equal(canRespondToAssignment(viewer, task), true);
+  assert.equal(mayWriteTask(viewer, task), true);
+  assert.equal(canEditTask(viewer, task), true);
+  assert.equal(isDoer(onlooker, task), false);
+  assert.equal(canRespondToAssignment(onlooker, task), false);
+  assert.equal(mayWriteTask(onlooker, task), false);
+  assert.equal(canEditTask(onlooker, task), false);
+  // Being named on work never makes a viewer the doer of an unowned task.
+  assert.equal(isDoer(viewer, { ...task, assigneeIds: [], assignments: [], createdBy: viewer.id }), false);
+
+  // Someone else's task — even one they can read — stays read-only to a viewer.
+  const seen = await request(`/tasks/${task.id}`, { cookie: onlookerCookie });
+  assert.equal(seen.status, 200);
   for (const [method, pathname, body] of [
     ['POST', '/tasks', { title: 'Forbidden new task', department: 'training' }],
-    ['PATCH', `/tasks/${task.id}`, { title: 'Forbidden edit', progress: 100 }],
+    ['PATCH', `/tasks/${task.id}`, { notes: 'Forbidden note', progress: 100 }],
+    ['POST', `/tasks/${task.id}/assignment`, { action: 'accept' }],
     ['POST', `/tasks/${task.id}/start`, {}],
-    ['POST', `/tasks/${task.id}/assignment/accept`, {}],
+    ['POST', `/tasks/${task.id}/submit`, { note: 'Forbidden hand-in' }],
     ['POST', `/tasks/${task.id}/comments`, { body: 'Forbidden comment' }],
-    ['POST', `/tasks/${task.id}/attachments`, {}],
+    ['POST', `/tasks/${task.id}/attachments/link`, { url: 'https://example.com/forbidden' }],
+    ['POST', `/tasks/${task.id}/archive`, {}],
+    ['DELETE', `/tasks/${task.id}`, undefined],
+  ]) {
+    const result = await request(pathname, { method, cookie: onlookerCookie, body });
+    assert.equal(result.status, 403, `onlooker ${method} ${pathname}: ${JSON.stringify(result.data)}`);
+  }
+
+  // The assignee: answer, write notes, comment, attach, hand in.
+  const read = await request(`/tasks/${task.id}`, { cookie });
+  assert.equal(read.status, 200);
+  const accepted = await request(`/tasks/${task.id}/assignment`, {
+    method: 'POST', cookie, body: { action: 'accept' },
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+  const noted = await request(`/tasks/${task.id}`, {
+    method: 'PATCH', cookie, body: { notes: 'Lectures 1–3 reviewed', progress: 60 },
+  });
+  assert.equal(noted.status, 200, JSON.stringify(noted.data));
+  assert.equal(noted.data.task.notes, 'Lectures 1–3 reviewed');
+  const commented = await request(`/tasks/${task.id}/comments`, {
+    method: 'POST', cookie, body: { body: 'Review notes sent to Abdelrahman' },
+  });
+  assert.equal(commented.status, 201, JSON.stringify(commented.data));
+  const linked = await request(`/tasks/${task.id}/attachments/link`, {
+    method: 'POST', cookie, body: { url: 'https://example.com/review-notes' },
+  });
+  assert.equal(linked.status, 201, JSON.stringify(linked.data));
+
+  // Still not the commissioning side: the brief, the plan and the board are not theirs.
+  for (const [method, pathname, body] of [
+    ['POST', '/tasks', { title: 'Forbidden new task', department: 'training' }],
+    ['PATCH', `/tasks/${task.id}`, { title: 'Forbidden edit' }],
+    ['PATCH', `/tasks/${task.id}`, { dueDate: '2030-01-01' }],
+    ['POST', `/tasks/${task.id}/review`, { decision: 'approved' }],
     ['POST', `/tasks/${task.id}/archive`, {}],
     ['DELETE', `/tasks/${task.id}`, undefined],
   ]) {
     const result = await request(pathname, { method, cookie, body });
-    assert.equal(result.status, 403, `${method} ${pathname}: ${JSON.stringify(result.data)}`);
+    assert.equal(result.status, 403, `assignee ${method} ${pathname}: ${JSON.stringify(result.data)}`);
   }
+
+  const handedIn = await request(`/tasks/${task.id}/submit`, {
+    method: 'POST', cookie, body: { note: 'Reviewed and returned to Abdelrahman' },
+  });
+  assert.equal(handedIn.status, 200, JSON.stringify(handedIn.data));
+  assert.equal(taskState(handedIn.data.task), 'submitted');
+  assert.equal(handedIn.data.task.submittedBy, viewer.id);
+
+  // And the manager takes it from there.
+  const reviewed = await request(`/tasks/${task.id}/review`, {
+    method: 'POST', cookie: admin, body: { decision: 'approved', note: 'Good', score: 90 },
+  });
+  assert.equal(reviewed.status, 200, JSON.stringify(reviewed.data));
+  assert.equal(taskState(reviewed.data.task), 'approved');
+
   const unchanged = await request(`/tasks/${task.id}`, { cookie: admin });
   assert.equal(unchanged.data.task.title, task.title);
-  assert.equal(unchanged.data.task.progress, task.progress);
   const apps = await request('/apps', { cookie });
   assert.deepEqual(apps.data.apps.map((app) => app.id).sort(), ['chat', 'mail', 'tasks']);
 });
