@@ -319,6 +319,7 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
         canSpeakAsAssistant: Boolean(user.isAdmin),
         canCreateTasks: Boolean(user.canCreateTasks ?? true),
         ai: hooks.ai?.status?.() ?? { enabled: false },
+        voice: Boolean(hooks.voiceEnabled?.()),
         push: adapter.pushInfo?.() ?? { configured: false, publicKey: null },
         taskSystem: adapter.taskSystemName ?? 'chat',
         limits: CHAT_LIMITS,

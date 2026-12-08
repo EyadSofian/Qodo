@@ -249,6 +249,8 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
   // Qodo Assistant: a fresh thread on demand, and a few things worth asking —
   // shown while the assistant has the last word (or nothing was said yet).
   const lastMessage = items[items.length - 1];
+  // The assistant waits for «موافق» on its latest message only: answered or overtaken, the buttons go.
+  const pendingActionId = conversation?.kind === 'assistant' && lastMessage && lastMessage.senderId === assistantId && lastMessage.meta.pendingAction ? lastMessage.id : null;
   const showSuggestions = !lastMessage || lastMessage.senderId === assistantId;
   // The assistant answers in Arabic whatever the app language, so its suggestions are Arabic too.
   const ar = makeT('ar');
@@ -376,6 +378,7 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
         onReply={setReplyTo}
         onEdit={setEditing}
         onJump={onJump}
+        actionable={message.id === pendingActionId}
       />
     );
   });

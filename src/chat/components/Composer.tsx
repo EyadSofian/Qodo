@@ -20,6 +20,7 @@ import { errorText } from '../i18n';
 import { editMessage, getChatState, sendMessage, setDraft, useChat } from '../store';
 import { useChatContext } from '../context';
 import type { ChatFile, Conversation, Message, Person } from '../types';
+import { MicButton, RecordingBar, useVoiceRecorder, voiceSupported } from './VoiceRecorder';
 import { usePlainPreview } from './MessageBody';
 import { Avatar, cx, IconButton, useToast } from './ui';
 
@@ -249,6 +250,10 @@ export function Composer({ conversation, memberIds, replyTo, editing, onCancelRe
   const uploading = attachments.some((entry) => !entry.uploaded && !entry.error);
   const ready = attachments.filter((entry) => entry.uploaded).map((entry) => entry.uploaded!) as ChatFile[];
   const canSend = !disabledReason && !sending && !uploading && (text.trim().length > 0 || ready.length > 0);
+  // Qodo Assistant takes voice: the mic stands in for «send» while the box is empty.
+  const voice = useVoiceRecorder();
+  const voiceOn = conversation.kind === 'assistant' && Boolean(capabilities?.voice) && voiceSupported() && !editing && !disabledReason;
+  const showMic = voiceOn && (voice.state !== 'idle' || (!text.trim() && attachments.length === 0));
 
   const submit = async () => {
     if (!canSend) return;
@@ -430,6 +435,9 @@ export function Composer({ conversation, memberIds, replyTo, editing, onCancelRe
         >
           <Paperclip size={18} />
         </button>
+        {voice.state === 'recording' ? (
+          <RecordingBar seconds={voice.seconds} onCancel={() => voice.stop(false)} onSend={() => voice.stop(true)} />
+        ) : (
         <div className="qc-float flex min-w-0 flex-1 items-end gap-1 rounded-[22px] bg-qc-panel py-1 pe-1 ps-2 transition-shadow focus-within:ring-2 focus-within:ring-qc-primary/20">
           <div className="relative pb-[3px]">
             <IconButton label={t('emoji')} onClick={() => setEmojiOpen((value) => !value)} active={emojiOpen}>
@@ -470,17 +478,22 @@ export function Composer({ conversation, memberIds, replyTo, editing, onCancelRe
               </IconButton>
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={!canSend}
-            aria-label={editing ? t('save') : t('send')}
-            title={editing ? t('save') : t('send')}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-qc-primary text-qc-on-primary transition-all hover:bg-qc-primary-strong disabled:bg-qc-hover disabled:text-qc-faint"
-          >
-            {editing ? <Check size={17} /> : <SendHorizontal size={17} className="rtl:-scale-x-100" />}
-          </button>
+          {showMic ? (
+            <MicButton onStart={() => void voice.start()} busy={voice.state === 'sending'} />
+          ) : (
+            <button
+              type="button"
+              onClick={() => void submit()}
+              disabled={!canSend}
+              aria-label={editing ? t('save') : t('send')}
+              title={editing ? t('save') : t('send')}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-qc-primary text-qc-on-primary transition-all hover:bg-qc-primary-strong disabled:bg-qc-hover disabled:text-qc-faint"
+            >
+              {editing ? <Check size={17} /> : <SendHorizontal size={17} className="rtl:-scale-x-100" />}
+            </button>
+          )}
         </div>
+        )}
       </div>
       <input
         ref={fileInput}

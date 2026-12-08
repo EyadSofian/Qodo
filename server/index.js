@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import express from 'express';
 import { createAgentRouter } from './routes/agent.js';
 import { createChatAgentHandler } from './agent/chatAgent.js';
+import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
 import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
 import { startDailyCheckins } from './agent/checkins.js';
@@ -77,6 +78,7 @@ let chatAgent = null; // set once the chat module exists, below
 app.use('/api/agent-bridge', createAgentBridgeRouter({
   turn: (user, text, options) => (chatAgent ? chatAgent.turn(user, text, options) : Promise.reject(new Error('agent_starting'))),
   reset: (user) => chatAgent?.resetUser(user),
+  transcribe: (audio, mimeType) => transcribeAudio(audio, mimeType),
 }));
 app.use(express.json({ limit: '256kb' }));
 app.use(cookieParser());
@@ -242,6 +244,8 @@ try {
 // and runs the daily check-in when AGENT_CHECKINS is on.
 chatAgent = createChatAgentHandler({ chat, app });
 chat.setAssistantHandler(chatAgent);
+// Voice messages to Qodo Assistant (here and, through the bridge, in the standalone chat).
+if (transcriptionConfig().enabled) chat.setTranscriber((_user, audio, mimeType) => transcribeAudio(audio, mimeType));
 // AGENT_AUDIT=on: production calls every read tool and endpoint once and logs what fails.
 scheduleAgentAudit({ chat, app });
 startDailyCheckins({ chat });

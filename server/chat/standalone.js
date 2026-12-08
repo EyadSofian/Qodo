@@ -31,7 +31,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()'); // the mic, for voice messages to Qodo Assistant
   // Defence in depth behind SameSite cookies: a state-changing request from
   // another site's page is refused outright.
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -56,6 +56,7 @@ const chat = createChatModule({ adapter: createStandaloneAdapter() });
 const agentLink = createAgentLink({ chat });
 if (agentLink.config.enabled) {
   chat.setAssistantHandler(agentLink.onAssistantMessage);
+  chat.setTranscriber(agentLink.transcribe);
   app.post('/api/chat/bridge/assistant', ...agentLink.deliveryRoute);
 }
 console.log(`[chat] Qodo agent link ${agentLink.config.enabled ? `on → ${agentLink.config.hub}` : 'off (needs CHAT_SSO_HUB_ORIGIN and CHAT_SSO_SECRET)'}`);

@@ -363,3 +363,61 @@ test('in chat, each Qodo Assistant conversation keeps its own memory', async () 
   assert.deepEqual(asked, ['مبيعات الأسبوع', 'وبالنسبة للشهر؟']);
   assert.deepEqual(replies.map((reply) => reply.conversationId), [first, second, first]);
 });
+
+test('a task the admin gives someone through the agent reaches their tasks and their Qodo Assistant chat', async () => {
+  const { toolDefinitionsFor } = await import('./agent/tools.js');
+  const posted = [];
+  const chat = {
+    service: {
+      people: async () => new Map(),
+      ensureAssistantConversation: async (identity) => `assistant-of-${identity.id}`,
+      sendMessage: async (identity, conversationId, { body }, options) => (posted.push({ to: identity.id, conversationId, body, options }), { id: 'm1' }),
+    },
+    realtime: { publish() {} },
+  };
+  const definitions = await toolDefinitionsFor(people.admin, { chat });
+  const createTask = definitions.find((definition) => definition.name === 'create_task');
+  const result = await createTask.run({ title: 'تقرير المبيعات الأسبوعي', assigneeName: 'عمر خالد', dueDate: '2026-12-10', priority: 'high' }, { user: people.admin });
+  assert.equal(result.created, true);
+  assert.equal(result.assigneeToldInChat, true);
+
+  // On Omar's board…
+  const task = await store.findOne('tasks', (candidate) => candidate.id === result.task.id);
+  assert.deepEqual(task.assigneeIds, [people.omar.id]);
+  // …and in his Qodo Assistant chat, from Qodo on Eyad's behalf, without a second push.
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].to, people.omar.id);
+  assert.equal(posted[0].conversationId, `assistant-of-${people.omar.id}`);
+  assert.match(posted[0].body, /مهمة جديدة من إياد صوفيان/);
+  assert.match(posted[0].body, /تقرير المبيعات الأسبوعي/);
+  assert.equal(posted[0].options.asAssistant, true);
+  assert.equal(posted[0].options.meta.onBehalfOf, people.admin.id);
+  assert.equal(posted[0].options.meta.silentPush, true);
+
+  // A task you give yourself is not announced to you.
+  posted.length = 0;
+  const own = await createTask.run({ title: 'مراجعة', assigneeName: 'إياد صوفيان' }, { user: people.admin });
+  assert.equal(own.created, true);
+  assert.equal(posted.length, 0);
+});
+
+test('in chat, figures arrive as blocks beside the words', async () => {
+  const fence = '```qodo\n[{"type":"stats","items":[{"label":"التحصيل","value":"$12,649","change":-37.4}]}]\n```';
+  const model = new ScriptedModel([new AIMessage(`اتحصّل **$12,649** من 1 لحد 8 ديسمبر.\n${fence}\nقراءتي: أقل من الشهر اللي فات.`)]);
+  const replies = [];
+  const chat = {
+    service: { people: async () => new Map(), sendMessage: async (identity, conversationId, { body }, options) => (replies.push({ body, meta: options.meta }), { id: 'r1' }) },
+    realtime: { publish() {} },
+  };
+  const handler = createChatAgentHandler({
+    chat,
+    log: { warn() {} },
+    graphFactory: async () => buildAgentGraph({ model, tools: [], writeNames: [], systemPrompt: 'test', checkpointer: new MemorySaver() }),
+  });
+  await handler({ user: { id: people.admin.id }, conversation: { id: '33333333-3333-4333-8333-333333333333', kind: 'assistant' }, message: { senderId: people.admin.id, body: 'بعنا بكام؟' } });
+  for (let i = 0; i < 50 && !replies.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(replies.length, 1);
+  assert.ok(!replies[0].body.includes('```'), 'the fence is not shown as text');
+  assert.match(replies[0].body, /قراءتي/);
+  assert.deepEqual(replies[0].meta.blocks, [{ type: 'stats', items: [{ label: 'التحصيل', value: '$12,649', change: -37.4 }] }]);
+});

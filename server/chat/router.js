@@ -13,9 +13,12 @@ import { ChatError } from './policy.js';
 import { sendFile } from './files.js';
 import { rateLimiter } from './service.js';
 
-export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation }) {
+export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage }) {
   const router = Router();
   const dispatchLimiter = rateLimiter({ limit: 12, windowMs: 60_000 });
+  // Transcription costs money and time: a person talks, they do not stream.
+  const voiceLimiter = rateLimiter({ limit: 20, windowMs: 10 * 60_000 });
+  const voiceLimiterGuard = (req, res, next) => (voiceLimiter(req.chatUser.id) ? next() : res.status(429).json({ error: 'rate_limited' }));
 
   const handle = (fn) => async (req, res) => {
     try {
@@ -77,6 +80,17 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
 
   router.get('/bootstrap', handle((req) => service.bootstrap(me(req))));
   router.post('/assistant/new', handle((req) => newAssistantConversation(me(req))));
+  // A recording for Qodo Assistant: raw audio in, the transcribed message out.
+  router.post(
+    '/assistant/voice',
+    voiceLimiterGuard,
+    express.raw({ type: () => true, limit: 10 * 1024 * 1024 }),
+    handle((req) =>
+      voiceMessage
+        ? voiceMessage(me(req), { audio: req.body, mimeType: req.get('content-type'), seconds: req.get('x-voice-seconds'), clientId: req.get('x-client-id')?.slice(0, 64) })
+        : Promise.reject(Object.assign(new Error('voice_not_configured'), { code: 'voice_not_configured', status: 503 }))
+    )
+  );
   router.get('/assistant/conversations', handle(async (req) => ({ conversations: await service.assistantConversations(me(req)) })));
   router.post('/assistant/conversations/:id/open', handle((req) => service.reopenAssistantConversation(me(req), req.params.id)));
   router.get('/unread', handle((req) => service.unreadSummary(me(req))));

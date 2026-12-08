@@ -17,6 +17,7 @@
  * instead of the "AI is not enabled" note.
  */
 
+import { cleanBlocks } from '../../shared/chat/blocks.js';
 import express from 'express';
 import { ASSISTANT_ID, plainText } from '../../shared/chat/protocol.js';
 import { AGENT_BRIDGE_AUDIENCE, CHAT_BRIDGE_AUDIENCE, keepRawBody, signBridgeRequest, verifyBridgeRequest } from './bridge.js';
@@ -74,7 +75,10 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
       }
       const out = await response.json();
       if (out.template) await reply(user, conversationId, '', { template: out.template });
-      else await reply(user, conversationId, String(out.text || '…'), out.pendingAction ? { pendingAction: true } : {});
+      else {
+        const blocks = cleanBlocks(out.blocks);
+        await reply(user, conversationId, String(out.text || '…'), { ...(out.pendingAction ? { pendingAction: true } : {}), ...(blocks.length ? { blocks } : {}) });
+      }
     } catch (error) {
       log.warn('[chat] agent bridge failed —', error?.message);
       await reply(user, conversationId, '', { template: 'ai_error' }).catch(() => {});
@@ -131,5 +135,19 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     }
   };
 
-  return { onAssistantMessage, deliveryRoute, config };
+  /** Voice messages: the workspace transcribes (it holds the OpenAI key), named by the person's e-mail. */
+  async function transcribe(user, audio, mimeType) {
+    if (!config.enabled || !user?.email) throw Object.assign(new Error('voice_not_configured'), { code: 'voice_not_configured' });
+    const { body, headers } = await signBridgeRequest(config.secret, {
+      audience: AGENT_BRIDGE_AUDIENCE,
+      email: user.email,
+      payload: { audio: Buffer.from(audio).toString('base64'), mimeType: String(mimeType || '').slice(0, 80) },
+    });
+    const response = await fetchImpl(`${config.hub}/api/agent-bridge/transcribe`, { method: 'POST', headers, body, signal: AbortSignal.timeout(90_000) });
+    const out = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(out.error || `HTTP ${response.status}`), { code: out.error || 'transcription_failed' });
+    return { text: String(out.text || '') };
+  }
+
+  return { onAssistantMessage, deliveryRoute, config, transcribe };
 }

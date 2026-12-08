@@ -26,12 +26,22 @@ import { buildSystemPrompt } from './prompt.js';
 import { agentCheckpointer } from './checkpointer.js';
 import { actionsAsText, describeActions } from './actions.js';
 import { checkinPromptSection, getPrefs, messageText, nowClock, setPrefs, toChatText } from './checkins.js';
+import { extractBlocks } from '../../shared/chat/blocks.js';
 
 const CHAT_SURFACE = `## Where you are
 You are answering inside Qodo Chat, in the person's private "Qodo Assistant" conversation (also where your daily check-in messages arrive).
-- The chat shows short paragraphs, "•" bullet lists, "1." numbered steps and **bold** — nothing else: no # headings, no tables, no links in brackets. Bold only the few figures or names that matter.
+- The chat shows short paragraphs, "•" bullet lists, "1." numbered steps and **bold** — no # headings, no markdown tables, no links in brackets. Bold only the few figures or names that matter.
 - Keep replies chat-length: a few lines unless they asked for a report.
-- Actions (create_task, chat_send_message, …): just call the tool. The chat lists what you are about to do and the person answers «موافق» to run it — do not ask for confirmation yourself.`;
+- **Visual blocks for figures.** When an answer has figures, put them in ONE fenced block right after your first line, instead of bullets — the chat draws it as cards, bars and coloured notes:
+\`\`\`qodo
+[{"type":"stats","items":[{"label":"التحصيل","value":"$12,649","change":-37.4},{"label":"أوردرات مدفوعة","value":"42"}]},
+ {"type":"progress","title":"تحقيق التارجت","items":[{"label":"وحدة بهاء","value":13.3,"caption":"$9,400 من $70,500"}]},
+ {"type":"bars","title":"الليدز حسب المصدر","items":[{"label":"Facebook","value":246},{"label":"LinkedIn","value":77}]},
+ {"type":"note","tone":"warning","text":"الصرف زاد أسرع من الإيراد."}]
+\`\`\`
+  - stats: 2–6 headline figures (value as text with its currency or %, change = % vs the previous period when the tool gives it). progress: percentages of a target (0–100+). bars: 3–12 things compared on one measure (numbers only, largest first). note: one line — tone good / warning / bad / info.
+  - Only figures your tools returned, exactly as returned. Valid JSON, one block per answer, and the words around it still carry the answer and «قراءتي» — the block replaces the bullet list of figures, not the reading: never repeat the block's figures as bullets in the text. No block for answers without figures.
+- Actions (create_task, chat_send_message, …): just call the tool. The chat shows what you are about to do with «موافق» / «إلغاء» buttons — do not ask for confirmation yourself. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
 
 const YES_WORDS = new Set(['موافق', 'موافقه', 'نفذ', 'نفذها', 'نفذه', 'اه', 'ايوه', 'ايوا', 'تمام', 'ماشي', 'اوكي', 'اوك', 'يلا', 'اكيد', 'ok', 'okay', 'yes', 'yep', 'yeah', 'sure', 'confirm', 'confirmed', 'go', 'do', 'it', 'please', 'من', 'فضلك', 'لو', 'سمحت']);
 const NO_WORDS = new Set(['لا', 'لأ', 'لاء', 'مش', 'موافق', 'الغي', 'الغيها', 'الغاء', 'بلاش', 'no', 'nope', 'cancel', 'dont', 'stop']);
@@ -138,12 +148,14 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
       result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
     }
     const interrupt = pendingInterrupt(await graph.getState(config));
-    const said = toChatText(lastAnswer(result.messages), 7800, { keepBold: true });
+    // Visual blocks (stat cards, bars…) travel beside the words, not inside them.
+    const { text: words, blocks } = extractBlocks(lastAnswer(result.messages));
+    const said = toChatText(words, 7800, { keepBold: true });
     if (interrupt) {
       const actions = actionsAsText(await describeActions(interrupt.value?.actions ?? [], 'ar'));
-      return { text: [said, `هعمل الآتي:\n${actions}`, 'ردّ بـ «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.'].filter(Boolean).join('\n\n'), pendingAction: true };
+      return { text: [said, `هعمل الآتي:\n${actions}`, 'اضغط «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.'].filter(Boolean).join('\n\n'), pendingAction: true, blocks };
     }
-    return { text: said || '…', pendingAction: false };
+    return { text: said || '…', pendingAction: false, blocks };
   }
 
   /** One person's messages are answered one at a time, in order. */
@@ -162,7 +174,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID });
     try {
       const out = await turn(user, text, { conversationId });
-      await reply(identity, conversationId, out.text, out.pendingAction ? { pendingAction: true } : {});
+      await reply(identity, conversationId, out.text, { ...(out.pendingAction ? { pendingAction: true } : {}), ...(out.blocks?.length ? { blocks: out.blocks } : {}) });
     } finally {
       clearInterval(typing);
     }
