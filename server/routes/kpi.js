@@ -13,11 +13,12 @@ import {
   setScorecardStatus,
   updateScorecard,
 } from '../kpi.js';
+import { SalesKpiError, salesKpiBoard, setSalesKpiRole } from '../salesKpi.js';
 
 const router = Router();
 
 function fail(res, error) {
-  if (error instanceof KPIError) {
+  if (error instanceof KPIError || error instanceof SalesKpiError) {
     return res.status(error.status).json({ error: error.code, details: error.details ?? undefined });
   }
   console.error('[kpi]', error);
@@ -55,6 +56,38 @@ router.get('/overview', async (req, res) => {
 router.get('/subjects', requireScorecardAccess(true), async (req, res) => {
   try {
     res.json({ employees: await searchKpiEmployees(req.user, req.query.templateId, req.query.q) });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+/**
+ * The live sales KPI (server/salesKpi.js): every salesperson, team leader,
+ * supervisor and sales admin for a month, from Insights Hub and the
+ * fingerprint days. Who sees which rows is decided inside.
+ */
+router.get('/sales', async (req, res) => {
+  try {
+    const month = typeof req.query.month === 'string' ? req.query.month : undefined;
+    res.json(await salesKpiBoard(req.user, { month }));
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+/** HR sets who is an admin, a leader of which team, a supervisor of which unit. `role: null` clears it. */
+router.put('/sales/roles/:code', async (req, res) => {
+  try {
+    const value = req.body?.role === null ? null : req.body;
+    const saved = await setSalesKpiRole(req.user, req.params.code, value);
+    await logActivity({
+      actorId: req.user.id,
+      action: 'kpi.sales.role',
+      subject: 'salesKpiRole',
+      subjectId: saved.code,
+      meta: { role: saved.role?.role ?? null, team: saved.role?.team, unit: saved.role?.unit },
+    });
+    res.json(saved);
   } catch (error) {
     fail(res, error);
   }

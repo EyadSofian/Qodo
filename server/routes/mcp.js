@@ -282,6 +282,63 @@ const attendanceToday = {
   },
 };
 
+/** The month's sales KPI per person, from Insights Hub and the fingerprint days. */
+const salesKpi = {
+  name: 'sales_kpi',
+  title: 'Sales KPI (monthly, live)',
+  description:
+    'The monthly KPI of the sales department, per person, computed live by the rules management set: a salesperson scores ' +
+    '50% on calls (2 hours of talk time a day, averaged over their fingerprint days at work, proportional, capped) and 50% on ' +
+    'target achievement (paid collections ÷ quota, proportional, capped); 80% of target or more gives 100% of the KPI. A team ' +
+    'leader scores their team\'s achievement, a supervisor their unit\'s, both with the same 80% rule; a sales admin scores the ' +
+    'whole department\'s achievement with no exception. Use it for "KPI السيلز", who is under KPI, how much a person or a team ' +
+    'leader gets this month. A running month reads up to today. Pass month (YYYY-MM) for another month; optionally name one ' +
+    'person (code or part of the name) or a role.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$', description: 'YYYY-MM. Default: this month.' },
+      person: { type: 'string', description: 'Optional employee code or part of a name (Arabic or English).' },
+      role: { type: 'string', enum: ['rep', 'leader', 'supervisor', 'admin'], description: 'Optional role to narrow to.' },
+    },
+    additionalProperties: false,
+  },
+  annotations: READ_ONLY,
+  run: async (args, ctx) => {
+    const { status, body } = await internalGet(ctx, '/api/kpi/sales', args.month ? { month: args.month } : {});
+    if (status !== 200) refusedOrFailed(status, body, 'The sales KPI');
+    const wanted = String(args.person || '').trim().toLowerCase();
+    const rows = (body.rows ?? [])
+      .filter((row) => !args.role || row.role === args.role)
+      .filter((row) => !wanted || String(row.code ?? '') === wanted || String(row.name ?? '').toLowerCase().includes(wanted))
+      .map((row) => ({
+        code: row.code, name: row.name, role: row.role, unit: row.unit, team: row.team,
+        kpiPercent: row.percent, fullByEightyPercentRule: row.exception,
+        callsPoints: row.callsPoints, targetPoints: row.targetPoints,
+        averageDailyTalkHours: row.averageDailyHours, daysAtWork: row.presentDays,
+        targetUsd: row.target, paidUsd: row.paidRevenue, achievementPercent: row.achievement,
+        missing: row.missing?.length ? row.missing : undefined,
+      }));
+    return {
+      month: body.month,
+      period: body.range,
+      monthComplete: body.range?.complete,
+      rules: body.rules,
+      department: body.department,
+      units: body.units,
+      summary: body.summary,
+      people: rows,
+      missingLegend: {
+        no_target: 'no published quota this month (0 or blank) — the KPI needs a manager decision',
+        no_calls_data: 'no PBX extension / talk time for this person',
+        no_attendance: 'no fingerprint days in the period (e.g. works outside the office)',
+        no_employee_code: 'the target sheet names someone Qodo cannot match to an employee code',
+      },
+      stale: body.stale || undefined,
+    };
+  },
+};
+
 const ASSISTANT_TOOLS = TOOL_DEFINITIONS.map((definition) => ({
     name: definition.name,
     title: TITLES[definition.name] ?? definition.name,
@@ -293,7 +350,7 @@ const ASSISTANT_TOOLS = TOOL_DEFINITIONS.map((definition) => ({
     run: (args, ctx) => runTool(definition.name, args, ctx.user, lang()),
 }));
 
-const LOCAL_TOOLS = [...ASSISTANT_TOOLS, employeeProfile, attendanceToday, listEndpoints, getEndpoint];
+const LOCAL_TOOLS = [...ASSISTANT_TOOLS, employeeProfile, attendanceToday, salesKpi, listEndpoints, getEndpoint];
 const MEDIA_TOOLS = new Set([
   'qodo_get', 'insights_get', 'insights_read', 'pulse_get', 'pulse_overview', 'pulse_list_posts', 'pulse_content_media',
 ]);
@@ -304,7 +361,7 @@ export const QODO_MCP = {
   instructions:
     'Engosoft workspace: one MCP for every Engosoft dashboard. ' +
     'Qodo (company workspace): quick answers with list_projects, task_summary, decision_brief, list_team, recent_activity; ' +
-    'one employee\'s profile, attendance and leave with hr_employee_profile; who is in, late or absent today with hr_attendance_today; ' +
+    'one employee\'s profile, attendance and leave with hr_employee_profile; who is in, late or absent today with hr_attendance_today; the monthly sales KPI per person with sales_kpi; ' +
     'full data of every module, HR first, with qodo_list_endpoints then qodo_get. ' +
     'Insights Hub (marketing, ads, CRM, sales, accounting, P&L, courses from Odoo): insights_list_surfaces/insights_read for ' +
     'headline figures, insights_list_endpoints/insights_get for every ad set, ad, creative, lead and row. ' +

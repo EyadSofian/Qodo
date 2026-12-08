@@ -24,7 +24,7 @@ export const SECTIONS = {
       paths: ['/api/hr/*', '/api/hr-operations/*'],
       tools: ['hr_employee_profile', 'hr_attendance_today'],
     },
-    kpi: { ar: 'مؤشرات الأداء KPI', en: 'KPI scorecards', paths: ['/api/kpi/*'], tools: [] },
+    kpi: { ar: 'مؤشرات الأداء KPI', en: 'KPI scorecards', paths: ['/api/kpi/*'], tools: ['sales_kpi'] },
     tasks: {
       ar: 'المهام والأقسام',
       en: 'Tasks and departments',
