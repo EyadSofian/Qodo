@@ -1,6 +1,8 @@
 import { addCalendarDays, isIsoDate } from "../../shared/recruitment/sla.js";
 
 const REQUIRED = 8 * 60;
+const EARLIEST_START = 6 * 60;
+const LATEST_START = 16 * 60;
 const GRACE = 15;
 const DAY_START = 4 * 60;
 const PERMISSION_DAILY_LIMIT = 120;
@@ -219,9 +221,15 @@ export function policyFor(
     );
   const start = clock(profile.shiftStart || roster.shift_start);
   const endValue = profile.shiftStart ? profile.shiftEnd : roster.shift_end;
+  // Any recorded 8-hour day shift counts (owner decision 2026-12-08: the
+  // employee file carries 09:00, 12:00 and 14:00 starts as well as 10/11).
+  // A missing, overnight or other-length shift is left for HR to set.
+  const ends = clock(endValue);
   const assigned =
-    [600, 660].includes(start) &&
-    (!endValue || clock(endValue) === start + REQUIRED);
+    start !== null &&
+    start >= EARLIEST_START &&
+    start <= LATEST_START &&
+    (!endValue || ends === start + REQUIRED);
   const newHire = dateOnly(profile.hiringDate || odoo.first_contract_date);
   const departed = dateOnly(profile.resignationDate || odoo.departure_date);
   const inactive =

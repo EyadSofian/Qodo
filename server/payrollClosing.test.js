@@ -364,14 +364,26 @@ test("rest-day work is offered as overtime, and HR's shift replaces the departme
   assert.equal(policy.start, 720);
   assert.deepEqual(policy.restDays, [5]);
   assert.deepEqual(policy.issues, []);
-  // Without HR's shift a 12:00 start needs review.
-  assert(
-    policyFor("Human Resources", {
+  // An 8-hour shift from the employee file is accepted at any day start…
+  for (const [start, end] of [["09:00", "17:00"], ["12:00", "20:00"], ["14:00", "22:00"]]) {
+    const fromFile = policyFor("Human Resources", {
       department: "Human Resources",
-      shiftStart: "12:00",
-      shiftEnd: "20:00",
-    }).issues.includes("shift_required"),
-  );
+      shiftStart: start,
+      shiftEnd: end,
+    });
+    assert.deepEqual(fromFile.issues, [], start);
+    assert.equal(fromFile.latestStart, Number(start.slice(0, 2)) * 60);
+  }
+  // …but a 10-hour, a missing or a midnight shift still waits for HR.
+  for (const [start, end] of [["10:00", "20:00"], ["", ""], ["00:00", "00:00"]])
+    assert(
+      policyFor("Human Resources", {
+        department: "Human Resources",
+        shiftStart: start,
+        shiftEnd: end,
+      }).issues.includes("shift_required"),
+      start + "-" + end,
+    );
   const days = evaluateAttendance({
     days: [
       // Friday 2026-11-06 — a rest day, worked 13:00–17:00.

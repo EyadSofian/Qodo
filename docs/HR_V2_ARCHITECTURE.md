@@ -574,6 +574,11 @@ HR's rules (decided 2026-12-08, policy `hr-rules-2026-12-v1`, money in
   person. Social is on for people with an insurance number in the uploaded
   insurance file, medical is off, until HR decides otherwise.
 
+Fixed-shift departments take the shift recorded in the employee file when it
+is an 8-hour day shift starting between 06:00 and 16:00 (09:00, 12:00 and 14:00
+included); lateness counts from that start. A missing, overnight or
+other-length shift stays "needs review" until HR sets the person's own shift.
+
 Per-person payroll settings live in `payrollSettings` (one document per
 organization, revisioned): own shift (start, end, rest days — replaces the
 department plan, so lateness counts from that start and the shift length is the
