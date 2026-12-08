@@ -1,284 +1,922 @@
-/**
- * /hr/people — everybody, findable. Photo, name, code, title, department,
- * location and status on every row; filters in the URL so HR Home's figures
- * can open a pre-filtered list; and the workforce analysis (age, gender,
- * department strength) above it.
- */
+/** /hr/people — a department directory, using the live Odoo organization. */
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import {
+  ArrowUpRight,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
+  FolderTree,
+  LayoutGrid,
+  MapPin,
+  RefreshCw,
+  Rows3,
+  Search,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
+import { useToast } from "../../../components/ui";
+import { api, errorMessage } from "../../../lib/api";
+import { cx } from "../../../lib/utils";
+import { hrApi, useHRQuery } from "../api";
+import { dateTime, normaliseSearch, num, useHRText } from "../format";
+import type { EmployeeSummary, PeopleData } from "../types";
+import { DataTable, type Column } from "../ui/DataTable";
+import { Badge, Card, PageHeader, PersonAvatar } from "../ui/primitives";
+import { labelColor } from "../ui/theme";
+import { EmptyBlock, ErrorBlock, PageSkeleton } from "../ui/states";
 
-import { useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarClock, Cloud, LayoutGrid, MapPin, Rows3, Search, X } from 'lucide-react';
-import { cx } from '../../../lib/utils';
-import { hrApi, useHRQuery } from '../api';
-import { date, normaliseSearch, num, useHRText } from '../format';
-import type { EmployeeSummary, PeopleData } from '../types';
-import { DataTable, type Column } from '../ui/DataTable';
-import { Badge, Card, HeroStat, PageHeader, PersonAvatar, SectionTitle } from '../ui/primitives';
-import { labelColor } from '../ui/theme';
-import { EmptyBlock, ErrorBlock, PageSkeleton } from '../ui/states';
-
-export function displayName(employee: Pick<EmployeeSummary, 'nameArabic' | 'nameEnglish' | 'employeeCode'>, lang: 'ar' | 'en') {
-  return (lang === 'en' ? employee.nameEnglish || employee.nameArabic : employee.nameArabic || employee.nameEnglish) || `#${employee.employeeCode}`;
+export function displayName(
+  employee: Pick<
+    EmployeeSummary,
+    "nameArabic" | "nameEnglish" | "employeeCode"
+  >,
+  lang: "ar" | "en",
+) {
+  return (
+    (lang === "en"
+      ? employee.nameEnglish || employee.nameArabic
+      : employee.nameArabic || employee.nameEnglish) ||
+    `#${employee.employeeCode}`
+  );
 }
-
 function StatusPill({ status }: { status: string }) {
   const { t } = useHRText();
-  if (status === 'active') return <Badge tone="success">{t('نشط', 'Active')}</Badge>;
-  if (status === 'inactive') return <Badge tone="neutral">{t('غير نشط', 'Inactive')}</Badge>;
-  return <Badge tone="neutral">{t('غير محدد', 'Unknown')}</Badge>;
+  return (
+    <Badge tone={status === "active" ? "success" : "neutral"}>
+      {status === "active"
+        ? t("نشط", "Active")
+        : status === "inactive"
+          ? t("سابق", "Inactive")
+          : t("غير محدد", "Unknown")}
+    </Badge>
+  );
 }
-
+function OrganizationBadge({ employee }: { employee: EmployeeSummary }) {
+  const { t } = useHRText();
+  if (!employee.department)
+    return (
+      <Badge tone="warning">{t("القسم غير محدد", "Department missing")}</Badge>
+    );
+  if (employee.organizationMismatch)
+    return (
+      <Badge tone="warning">
+        {t("اختلاف مع ملف HR", "Differs from HR file")}
+      </Badge>
+    );
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-muted">
+      {employee.organizationSource === "odoo" ? (
+        <>
+          <CheckCircle2 size={12} />
+          {t("القسم من Odoo", "Department from Odoo")}
+        </>
+      ) : (
+        t("القسم من ملف HR", "Department from HR file")
+      )}
+    </span>
+  );
+}
+function EmployeeCard({ employee }: { employee: EmployeeSummary }) {
+  const { t, lang } = useHRText();
+  const name = displayName(employee, lang);
+  const color = labelColor(employee.department || employee.sector || name);
+  return (
+    <li>
+      <Link
+        to={`/hr/people/${encodeURIComponent(employee.employeeCode)}`}
+        className="group flex h-full flex-col rounded-2xl border border-surface-line bg-white p-4 transition-colors hover:border-brand-300 hover:bg-brand-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+      >
+        <div className="flex items-start gap-3">
+          <PersonAvatar name={name} photoUrl={employee.photoUrl} size={46} />
+          <div className="min-w-0 flex-1">
+            <span className="hr-bidi block text-[14px] font-bold leading-6 text-ink">
+              {name}
+            </span>
+            <span className="hr-bidi mt-0.5 block text-[12px] leading-5 text-ink-muted">
+              {employee.title ||
+                t("المسمى غير محدد", "Job title not specified")}
+            </span>
+          </div>
+          <ArrowUpRight
+            size={15}
+            className="shrink-0 text-ink-faint transition-colors group-hover:text-brand-600"
+            aria-hidden="true"
+          />
+        </div>
+        <div className="mt-4 space-y-2 border-t border-surface-line pt-3 text-[12px]">
+          <p className="flex items-start gap-2">
+            <Building2
+              size={13}
+              className="mt-0.5 shrink-0"
+              style={{ color: `rgb(${color})` }}
+              aria-hidden="true"
+            />
+            <span className="hr-bidi font-semibold text-ink">
+              {employee.department || t("قسم غير محدد", "No department")}
+              <span className="hr-bidi mt-0.5 block font-normal text-ink-faint">
+                {employee.sector && employee.sector !== employee.department
+                  ? employee.sector
+                  : null}
+              </span>
+            </span>
+          </p>
+          <p className="flex items-start gap-2 text-ink-muted">
+            <UserRound
+              size={13}
+              className="mt-0.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span>
+              <span className="text-ink-faint">
+                {t("المدير: ", "Manager: ")}
+              </span>
+              {employee.directManager || t("غير محدد", "Not specified")}
+            </span>
+          </p>
+          {employee.location && (
+            <p className="flex items-center gap-2 text-ink-muted">
+              <MapPin size={13} aria-hidden="true" />
+              {employee.location}
+            </p>
+          )}
+        </div>
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
+          <span className="font-mono text-[11px] text-ink-faint">
+            #{employee.employeeCode}
+          </span>
+          <StatusPill status={employee.status} />
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <OrganizationBadge employee={employee} />
+          {employee.onLeave && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-danger-700">
+              <CalendarClock size={12} />
+              {employee.onLeave.away
+                ? t("خارج المكتب", "Away")
+                : t("في إجازة", "On leave")}
+            </span>
+          )}
+        </div>
+        {employee.organizationMismatch && (
+          <p className="mt-2 rounded-lg bg-warning-50 p-2 text-[11px] leading-5 text-warning-800">
+            {t("المسجل في ملف HR: ", "HR file: ")}
+            {[employee.hrSector, employee.hrDepartment]
+              .filter(Boolean)
+              .join(" / ")}
+          </p>
+        )}
+      </Link>
+    </li>
+  );
+}
+type DirectoryRow = EmployeeSummary & { id: string };
+function groupsOf(rows: DirectoryRow[]) {
+  const groups = new Map<
+    string,
+    { key: string; sector: string; department: string; people: DirectoryRow[] }
+  >();
+  for (const row of rows) {
+    const key = JSON.stringify([row.sector || "", row.department || ""]);
+    const group = groups.get(key) || {
+      key,
+      sector: row.sector || "",
+      department: row.department || "",
+      people: [],
+    };
+    group.people.push(row);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      Number(!a.department) - Number(!b.department) ||
+      a.sector.localeCompare(b.sector, "ar") ||
+      a.department.localeCompare(b.department, "ar"),
+  );
+}
 export function PeopleDirectory() {
   const { t, lang } = useHRText();
+  const { push } = useToast();
   const [params, setParams] = useSearchParams();
-  const { data, error, loading, reload } = useHRQuery<PeopleData>(hrApi.people);
-  const status = params.get('status') ?? 'active';
-  const department = params.get('department') ?? '';
-  const sector = params.get('sector') ?? '';
-  const location = params.get('location') ?? '';
-  const q = params.get('q') ?? '';
-  const title = params.get('title') ?? '';
-  const view = params.get('view') === 'table' ? 'table' : 'cards';
-  const hiredThisMonth = params.get('hired') === 'month';
-  const incompleteDocs = params.get('documents') === 'incomplete';
-  const source = params.get('source') === 'odoo' ? 'odoo' : params.get('source') === 'hr' ? 'hr' : '';
-  const onLeaveOnly = params.get('leave') === 'today';
-
+  const { data, error, loading, reload, setData } = useHRQuery<PeopleData>(
+    hrApi.people,
+  );
+  const [syncing, setSyncing] = useState(false);
+  const status = params.get("status") || "active";
+  const sector = params.get("sector") || "";
+  const department = params.get("department") || "";
+  const location = params.get("location") || "";
+  const q = params.get("q") || "";
+  const title = params.get("title") || "";
+  const source = params.get("source") || "";
+  const view =
+    params.get("view") === "table"
+      ? "table"
+      : params.get("view") === "cards"
+        ? "cards"
+        : "departments";
+  const hiredThisMonth = params.get("hired") === "month";
+  const incompleteDocs = params.get("documents") === "incomplete";
+  const onLeaveOnly = params.get("leave") === "today";
+  const reviewOnly = params.get("review") === "organization";
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
+    if (key === "sector") next.delete("department");
     setParams(next, { replace: true });
   };
-
-  const options = useMemo(() => {
-    const employees = data?.employees ?? [];
-    return {
-      departments: [...new Set(employees.map((employee) => employee.department || employee.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')),
-      sectors: [...new Set(employees.map((employee) => employee.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar')),
-      locations: [...new Set(employees.map((employee) => employee.location).filter(Boolean) as string[])].sort(),
-    };
-  }, [data]);
-
-  const rows = useMemo(() => {
-    const needle = normaliseSearch(q);
-    const titleNeedle = normaliseSearch(title);
-    const month = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }).slice(0, 7);
-    return (data?.employees ?? [])
-      .filter((employee) => status === 'all' || employee.status === status)
-      .filter((employee) => !sector || employee.sector === sector)
-      .filter((employee) => !department || (employee.department || employee.sector) === department)
-      .filter((employee) => !location || employee.location === location)
-      .filter((employee) => !needle || normaliseSearch(`${employee.employeeCode} ${employee.nameArabic} ${employee.nameEnglish} ${employee.companyEmail}`).includes(needle))
-      .filter((employee) => !titleNeedle || normaliseSearch(employee.title).includes(titleNeedle))
-      .filter((employee) => !hiredThisMonth || String(employee.hiringDate ?? '').startsWith(month))
-      .filter((employee) => !incompleteDocs || (typeof employee.documentCompletionRate === 'number' && employee.documentCompletionRate < 1))
-      .filter((employee) => !source || (employee.source ?? 'hr') === source)
-      .filter((employee) => !onLeaveOnly || Boolean(employee.onLeave))
-      .map((employee) => ({ ...employee, id: employee.employeeCode }));
-  }, [data, status, sector, department, location, q, title, hiredThisMonth, incompleteDocs, source, onLeaveOnly]);
-
+  const chooseDepartment = (nextSector: string, nextDepartment: string) => {
+    const next = new URLSearchParams(params);
+    if (nextSector) next.set("sector", nextSector);
+    else next.delete("sector");
+    next.set("department", nextDepartment || "__unassigned__");
+    setParams(next, { replace: true });
+  };
+  const sync = async () => {
+    setSyncing(true);
+    try {
+      const next = await api.get<PeopleData>(`${hrApi.people}?refresh=1`);
+      setData(next);
+      if (!next.odoo?.connected)
+        push(
+          t(
+            "Odoo غير متاح. المعروض هو ملف HR المتاح.",
+            "Odoo is unavailable. Showing the available HR file.",
+          ),
+          "bad",
+        );
+      else if (next.odoo.refreshCompleted === false)
+        push(
+          t(
+            "تعذر جلب نسخة جديدة من Odoo؛ راجع وقت آخر جلب ظاهر بالقائمة.",
+            "Could not fetch fresh Odoo data; check the last fetched time shown above.",
+          ),
+          "bad",
+        );
+      else
+        push(
+          t(
+            "تمت إعادة جلب بيانات الأقسام من Odoo.",
+            "Department data refreshed from Odoo.",
+          ),
+          "ok",
+        );
+    } catch (failure) {
+      push(errorMessage(failure, lang), "bad");
+    } finally {
+      setSyncing(false);
+    }
+  };
+  const employees = data?.employees || [];
+  const options = useMemo(
+    () => ({
+      sectors: [
+        ...new Set(employees.map((e) => e.sector).filter(Boolean)),
+      ].sort((a, b) => a.localeCompare(b, "ar")),
+      departments: [
+        ...new Set(
+          employees
+            .filter((e) => !sector || e.sector === sector)
+            .map((e) => e.department)
+            .filter(Boolean),
+        ),
+      ].sort((a, b) => a.localeCompare(b, "ar")),
+      locations: [
+        ...new Set(
+          employees.map((e) => e.location).filter(Boolean) as string[],
+        ),
+      ].sort(),
+    }),
+    [employees, sector],
+  );
+  const baseRows = useMemo(() => {
+    const needle = normaliseSearch(q),
+      job = normaliseSearch(title);
+    const month = new Date()
+      .toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" })
+      .slice(0, 7);
+    return employees
+      .filter((e) => status === "all" || e.status === status)
+      .filter((e) => !sector || e.sector === sector)
+      .filter((e) => !location || e.location === location)
+      .filter(
+        (e) =>
+          !needle ||
+          normaliseSearch(
+            `${e.employeeCode} ${e.nameArabic} ${e.nameEnglish} ${e.companyEmail} ${e.department} ${e.sector} ${e.directManager || ""}`,
+          ).includes(needle),
+      )
+      .filter((e) => !job || normaliseSearch(e.title).includes(job))
+      .filter(
+        (e) => !hiredThisMonth || String(e.hiringDate || "").startsWith(month),
+      )
+      .filter(
+        (e) =>
+          !incompleteDocs ||
+          (typeof e.documentCompletionRate === "number" &&
+            e.documentCompletionRate < 1),
+      )
+      .filter((e) => !source || (e.source || "hr") === source)
+      .filter((e) => !onLeaveOnly || Boolean(e.onLeave))
+      .filter((e) => !reviewOnly || !e.department || e.organizationMismatch)
+      .map((e) => ({ ...e, id: e.employeeCode }));
+  }, [
+    employees,
+    status,
+    sector,
+    location,
+    q,
+    title,
+    hiredThisMonth,
+    incompleteDocs,
+    source,
+    onLeaveOnly,
+    reviewOnly,
+  ]);
+  const rows = useMemo(
+    () =>
+      baseRows.filter(
+        (e) =>
+          !department ||
+          (department === "__unassigned__"
+            ? !e.department
+            : e.department === department),
+      ),
+    [baseRows, department],
+  );
+  const groups = useMemo(() => groupsOf(rows), [rows]);
+  const navigation = useMemo(() => groupsOf(baseRows), [baseRows]);
   if (error && !data) return <ErrorBlock error={error} onRetry={reload} />;
   if (loading && !data) return <PageSkeleton />;
   if (!data) return null;
-
-  const analytics = data.analytics;
-  const bands = analytics ? [
-    [t('أقل من 25', 'Under 25'), analytics.ageBands.under25],
-    ['25–34', analytics.ageBands.from25To34],
-    ['35–44', analytics.ageBands.from35To44],
-    [t('45 فأكثر', '45+'), analytics.ageBands.over45],
-  ] as Array<[string, number]> : [];
-  const maxBand = Math.max(1, ...bands.map(([, value]) => value));
-  const maxDepartment = Math.max(1, ...(analytics?.departments ?? []).map((item) => item.employees));
-  const genderTotal = analytics ? Math.max(1, analytics.gender.male + analytics.gender.female) : 1;
+  const active = employees.filter((e) => e.status === "active");
+  const missing = active.filter((e) => !e.department).length;
+  const differences = active.filter((e) => e.organizationMismatch).length;
+  const teamOnly = data.scope === "team";
   const chips = [
-    hiredThisMonth && { key: 'hired', label: t('معينون هذا الشهر', 'Hired this month') },
-    incompleteDocs && { key: 'documents', label: t('مستندات ناقصة', 'Incomplete documents') },
-    sector && { key: 'sector', label: sector },
-    department && { key: 'department', label: department },
-    location && { key: 'location', label: location },
-    source === 'odoo' && { key: 'source', label: t('في Odoo فقط', 'Odoo only') },
-    source === 'hr' && { key: 'source', label: t('في ملف HR', 'In the HR file') },
-    onLeaveOnly && { key: 'leave', label: t('في إجازة اليوم', 'On leave today') },
+    q && { key: "q", label: q },
+    title && { key: "title", label: title },
+    department && {
+      key: "department",
+      label:
+        department === "__unassigned__"
+          ? t("قسم غير محدد", "No department")
+          : department,
+    },
+    sector && { key: "sector", label: sector },
+    location && { key: "location", label: location },
+    source && {
+      key: "source",
+      label:
+        source === "odoo"
+          ? t("في Odoo فقط", "Odoo only")
+          : t("في ملف HR", "In HR file"),
+    },
+    hiredThisMonth && {
+      key: "hired",
+      label: t("معينون هذا الشهر", "Hired this month"),
+    },
+    incompleteDocs && {
+      key: "documents",
+      label: t("مستندات ناقصة", "Incomplete documents"),
+    },
+    onLeaveOnly && {
+      key: "leave",
+      label: t("في إجازة اليوم", "On leave today"),
+    },
+    reviewOnly && {
+      key: "review",
+      label: t("مراجعة التنظيم", "Organization review"),
+    },
   ].filter(Boolean) as Array<{ key: string; label: string }>;
-  const faces = (data.employees ?? []).filter((employee) => employee.photoUrl && employee.status === 'active').slice(0, 8).map((employee) => ({ name: displayName(employee, lang), photoUrl: employee.photoUrl }));
-  const odooInfo = data.odoo;
-  const teamOnly = data.scope === 'team';
-
-  const columns: Array<Column<EmployeeSummary & { id: string }>> = [
+  const columns: Column<DirectoryRow>[] = [
     {
-      key: 'name',
-      header: t('الموظف', 'Employee'),
-      sort: (row) => displayName(row, lang),
-      cell: (row) => (
-        <span className="flex min-w-0 items-center gap-3">
-          <PersonAvatar name={displayName(row, lang)} photoUrl={row.photoUrl} size={34} />
-          <span className="min-w-0">
-            <span className="block truncate font-bold text-ink">{displayName(row, lang)}</span>
-            <span className="block font-mono text-[11px] text-ink-faint">#{row.employeeCode}</span>
+      key: "name",
+      header: t("الموظف", "Employee"),
+      sort: (e) => displayName(e, lang),
+      cell: (e) => (
+        <span className="flex items-center gap-3">
+          <PersonAvatar
+            name={displayName(e, lang)}
+            photoUrl={e.photoUrl}
+            size={34}
+          />
+          <span>
+            <span className="block font-bold">{displayName(e, lang)}</span>
+            <span className="block font-mono text-[11px] text-ink-faint">
+              #{e.employeeCode}
+            </span>
           </span>
         </span>
       ),
     },
-    { key: 'title', header: t('المسمى الوظيفي', 'Job title'), sort: (row) => row.title, cell: (row) => <span className="line-clamp-2 text-[12.5px]">{row.title || '—'}</span> },
-    { key: 'sector', header: t('القطاع', 'Sector'), sort: (row) => row.sector, cell: (row) => <span className="hr-bidi text-[12.5px] text-[#727272]">{row.sector || '—'}</span> },
-    { key: 'department', header: t('القسم', 'Department'), sort: (row) => row.department || row.sector, cell: (row) => <span className="text-[12.5px] text-[#727272]">{row.department || row.sector || '—'}</span> },
-    { key: 'location', header: t('الموقع', 'Location'), sort: (row) => row.location ?? '', cell: (row) => <span className="text-[12.5px] text-[#727272]">{row.location || '—'}</span>, hideOnCard: true },
-    { key: 'hired', header: t('التعيين', 'Hired'), sort: (row) => row.hiringDate ?? '', cell: (row) => <span className="whitespace-nowrap text-[12px] text-ink-faint">{date(row.hiringDate, lang)}</span>, hideOnCard: true },
-    { key: 'status', header: t('الحالة', 'Status'), sort: (row) => row.status, cell: (row) => <StatusPill status={row.status} /> },
+    {
+      key: "title",
+      header: t("المسمى الوظيفي", "Job title"),
+      sort: (e) => e.title,
+      cell: (e) => e.title || "—",
+    },
+    {
+      key: "department",
+      header: t("القسم / القطاع", "Department / sector"),
+      sort: (e) => `${e.sector} ${e.department}`,
+      cell: (e) => (
+        <span>
+          <b className="block text-[12px]">
+            {e.department || t("غير محدد", "Not specified")}
+          </b>
+          <span className="block text-[11px] text-ink-muted">{e.sector}</span>
+        </span>
+      ),
+    },
+    {
+      key: "manager",
+      header: t("المدير", "Manager"),
+      sort: (e) => e.directManager || "",
+      cell: (e) => (
+        <span className="text-[12px]">{e.directManager || "—"}</span>
+      ),
+    },
+    {
+      key: "source",
+      header: t("مصدر القسم", "Department source"),
+      cell: (e) => <OrganizationBadge employee={e} />,
+    },
+    {
+      key: "status",
+      header: t("الحالة", "Status"),
+      sort: (e) => e.status,
+      cell: (e) => <StatusPill status={e.status} />,
+    },
   ];
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow={t('الموارد البشرية', 'Human resources')}
-        title={teamOnly ? t('فريقي', 'My team') : t('الموظفون', 'People')}
-        description={teamOnly
-          ? t('كل من تحتك في هيكل Odoo بكل المستويات — ويتحدّث الفريق تلقائياً عند تغيير المدير في Odoo.', 'Everyone below you in Odoo\'s manager tree, at every level — it follows Odoo when a manager changes.')
-          : t('ملف HR هو السجل، وOdoo يضيف المسمى والقسم والمدير والصورة والإجازة اليوم — والربط بكود الموظف.', 'The HR file is the record; Odoo adds the job, department, manager, photo and today\'s leave — joined on the employee code.')}
-        faces={faces}
-        stats={odooInfo?.connected ? (
-          <>
-            <HeroStat value={num(rows.length, lang)} label={t('معروض', 'shown')} />
-            {odooInfo.onLeaveToday ? <HeroStat value={num(odooInfo.onLeaveToday, lang)} label={t('في إجازة اليوم', 'on leave today')} to="/hr/people?leave=today" /> : null}
-            {odooInfo.odooOnly ? <HeroStat value={num(odooInfo.odooOnly, lang)} label={t('في Odoo فقط', 'Odoo only')} to="/hr/people?source=odoo" /> : null}
-          </>
-        ) : undefined}
+        eyebrow={t("الموارد البشرية", "Human resources")}
+        title={
+          teamOnly
+            ? t("فريقي حسب الأقسام", "My team by department")
+            : t("دليل الموظفين والأقسام", "People & departments")
+        }
+        description={t(
+          "كل شخص في مكانه: القطاع، القسم، المسمى الوظيفي والمدير. أودو هو مصدر التنظيم الحالي عند وجود ربط مؤكد بالموظف.",
+          "Everyone in context: sector, department, job and manager. Odoo supplies the current organization when the employee is matched reliably.",
+        )}
+        actions={
+          <button
+            type="button"
+            onClick={() => void sync()}
+            disabled={syncing}
+            className="btn-primary gap-2"
+          >
+            <RefreshCw size={15} className={syncing ? "animate-spin" : ""} />
+            {syncing
+              ? t("جاري التحديث…", "Refreshing…")
+              : t("تحديث من Odoo", "Refresh from Odoo")}
+          </button>
+        }
       />
-
-      {teamOnly && (odooInfo?.teamUnlinked || !odooInfo?.connected) && (
-        <p className="rounded-xl bg-warning-50 px-4 py-3 text-[13px] font-semibold text-warning-800">
-          {odooInfo?.connected
-            ? t('حسابك غير مربوط بموظف في Odoo، لذلك لا يظهر فريقك. اطلب من HR ربط حسابك بكود الموظف.', 'Your account is not linked to an Odoo employee, so your team cannot be shown. Ask HR to link your account to your employee code.')
-            : t('Odoo غير متاح الآن، وسيظهر فريقك عند عودته.', 'Odoo is unavailable right now; your team will show once it is back.')}
+      {Boolean(error) && (
+        <div
+          role="alert"
+          className="rounded-xl bg-warning-50 p-3 text-sm text-warning-800"
+        >
+          {t(
+            "تعذر تحديث القائمة؛ المعروض هو آخر تحميل ناجح.",
+            "Could not refresh; showing the last successful response.",
+          )}{" "}
+          <button onClick={() => void reload()} className="underline">
+            {t("إعادة المحاولة", "Retry")}
+          </button>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[
+          {
+            label: t("الموظفون النشطون", "Active people"),
+            value: active.length,
+            icon: Users,
+          },
+          {
+            label: t(
+              "أقسام بها موظفون نشطون",
+              "Departments with active people",
+            ),
+            value: new Set(
+              active
+                .filter((e) => e.department)
+                .map((e) => JSON.stringify([e.sector, e.department])),
+            ).size,
+            icon: Building2,
+          },
+          {
+            label: t("قسم مطابق لأودو", "Department from Odoo"),
+            value: active.filter((e) => e.organizationSource === "odoo").length,
+            icon: CheckCircle2,
+          },
+          {
+            label: t("قسم يحتاج تحديدًا", "Department not specified"),
+            value: missing,
+            icon: FolderTree,
+          },
+        ].map(({ label, value, icon: Icon }) => (
+          <div
+            key={label}
+            className="rounded-2xl border border-surface-line bg-white px-4 py-4"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-ink-muted">
+                {label}
+              </span>
+              <Icon size={16} className="text-brand-500" />
+            </div>
+            <strong className="text-3xl font-extrabold tabular-nums text-ink">
+              {num(value, lang)}
+            </strong>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-[12px] text-ink-muted">
+        <p className="inline-flex items-center gap-2">
+          <span
+            className={cx(
+              "h-2 w-2 rounded-full",
+              data.odoo?.connected ? "bg-success-500" : "bg-warning-500",
+            )}
+          />
+          {data.odoo?.connected
+            ? t("Odoo متصل", "Odoo connected")
+            : t(
+                "Odoo غير متاح — عرض بيانات HR",
+                "Odoo unavailable — showing HR data",
+              )}
+          {data.odoo?.checkedAt && (
+            <span>
+              · {t("آخر جلب: ", "Last fetched: ")}
+              {dateTime(data.odoo.checkedAt, lang)}
+            </span>
+          )}
+        </p>
+        {(missing > 0 || differences > 0) && (
+          <button
+            onClick={() => {
+              const next = new URLSearchParams();
+              if (view !== "departments") next.set("view", view);
+              if (!reviewOnly) next.set("review", "organization");
+              setParams(next, { replace: true });
+            }}
+            className="font-semibold text-warning-800 underline underline-offset-4"
+          >
+            {t(
+              `مراجعة ${num(missing + differences, lang)} سجل تنظيمي`,
+              `Review ${num(missing + differences, lang)} organization records`,
+            )}
+          </button>
+        )}
+      </div>
+      {teamOnly && (data.odoo?.teamUnlinked || !data.odoo?.connected) && (
+        <p className="rounded-xl bg-warning-50 p-4 text-sm text-warning-800">
+          {data.odoo?.teamUnlinked
+            ? t(
+                "حسابك غير مربوط بموظف في Odoo؛ يلزم ربطه لإظهار الفريق.",
+                "Link your account to its Odoo employee to show your team.",
+              )
+            : t(
+                "سيظهر فريقك عند عودة اتصال Odoo.",
+                "Your team will appear when Odoo reconnects.",
+              )}
         </p>
       )}
-
-      {analytics && (
-        <div className="hr-stagger grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <Card>
-            <SectionTitle title={t('الأعمار', 'Age')} hint={analytics.averageAge ? t(`المتوسط ${analytics.averageAge} سنة`, `Average ${analytics.averageAge} years`) : undefined} />
-            <ul className="space-y-2">
-              {bands.map(([label, value]) => (
-                <li key={label} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 text-[12.5px]">
-                  <span className="text-neutral-500">{label}</span>
-                  <span className="h-2.5 overflow-hidden rounded-full bg-neutral-200/70"><span className="block h-full rounded-full bg-brand-500 transition-[width] duration-700" style={{ width: `${(value / maxBand) * 100}%` }} /></span>
-                  <b className="tabular-nums text-ink">{num(value, lang)}</b>
-                </li>
-              ))}
-            </ul>
-          </Card>
-          <Card>
-            <SectionTitle title={t('رجال / سيدات', 'Men / women')} hint={t('الموظفون النشطون', 'Active employees')} />
-            <div className="flex h-3 overflow-hidden rounded-full bg-neutral-200/70">
-              <span className="bg-brand-600" style={{ width: `${(analytics.gender.male / genderTotal) * 100}%` }} />
-              <span className="bg-accent-500" style={{ width: `${(analytics.gender.female / genderTotal) * 100}%` }} />
-            </div>
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-center">
-              <div className="rounded-2xl bg-brand-50 py-2.5 ring-1 ring-brand-100"><dt className="text-[11.5px] font-semibold text-brand-700">{t('رجال', 'Men')}</dt><dd className="text-[22px] font-extrabold tabular-nums text-ink">{num(analytics.gender.male, lang)}</dd></div>
-              <div className="rounded-2xl bg-accent-50 py-2.5 ring-1 ring-accent-100"><dt className="text-[11.5px] font-semibold text-accent-700">{t('سيدات', 'Women')}</dt><dd className="text-[22px] font-extrabold tabular-nums text-ink">{num(analytics.gender.female, lang)}</dd></div>
-            </dl>
-          </Card>
-          <Card>
-            <SectionTitle title={t('قوة الأقسام', 'Department strength')} />
-            <ul className="space-y-2">
-              {analytics.departments.slice(0, 6).map((item) => (
-                <li key={item.department}>
-                  <button type="button" onClick={() => set('department', item.department)} className="block w-full text-start">
-                    <span className="flex items-center justify-between gap-2 text-[12.5px]"><span className="flex min-w-0 items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: `rgb(${labelColor(item.department)})` }} aria-hidden="true" /><span className="truncate text-neutral-600">{item.department}</span></span><b className="tabular-nums text-ink">{num(item.employees, lang)}</b></span>
-                    <span className="mt-1 block h-2 overflow-hidden rounded-full bg-neutral-200/70"><span className="block h-full rounded-full" style={{ width: `${(item.employees / maxDepartment) * 100}%`, backgroundColor: `rgb(${labelColor(item.department)})` }} /></span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </div>
-      )}
-
-      <Card padded={false} className="p-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <div className="relative">
-            <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
-            <input className="field !py-2 ps-9" value={q} onChange={(event) => set('q', event.target.value)} placeholder={t('الاسم أو كود الموظف…', 'Name or employee code…')} aria-label={t('بحث', 'Search')} />
+      <Card padded={false} className="p-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="relative sm:col-span-2">
+            <Search
+              size={16}
+              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-faint"
+            />
+            <input
+              value={q}
+              onChange={(e) => set("q", e.target.value)}
+              className="field ps-10"
+              placeholder={t(
+                "ابحث بالاسم، الكود، القسم أو المدير…",
+                "Search name, code, department or manager…",
+              )}
+              aria-label={t("بحث الموظفين", "Search people")}
+            />
           </div>
-          <input className="field !py-2" value={title} onChange={(event) => set('title', event.target.value)} placeholder={t('المسمى الوظيفي…', 'Job title…')} aria-label={t('المسمى الوظيفي', 'Job title')} />
-          <select className="field !py-2" value={sector} onChange={(event) => set('sector', event.target.value)} aria-label={t('القطاع', 'Sector')}>
-            <option value="">{t('كل القطاعات', 'All sectors')}</option>
-            {options.sectors.map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-          <select className="field !py-2" value={department} onChange={(event) => set('department', event.target.value)} aria-label={t('القسم', 'Department')}>
-            <option value="">{t('كل الأقسام', 'All departments')}</option>
-            {options.departments.map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-          <select className="field !py-2" value={location} onChange={(event) => set('location', event.target.value)} aria-label={t('الموقع', 'Location')}>
-            <option value="">{t('كل المواقع', 'All locations')}</option>
-            {options.locations.map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-          <div className="flex gap-1 rounded-2xl border border-surface-line bg-white p-1" role="group" aria-label={t('الحالة', 'Status')}>
-            {([['active', t('نشط', 'Active')], ['inactive', t('سابق', 'Inactive')], ['all', t('الكل', 'All')]] as const).map(([value, label]) => (
-              <button key={value} type="button" aria-pressed={status === value} onClick={() => set('status', value === 'active' ? '' : value)} className={cx('flex-1 rounded-xl px-2.5 py-1.5 text-[12px] font-semibold transition-colors', status === value ? 'bg-brand-500 text-white' : 'text-neutral-600 hover:bg-white')}>{label}</button>
+          <select
+            value={sector}
+            onChange={(e) => set("sector", e.target.value)}
+            className="field"
+            aria-label={t("القطاع", "Sector")}
+          >
+            <option value="">{t("كل القطاعات", "All sectors")}</option>
+            {options.sectors.map((s) => (
+              <option key={s}>{s}</option>
             ))}
+          </select>
+          <select
+            value={department}
+            onChange={(e) => set("department", e.target.value)}
+            className="field"
+            aria-label={t("القسم", "Department")}
+          >
+            <option value="">{t("كل الأقسام", "All departments")}</option>
+            <option value="__unassigned__">
+              {t("بدون قسم محدد", "Department not specified")}
+            </option>
+            {options.departments.map((d) => (
+              <option key={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+        <details className="mt-3 text-[12px]">
+          <summary className="cursor-pointer font-semibold text-ink-muted">
+            {t("فلاتر إضافية", "More filters")}
+          </summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <input
+              className="field"
+              value={title}
+              onChange={(e) => set("title", e.target.value)}
+              placeholder={t("المسمى الوظيفي", "Job title")}
+              aria-label={t("المسمى الوظيفي", "Job title")}
+            />
+            <select
+              value={location}
+              onChange={(e) => set("location", e.target.value)}
+              className="field"
+              aria-label={t("الموقع", "Location")}
+            >
+              <option value="">{t("كل المواقع", "All locations")}</option>
+              {options.locations.map((l) => (
+                <option key={l}>{l}</option>
+              ))}
+            </select>
+            <select
+              value={source}
+              onChange={(e) => set("source", e.target.value)}
+              className="field"
+              aria-label={t("سجل الموظف", "Employee record")}
+            >
+              <option value="">{t("كل السجلات", "All records")}</option>
+              <option value="hr">
+                {t("موجود في ملف HR", "In the HR file")}
+              </option>
+              <option value="odoo">
+                {t("موجود في Odoo فقط", "Odoo only")}
+              </option>
+            </select>
+            <button
+              type="button"
+              aria-pressed={onLeaveOnly}
+              onClick={() => set("leave", onLeaveOnly ? "" : "today")}
+              className="rounded-xl border border-surface-line px-3 py-2 font-semibold"
+            >
+              {t("في إجازة اليوم", "On leave today")}
+              {onLeaveOnly ? " ✓" : ""}
+            </button>
           </div>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {odooInfo?.connected && !onLeaveOnly && odooInfo.onLeaveToday ? <button type="button" onClick={() => set('leave', 'today')} className="inline-flex items-center gap-1 rounded-full border border-danger-200 bg-danger-50 px-2.5 py-1 text-[11.5px] font-semibold text-danger-700 hover:bg-danger-100"><CalendarClock size={12} aria-hidden="true" />{t('في إجازة اليوم', 'On leave today')}</button> : null}
-          {odooInfo?.connected && !source && odooInfo.odooOnly ? <button type="button" onClick={() => set('source', 'odoo')} className="inline-flex items-center gap-1 rounded-full border border-secondary-200 bg-secondary-50 px-2.5 py-1 text-[11.5px] font-semibold text-secondary-700 hover:bg-secondary-100"><Cloud size={12} aria-hidden="true" />{t('في Odoo فقط', 'Odoo only')}</button> : null}
-          {chips.map((chip) => (
-            <button key={chip.key} type="button" onClick={() => set(chip.key, '')} className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-[11.5px] font-semibold text-brand-500 hover:bg-brand-50">{chip.label}<X size={12} aria-hidden="true" /></button>
-          ))}
-          <span className="text-[12px] text-neutral-500">{t(`${num(rows.length, lang)} موظف`, `${num(rows.length, lang)} people`)}</span>
-          <span className="ms-auto flex rounded-xl border border-surface-line bg-white p-0.5">
-            <button type="button" aria-pressed={view === 'cards'} onClick={() => set('view', '')} className={cx('grid h-8 w-9 place-items-center rounded-lg transition-colors', view === 'cards' ? 'bg-brand-500 text-white' : 'text-neutral-500 hover:bg-white')} aria-label={t('بطاقات', 'Cards')}><LayoutGrid size={14} /></button>
-            <button type="button" aria-pressed={view === 'table'} onClick={() => set('view', 'table')} className={cx('grid h-8 w-9 place-items-center rounded-lg transition-colors', view === 'table' ? 'bg-brand-500 text-white' : 'text-neutral-500 hover:bg-white')} aria-label={t('جدول', 'Table')}><Rows3 size={14} /></button>
-          </span>
-        </div>
+        </details>
+        {chips.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-surface-line pt-3">
+            {chips.map((chip) => (
+              <button
+                key={chip.key}
+                onClick={() => set(chip.key, "")}
+                className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-1 text-[11px] font-semibold text-brand-700"
+              >
+                {chip.label}
+                <X size={12} />
+              </button>
+            ))}
+            <button
+              onClick={() => setParams({}, { replace: true })}
+              className="ms-auto text-[12px] text-ink-muted underline"
+            >
+              {t("مسح الفلاتر", "Clear filters")}
+            </button>
+          </div>
+        )}
       </Card>
-
-      {view === 'table' ? (
-        <DataTable rows={rows} columns={columns} rowHref={(row) => `/hr/people/${encodeURIComponent(row.employeeCode)}`} caption={t('الموظفون', 'People')} empty={<EmptyBlock title={t('لا يوجد موظف يطابق الفلاتر', 'No one matches these filters')} />} />
-      ) : rows.length ? (
-        <ul className="hr-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {rows.map((employee) => {
-            const name = displayName(employee, lang);
-            const departmentName = employee.department || employee.sector || '';
-            const color = labelColor(departmentName || name);
-            return (
-              <li key={employee.employeeCode}>
-                <Link to={`/hr/people/${encodeURIComponent(employee.employeeCode)}`} className="hr-glass hr-lift group relative flex h-full flex-col overflow-hidden rounded-3xl">
-                  {/* A band in the department's colour, the face sitting on its edge. */}
-                  <span className="relative block h-16 overflow-hidden" style={{ backgroundColor: `rgb(${color})` }} aria-hidden="true">
-                    <span className="absolute -end-6 -top-8 h-24 w-24 rounded-full bg-white/15" />
-                    <span className="absolute end-10 top-6 h-10 w-10 rounded-full border-[6px] border-white/15" />
-                  </span>
-                  <span className="relative -mt-9 flex items-end justify-between gap-2 px-4">
-                    <PersonAvatar name={name} photoUrl={employee.photoUrl} size={64} ring className="transition-transform duration-300 group-hover:scale-105" />
-                    <span className="mb-1 flex flex-wrap justify-end gap-1">
-                      {employee.onLeave && <span className="inline-flex items-center gap-1 rounded-full bg-danger-500 px-2 py-0.5 text-[10.5px] font-bold text-white shadow"><CalendarClock size={10} aria-hidden="true" />{employee.onLeave.away ? t('خارج المكتب', 'Away') : t('في إجازة', 'On leave')}</span>}
-                      {employee.source === 'odoo' && <span className="inline-flex items-center gap-1 rounded-full bg-secondary-600 px-2 py-0.5 text-[10.5px] font-bold text-white shadow"><Cloud size={10} aria-hidden="true" />Odoo</span>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="flex items-center gap-1 rounded-xl border border-surface-line bg-white p-1"
+          role="group"
+          aria-label={t("حالة الموظف", "Employee status")}
+        >
+          {[
+            ["active", t("نشط", "Active")],
+            ["inactive", t("سابق", "Inactive")],
+            ["all", t("الكل", "All")],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              aria-pressed={status === value}
+              onClick={() => set("status", value === "active" ? "" : value)}
+              className={cx(
+                "rounded-lg px-4 py-2 text-[12px] font-semibold",
+                status === value ? "bg-brand-500 text-white" : "text-ink-muted",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[12px] text-ink-muted" role="status">
+          {num(rows.length, lang)} {t("موظف في النتائج", "people found")}
+        </p>
+        <div
+          className="flex rounded-xl border border-surface-line bg-white p-1"
+          role="group"
+          aria-label={t("طريقة العرض", "View mode")}
+        >
+          {[
+            {
+              id: "departments",
+              icon: FolderTree,
+              label: t("حسب الأقسام", "By department"),
+            },
+            { id: "cards", icon: LayoutGrid, label: t("بطاقات", "Cards") },
+            { id: "table", icon: Rows3, label: t("جدول", "Table") },
+          ].map(({ id, icon: Icon, label }) => (
+            <button
+              key={id}
+              aria-label={label}
+              aria-pressed={view === id}
+              onClick={() => set("view", id === "departments" ? "" : id)}
+              className={cx(
+                "flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-semibold",
+                view === id ? "bg-brand-500 text-white" : "text-ink-muted",
+              )}
+            >
+              <Icon size={14} />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <aside className="hidden rounded-2xl border border-surface-line bg-white p-3 lg:sticky lg:top-20 lg:block">
+          <details open className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-2 py-2 text-[13px] font-bold text-ink">
+              {t("تصفح الأقسام", "Browse departments")}
+              <ChevronDown size={15} />
+            </summary>
+            <div className="max-h-[440px] space-y-1 overflow-y-auto pe-1 lg:max-h-[65vh]">
+              <button
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.delete("department");
+                  next.delete("sector");
+                  setParams(next, { replace: true });
+                }}
+                className={cx(
+                  "flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-start text-[12px] font-semibold",
+                  !department && !sector
+                    ? "bg-brand-50 text-brand-700"
+                    : "text-ink-muted hover:bg-surface-bg",
+                )}
+              >
+                {t("كل الأقسام", "All departments")}
+                <Users size={14} />
+              </button>
+              {navigation.map((group) => (
+                <button
+                  key={group.key}
+                  onClick={() =>
+                    chooseDepartment(group.sector, group.department)
+                  }
+                  className={cx(
+                    "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-start",
+                    sector === group.sector &&
+                      department === (group.department || "__unassigned__")
+                      ? "bg-brand-50 text-brand-700"
+                      : "hover:bg-surface-bg",
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="hr-bidi block text-[12px] font-semibold leading-5">
+                      {group.department || t("بدون قسم محدد", "No department")}
                     </span>
+                    {group.sector && group.sector !== group.department && (
+                      <span className="hr-bidi mt-0.5 block text-[10px] text-ink-faint">
+                        {group.sector}
+                      </span>
+                    )}
                   </span>
-                  <span className="flex min-w-0 flex-1 flex-col px-4 pb-4 pt-2.5">
-                    <span className="hr-bidi block truncate text-[15px] font-bold text-ink" title={name}>{name}</span>
-                    <span className="hr-bidi block truncate text-[12.5px] text-neutral-500" title={employee.title}>{employee.title || '—'}</span>
-                    <span className="mt-3 flex flex-wrap items-center gap-1.5">
-                      {departmentName && <span className="hr-bidi max-w-full truncate rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style={{ color: `rgb(${color})`, backgroundColor: `rgb(${color} / 0.1)` }}>{departmentName}</span>}
-                      {employee.sector && employee.sector !== departmentName && <span className="hr-bidi max-w-full truncate rounded-full bg-white px-2 py-0.5 text-[11px] text-neutral-500 ring-1 ring-neutral-200" title={t('القطاع', 'Sector')}>{employee.sector}</span>}
-                      {employee.location && <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] text-neutral-500 ring-1 ring-neutral-200"><MapPin size={10} aria-hidden="true" />{employee.location}</span>}
+                  <b className="rounded-lg bg-surface-bg px-2 py-1 text-[11px] tabular-nums">
+                    {num(group.people.length, lang)}
+                  </b>
+                </button>
+              ))}
+            </div>
+          </details>
+        </aside>
+        <div className="min-w-0">
+          {view === "table" ? (
+            <DataTable
+              rows={rows}
+              columns={columns}
+              rowHref={(row) =>
+                `/hr/people/${encodeURIComponent(row.employeeCode)}`
+              }
+              caption={t("الموظفون والأقسام", "People and departments")}
+              empty={
+                <EmptyBlock
+                  title={t(
+                    "لا يوجد موظف يطابق الفلاتر",
+                    "No one matches these filters",
+                  )}
+                />
+              }
+            />
+          ) : view === "cards" ? (
+            <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+              {rows.map((e) => (
+                <EmployeeCard key={e.employeeCode} employee={e} />
+              ))}
+            </ul>
+          ) : (
+            <div className="space-y-6">
+              {groups.map((group) => (
+                <section
+                  key={group.key}
+                  className="rounded-2xl border border-surface-line bg-white/60 p-4 sm:p-5"
+                >
+                  <div className="mb-4 flex items-center justify-between gap-3 border-b border-surface-line pb-4">
+                    <div className="min-w-0">
+                      <p className="hr-bidi mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                        {group.sector ||
+                          t("القطاع غير محدد", "Sector not specified")}
+                      </p>
+                      <h2 className="hr-bidi text-[16px] font-extrabold text-ink">
+                        {group.department ||
+                          t(
+                            "القسم غير محدد — يحتاج مراجعة",
+                            "Department missing — review needed",
+                          )}
+                      </h2>
+                    </div>
+                    <span className="shrink-0 rounded-xl bg-brand-50 px-3 py-2 text-[12px] font-bold text-brand-700">
+                      {num(group.people.length, lang)} {t("موظف", "people")}
                     </span>
-                    <span className="mt-auto flex items-center justify-between gap-2 pt-3 text-[11.5px] text-neutral-400">
-                      <span className="font-mono">#{employee.employeeCode}</span>
-                      <StatusPill status={employee.status} />
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      ) : <EmptyBlock title={t('لا يوجد موظف يطابق الفلاتر', 'No one matches these filters')} />}
+                  </div>
+                  <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                    {group.people.map((e) => (
+                      <EmployeeCard key={e.employeeCode} employee={e} />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+          {!rows.length && view !== "table" && (
+            <EmptyBlock
+              title={t(
+                "لا يوجد موظف يطابق الفلاتر",
+                "No one matches these filters",
+              )}
+            />
+          )}
+        </div>
+      </div>
+      {data.analytics && (
+        <details className="rounded-2xl border border-surface-line bg-white p-4">
+          <summary className="cursor-pointer text-[13px] font-bold text-ink">
+            {t("إحصاءات ملف HR", "HR file statistics")}
+          </summary>
+          <p className="mt-2 text-[12px] text-ink-muted">
+            {t(
+              "هذه الإحصاءات تخص الموظفين المسجلين في ملف HR؛ قائمة الأقسام أعلاه تشمل السجلات الإضافية من Odoo أيضًا.",
+              "These statistics cover HR-file employees; the department directory above also includes additional Odoo records.",
+            )}
+          </p>
+          <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {[
+              [
+                t("الموظفون النشطون", "Active employees"),
+                data.analytics.active,
+              ],
+              [t("متوسط العمر", "Average age"), data.analytics.averageAge],
+              [t("رجال", "Men"), data.analytics.gender.male],
+              [t("سيدات", "Women"), data.analytics.gender.female],
+            ].map(([label, value]) => (
+              <div key={String(label)}>
+                <dt className="text-[12px] text-ink-muted">{label}</dt>
+                <dd className="mt-1 text-xl font-bold tabular-nums">
+                  {num(value as number | null, lang)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
     </div>
   );
 }
-
 export default PeopleDirectory;
