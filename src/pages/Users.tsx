@@ -6,6 +6,8 @@ import {
   KeyRound,
   Link2,
   Pencil,
+  Search,
+  SearchX,
   ShieldCheck,
   Trash2,
   UserMinus,
@@ -15,7 +17,7 @@ import {
 } from 'lucide-react';
 import { api, errorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { useI18n, type StringKey } from '../lib/i18n';
+import { stringPair, useI18n, type StringKey } from '../lib/i18n';
 import { useWorkspace } from '../lib/workspace';
 import {
   ALL_PERMISSIONS,
@@ -33,6 +35,7 @@ import {
   getSubteam,
   getSubteams,
 } from '@shared/departments';
+import { matchesUserSearch } from '@shared/userSearch';
 import { ModuleIcon } from '../components/ModuleIcon';
 import { Avatar, EmptyState, Field, Modal, Segmented, Spinner, useToast } from '../components/ui';
 import { cx, timeAgo, timeUntil } from '../lib/utils';
@@ -52,6 +55,7 @@ export function Users() {
   const [editing, setEditing] = useState<User | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [invitesOpen, setInvitesOpen] = useState(false);
+  const [query, setQuery] = useState('');
 
   const manage = can(PERMISSIONS.USERS_MANAGE);
 
@@ -76,9 +80,16 @@ export function Users() {
     setParams(params, { replace: true });
   }, [deepLink, users, params, setParams, manage]);
 
-  const shown = useMemo(() => {
+  // Everyone the search finds, before the status tab narrows it — the tab
+  // counts come from this list so they say where the matches are.
+  const found = useMemo(() => {
     if (!users) return [];
-    return users
+    if (!query.trim()) return users;
+    return users.filter((person) => matchesUserSearch(searchFields(person), query));
+  }, [users, query]);
+
+  const shown = useMemo(() => {
+    return found
       .filter((u) => (filter === 'all' ? true : u.status === filter))
       .sort(
         (a, b) =>
@@ -88,23 +99,24 @@ export function Users() {
           ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) ||
           a.name.localeCompare(b.name, lang === 'en' ? 'en' : 'ar')
       );
-  }, [users, filter, lang]);
+  }, [found, filter, lang]);
 
   const counts = useMemo(
     () => ({
-      active: users?.filter((u) => u.status === 'active').length ?? 0,
-      pending: users?.filter((u) => u.status === 'pending').length ?? 0,
-      disabled: users?.filter((u) => u.status === 'disabled').length ?? 0,
-      all: users?.length ?? 0,
+      active: found.filter((u) => u.status === 'active').length,
+      pending: found.filter((u) => u.status === 'pending').length,
+      disabled: found.filter((u) => u.status === 'disabled').length,
+      all: found.length,
     }),
-    [users]
+    [found]
   );
+  const waiting = users?.filter((u) => u.status === 'pending').length ?? 0;
 
   // Land straight on the queue when there is one — the notification that
   // brought them here was about a person waiting, not about the staff list.
   useEffect(() => {
-    if (counts.pending > 0) setFilter((current) => (current === 'active' ? 'pending' : current));
-  }, [counts.pending]);
+    if (waiting > 0) setFilter((current) => (current === 'active' ? 'pending' : current));
+  }, [waiting]);
 
   const approve = async (target: User) => {
     if (!window.confirm(t('users.confirmApprove', { name: target.name }))) return;
@@ -183,25 +195,55 @@ export function Users() {
         )}
       </header>
 
-      <Segmented
-        className="mb-4 w-fit"
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: 'active', label: t('users.active'), count: counts.active },
-          ...(counts.pending > 0 || filter === 'pending'
-            ? [{ value: 'pending' as const, label: t('users.pending'), count: counts.pending }]
-            : []),
-          { value: 'disabled', label: t('users.disabled'), count: counts.disabled },
-          { value: 'all', label: t('common.all'), count: counts.all },
-        ]}
-      />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Segmented
+          className="w-fit max-w-full overflow-x-auto"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'active', label: t('users.active'), count: counts.active },
+            ...(waiting > 0 || filter === 'pending'
+              ? [{ value: 'pending' as const, label: t('users.pending'), count: counts.pending }]
+              : []),
+            { value: 'disabled', label: t('users.disabled'), count: counts.disabled },
+            { value: 'all', label: t('common.all'), count: counts.all },
+          ]}
+        />
+        <div className="relative w-full min-w-0 sm:ms-auto sm:w-[320px]">
+          <Search
+            size={16}
+            className="pointer-events-none absolute inset-y-0 start-3 my-auto text-ink-faint"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('users.search')}
+            aria-label={t('users.search')}
+            className="field w-full ps-9"
+          />
+        </div>
+      </div>
 
       {users === null ? (
         <div className="grid gap-2">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="skeleton h-[72px] rounded-2xl" />
           ))}
+        </div>
+      ) : shown.length === 0 && query.trim() ? (
+        <div className="card">
+          <EmptyState
+            icon={<SearchX size={26} />}
+            title={t('users.noMatch')}
+            body={filter !== 'all' && counts.all > 0 ? t('users.noMatchHint') : undefined}
+            action={
+              <button type="button" onClick={() => setQuery('')} className="btn-ghost btn-sm">
+                {t('users.clearSearch')}
+              </button>
+            }
+          />
         </div>
       ) : shown.length === 0 ? (
         <div className="card">
@@ -360,6 +402,27 @@ export function Users() {
       )}
     </div>
   );
+}
+
+/** Every text a person can be found by, in both languages. */
+function searchFields(person: User): Array<string | undefined | null> {
+  const department = getDepartment(person.department ?? DEFAULT_DEPARTMENT);
+  const subteam = getSubteam(person.department, person.subteam);
+  const jobRole = getJobRole(person.department, person.subteam, person.jobRole);
+  const role = stringPair(`role.${person.role}` as StringKey);
+  return [
+    person.name,
+    person.email,
+    person.title,
+    jobRole?.ar,
+    jobRole?.en,
+    department.ar,
+    department.en,
+    subteam?.ar,
+    subteam?.en,
+    role.ar,
+    role.en,
+  ];
 }
 
 /* ── Create / edit ───────────────────────────────────────────────── */

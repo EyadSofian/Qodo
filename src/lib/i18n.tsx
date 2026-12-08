@@ -930,6 +930,10 @@ const CORE_STRINGS = {
   'users.disabled': { ar: 'موقوفون', en: 'Disabled' },
   'users.disabledBadge': { ar: 'موقوف', en: 'Disabled' },
   'users.none': { ar: 'لا يوجد مستخدمون في هذه القائمة', en: 'No users in this list' },
+  'users.search': { ar: 'ابحث بالاسم أو الإيميل أو القسم أو الدور…', en: 'Search by name, email, department or role…' },
+  'users.noMatch': { ar: 'لا يوجد مستخدم مطابق', en: 'No matching users' },
+  'users.noMatchHint': { ar: 'جرّب كلمة أخرى، أو ابحث في «الكل».', en: 'Try another word, or search in “All”.' },
+  'users.clearSearch': { ar: 'مسح البحث', en: 'Clear search' },
   'users.roleDefaults': { ar: 'صلاحيات الدور', en: 'Role defaults' },
   'users.customPermissions': { ar: 'صلاحيات مخصصة', en: 'Custom permissions' },
   'users.appsCount': { ar: '{n} تطبيقات', en: '{n} apps' },
@@ -1436,6 +1440,12 @@ interface I18nState {
   t: (key: StringKey, vars?: Record<string, string | number>) => string;
   /** Picks the right half of an `{ar, en}` pair — used for data, not UI chrome. */
   pick: (pair: { ar: string; en: string } | undefined | null) => string;
+}
+
+/** Both halves of a UI string — for search that should find a word in either language. */
+export function stringPair(key: StringKey): { ar: string; en: string } {
+  const entry = (STRINGS as Record<string, { ar: string; en: string } | undefined>)[key];
+  return entry ?? { ar: '', en: '' };
 }
 
 const I18nContext = createContext<I18nState | null>(null);
