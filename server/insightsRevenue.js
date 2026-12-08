@@ -14,6 +14,7 @@
 
 import { makeCache } from './cache.js';
 import { findOne } from './store.js';
+import { insightsTransport } from './insightsTransport.js';
 
 const DEFAULT_INSIGHTS_URL = 'https://engosoft-insights-hub-production.up.railway.app';
 const FETCH_TIMEOUT_MS = 75_000;
@@ -296,7 +297,8 @@ async function fetchAccountingPayload(base, from, to) {
       try {
         const response = await fetch(url, {
           signal: controller.signal,
-          headers: { Accept: 'application/json', 'User-Agent': 'Engosoft-Workspace/1.0' },
+          redirect: 'error',
+          headers: { Accept: 'application/json', 'User-Agent': 'Engosoft-Workspace/1.0', ...insightsTransport(url) },
         });
         if (!response.ok) throw new Error(`insights_http_${response.status}`);
         return await response.json();
@@ -398,11 +400,13 @@ export async function refreshInsightsRevenueSource() {
   const base = await insightsBaseUrl();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 105_000);
+  const refreshUrl = new URL('/api/refresh', base);
   try {
-    const response = await fetch(new URL('/api/refresh', base), {
+    const response = await fetch(refreshUrl, {
       method: 'POST',
       signal: controller.signal,
-      headers: { Accept: 'application/json', 'User-Agent': 'Engosoft-Workspace/1.0' },
+      redirect: 'error',
+      headers: { Accept: 'application/json', 'User-Agent': 'Engosoft-Workspace/1.0', ...insightsTransport(refreshUrl) },
     });
     if (!response.ok) throw new Error(`insights_refresh_http_${response.status}`);
     const result = await response.json();

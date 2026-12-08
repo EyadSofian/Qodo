@@ -214,6 +214,9 @@ router.post('/password', requireAuth, async (req, res) => {
  */
 router.post('/sso/token', requireAuth, async (req, res) => {
   const appId = String(req.body?.appId || '');
+  if (appId === 'insights' && organizationOf(req.user) !== 'engosoft') {
+    return res.status(403).json({ error: 'app_not_allowed' });
+  }
   const app = await findOne('apps', (a) => a.id === appId);
   if (!app) return res.status(404).json({ error: 'unknown_app' });
   if (!canOpenApp(req.user, app.id)) return res.status(403).json({ error: 'app_not_allowed' });
@@ -229,6 +232,9 @@ router.post('/sso/token', requireAuth, async (req, res) => {
  * env var here and a form endpoint on its side.
  */
 function handoffTarget(appId) {
+  if (appId === 'insights' && process.env.INSIGHTS_SSO_SECRET?.trim()) {
+    return 'https://engosoft-insights-hub-production.up.railway.app/api/auth/sso';
+  }
   if (appId === 'chat' && process.env.CHAT_STANDALONE_URL) {
     try {
       return new URL('/api/chat/auth/sso/form', process.env.CHAT_STANDALONE_URL).href;
@@ -246,12 +252,15 @@ function handoffTarget(appId) {
  */
 router.post('/sso/handoff', requireAuth, async (req, res) => {
   const appId = String(req.body?.appId || '');
+  if (appId === 'insights' && organizationOf(req.user) !== 'engosoft') {
+    return res.status(403).json({ error: 'app_not_allowed' });
+  }
   const action = handoffTarget(appId);
   if (!action) return res.status(404).json({ error: 'no_handoff' });
   const app = await findOne('apps', (a) => a.id === appId);
   if (!app) return res.status(404).json({ error: 'unknown_app' });
   if (!canOpenApp(req.user, app.id)) return res.status(403).json({ error: 'app_not_allowed' });
-  res.json({ token: await issueSsoToken(req.user, app.id), action, expiresIn: 300 });
+  res.set('Cache-Control', 'no-store').json({ token: await issueSsoToken(req.user, app.id), action, expiresIn: 300 });
 });
 
 /** Sibling apps that would rather not carry the JWT library call this. */

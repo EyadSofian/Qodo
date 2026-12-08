@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { LogoMark } from '../components/Brand';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
@@ -25,6 +25,7 @@ interface Handoff {
 
 export default function SsoHandoff() {
   const { appId = '' } = useParams();
+  const [search] = useSearchParams();
   const { t } = useI18n();
   const form = useRef<HTMLFormElement>(null);
   const [handoff, setHandoff] = useState<Handoff | null>(null);
@@ -66,6 +67,7 @@ export default function SsoHandoff() {
         {handoff && (
           <form ref={form} method="post" action={handoff.action} className="hidden">
             <input type="hidden" name="token" value={handoff.token} />
+            {appId === 'insights' && <input type="hidden" name="next" value={search.get('next') || '/'} />}
           </form>
         )}
       </div>

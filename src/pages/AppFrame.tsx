@@ -96,7 +96,14 @@ export function AppFrame() {
   }, [app, handoff]);
 
   useEffect(() => {
-    if (!appId) return;
+    if (app?.id !== "insights" || !frameUrl) return;
+    const target = new URL(frameUrl);
+    const next = target.pathname + target.search + target.hash;
+    window.location.replace(`/sso/insights?${new URLSearchParams({ next })}`);
+  }, [app?.id, frameUrl]);
+
+  useEffect(() => {
+    if (!appId || appId === "insights") return;
     setCheck(null);
     setFrameLoaded(false);
     setSlow(false);
@@ -204,6 +211,10 @@ export function AppFrame() {
         </Link>
       </div>
     );
+  }
+
+  if (app.id === "insights") {
+    return <div className="grid flex-1 place-items-center"><Spinner /></div>;
   }
 
   const blocked = check?.embeddable === false;

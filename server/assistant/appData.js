@@ -18,6 +18,7 @@
  */
 
 import { findOne } from '../store.js';
+import { insightsTransport } from '../insightsTransport.js';
 import { canOpenApp } from '../../shared/permissions.js';
 import { departmentMayRead } from '../agent/departmentAccess.js';
 
@@ -39,7 +40,8 @@ async function fetchJson(url, { timeoutMs = FETCH_TIMEOUT_MS } = {}) {
   try {
     const response = await fetch(url, {
       signal: controller.signal,
-      headers: { Accept: 'application/json', 'User-Agent': 'Engosoft-Workspace/1.0' },
+      redirect: 'error',
+      headers: { Accept: 'application/json', 'User-Agent': 'Engosoft-Workspace/1.0', ...insightsTransport(url) },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const value = await response.json();

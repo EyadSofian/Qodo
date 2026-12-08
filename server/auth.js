@@ -43,6 +43,10 @@ function secret(name, fallbackLabel) {
 
 const sessionSecret = () => secret('SESSION_SECRET', 'sessions reset on restart');
 const ssoSecret = () => secret('SSO_SECRET', 'SSO tokens reset on restart');
+const ssoAudienceSecret = (audience) =>
+  audience === 'insights' && process.env.INSIGHTS_SSO_SECRET?.trim()
+    ? new TextEncoder().encode(process.env.INSIGHTS_SSO_SECRET.trim())
+    : ssoSecret();
 
 export const hashPassword = (plain) => bcrypt.hash(plain, 10);
 export const verifyPassword = (plain, hash) => bcrypt.compare(plain, hash || '');
@@ -143,11 +147,11 @@ export async function issueSsoToken(user, audience) {
     .setAudience(audience)
     .setIssuedAt()
     .setExpirationTime(SSO_TTL)
-    .sign(ssoSecret());
+    .sign(ssoAudienceSecret(audience));
 }
 
 export async function verifySsoToken(token, audience) {
-  const { payload } = await jwtVerify(token, ssoSecret(), {
+  const { payload } = await jwtVerify(token, ssoAudienceSecret(audience), {
     issuer: 'engosoft-workspace',
     ...(audience ? { audience } : {}),
   });
