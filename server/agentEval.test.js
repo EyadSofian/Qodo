@@ -32,6 +32,9 @@ test('a question passes only on the right tool, a real answer and the right figu
   assert.match(score({ question: q(), calls: [{ name: 'search_tasks', ok: true }], answer: long('x') }).reason, /right tool/);
   assert.match(score({ question: q(), calls: [{ name: 'insights_metrics', ok: false }], answer: long('x') }).reason, /tool failed/);
   assert.match(score({ question: q(), calls: [ok], answer: long('مش قادر أجيب الرقم') }).reason, /real answer/);
+  // Hedges that read like answers: a tool ran, but the person got no figure.
+  assert.match(score({ question: q(), calls: [ok], answer: long('الداشبورد فيه تارجت للأفراد بس، لذلك لا أقدر أديك نسب التيمات') }).reason, /real answer/);
+  assert.match(score({ question: q(), calls: [ok], answer: long('المقارنة لم تُرجع أرقامًا قابلة للاعتماد للفترة الحالية') }).reason, /real answer/);
   const truth = { figures: [{ label: 'collected', value: 12406.94 }] };
   assert.equal(score({ question: q(), calls: [ok], answer: long('اتحصّل $12,407'), truth }).pass, true);
   assert.match(score({ question: q(), calls: [ok], answer: long('اتحصّل $13,100'), truth }).reason, /collected=12406.94/);

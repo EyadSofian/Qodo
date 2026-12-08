@@ -124,7 +124,8 @@ export const QUESTIONS = [
   { role: 'owner', category: 'company', ask: 'إيه أهم حاجة محتاجة متابعة في الشركة النهارده؟', tools: /^(decision_brief|task_summary|search_tasks|insights_metrics|team_checkins)$/ },
 ];
 
-const GAVE_UP = /مش قادر|مقدرتش|غير متاح|مش متاح|لا أستطيع|تعذّر|تعذر|مفيش بيانات متاحة|couldn'?t|unable to/i;
+/** An answer that hedges instead of answering ("I can't give you the team figures") — a failure even when a tool ran. */
+const GAVE_UP = /مش قادر|مقدرتش|غير متاح|مش متاح|لا أستطيع|لا أقدر|مش هقدر|مش هينفع|ما أقدرش|لا يمكنني|تعذّر|تعذر|مفيش بيانات متاحة|لم تُ?رجع|لم يُ?رجع|غير قابلة? للاعتماد|couldn'?t|unable to|cannot give/i;
 /** How an answer says "this is outside what you can read through me". */
 const SAYS_NO_ACCESS = /صلاحي|نطاق|خارج|مش متاح|غير متاح|مش من اختصاص|الإدارة|الأونر|المالك|owner|access/i;
 
