@@ -219,7 +219,7 @@ test('only plain "my tasks / my leave / my attendance" questions skip the model'
 });
 
 test('the lite path takes simple personal requests and never figures', () => {
-  for (const text of ['اعمل مهمة لمي تراجع العقد بكرة', 'فكرني الساعة 3 بالاجتماع', 'ابعت لعمر إن الاجتماع اتأجل', 'خلصت تصميم الشاشة', 'create a task for Omar'])
+  for (const text of ['اعمل مهمة لمي تراجع العقد بكرة', 'فكرني الساعة 3 بالاجتماع', 'ابعت لعمر إن الاجتماع اتأجل', 'خلصت تصميم الشاشة', 'create a task for Omar', 'خلّي سارة تجهّز عرض التطبيق يوم الخميس', 'فكرني أبعت تقرير الأخطاء لهاني بكرة'])
     assert.equal(wantsLite(text), true, text);
   for (const text of ['المبيعات الشهر ده عاملة إيه', 'اعمل مهمة لفريق السيلز عن الليدز', 'قارن الحملات', 'ابعتلي تقرير التارجت', 'إيه الأخبار'])
     assert.equal(wantsLite(text), false, text);
