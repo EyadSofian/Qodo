@@ -142,6 +142,12 @@ export const COLLECTIONS = [
   // per person per day (plan, updates, the messages sent), a per-day index of
   // who has one, and each person's check-in preferences.
   'agentCheckins',
+  // Task reminders from the Qodo Chat app (server/agent/taskReminders.js): each
+  // person's chosen times, and one claim per person, day and time sent.
+  'appReminders',
+  'appReminderSends',
+  // The agent's token use per person per day (server/agent/usage.js).
+  'agentUsage',
 ];
 
 export const newId = () => crypto.randomUUID();

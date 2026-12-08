@@ -16,6 +16,15 @@
  *                    2026-12-07 it was the setting that batched independent
  *                    tool calls in one step instead of one per round trip)
  *
+ *   AGENT_LITE_MODEL a cheaper model (same provider and key) for the simple
+ *                    personal requests the chat routes to the lite path — make a
+ *                    task, a reminder, "what's on me" (./chatAgent.js). Unset:
+ *                    every request uses AGENT_MODEL, as before.
+ *   AGENT_LITE_REASONING_EFFORT  effort on the lite path (default low)
+ *
+ * OpenAI caches a repeated prompt prefix by itself; `cacheKey` (one per role and
+ * department, whose prefixes match) keeps those requests on the same cache.
+ *
  * OpenAI's gpt-5 family only accepts function tools together with reasoning
  * on the Responses API, so those models are sent there.
  *
@@ -44,6 +53,8 @@ export function agentConfig(env = process.env) {
   const model = String(env.AGENT_MODEL || (provider === 'openai' ? env.OPENAI_MODEL : '') || DEFAULT_MODEL[provider]).trim();
   const temperature = Number.isFinite(Number(env.AGENT_TEMPERATURE)) ? Number(env.AGENT_TEMPERATURE) : 0.2;
   const effort = ['minimal', 'low', 'medium', 'high'].includes(String(env.AGENT_REASONING_EFFORT)) ? String(env.AGENT_REASONING_EFFORT) : 'medium';
+  const liteModel = String(env.AGENT_LITE_MODEL || '').trim();
+  const liteEffort = ['minimal', 'low', 'medium', 'high'].includes(String(env.AGENT_LITE_REASONING_EFFORT)) ? String(env.AGENT_LITE_REASONING_EFFORT) : 'low';
   return {
     enabled: Boolean(apiKey),
     provider,
@@ -52,13 +63,21 @@ export function agentConfig(env = process.env) {
     baseURL: env.AGENT_BASE_URL || undefined,
     temperature,
     effort,
+    liteModel,
+    liteEffort,
   };
+}
+
+/** The same configuration on the lite model, or null when no lite model is set. */
+export function liteConfig(config = agentConfig()) {
+  if (!config.enabled || !config.liteModel) return null;
+  return { ...config, model: config.liteModel, effort: config.liteEffort };
 }
 
 /** Reasoning models reject a temperature; leave sampling to them. */
 const isReasoningModel = (model) => /^(o\d|gpt-5)/i.test(model);
 
-export function createChatModel(config = agentConfig()) {
+export function createChatModel(config = agentConfig(), { cacheKey } = {}) {
   if (!config.enabled) throw Object.assign(new Error('agent_not_configured'), { code: 'agent_not_configured' });
   if (config.provider === 'anthropic') {
     return new ChatAnthropic({
@@ -78,5 +97,6 @@ export function createChatModel(config = agentConfig()) {
     maxRetries: 2,
     ...(reasoning ? { reasoning: { effort: config.effort }, useResponsesApi: !config.baseURL } : { temperature: config.temperature }),
     ...(config.baseURL ? { configuration: { baseURL: config.baseURL } } : {}),
+    ...(cacheKey && !config.baseURL ? { promptCacheKey: String(cacheKey).slice(0, 64) } : {}),
   });
 }

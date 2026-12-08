@@ -1,5 +1,6 @@
 /**
- * Qodo Chat — standalone entry.
+ * «مساعد» (Mosaed) — the standalone employee app: Qodo Chat plus leave,
+ * attendance, absences and tasks.
  *
  * Signs in against the chat's own accounts (or arrives already signed in
  * through workspace single sign-on), then renders the same <ChatApp> the
@@ -23,7 +24,7 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [orgName, setOrgName] = useState('Qodo Chat');
+  const [orgName, setOrgName] = useState('Engosoft');
   const [ssoUrl, setSsoUrl] = useState<string | null>(null);
   // A failed handoff from the workspace comes back as /?sso=<code>.
   const [ssoError] = useState(() => new URLSearchParams(window.location.search).get('sso'));
@@ -68,7 +69,7 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
       <div className="w-full max-w-sm">
         <div className="mb-7 flex flex-col items-center text-center">
           <img src="/chat-icon.svg" alt="" className="h-16 w-16 rounded-[22%]" />
-          <h1 className="mt-4 text-[22px] font-bold text-qc-text">Qodo Chat</h1>
+          <h1 className="mt-4 text-[22px] font-bold text-qc-text">{t('appName')}</h1>
           <p className="mt-1 text-[13.5px] text-qc-muted">{orgName}</p>
         </div>
         <form onSubmit={submit} className="qc-float-lg space-y-4 rounded-3xl bg-qc-panel p-6">
@@ -252,6 +253,7 @@ function Standalone() {
     <div className="flex h-[100dvh] flex-col">
       <InstallBanner lang={lang} />
       <ChatApp
+        appTabs
         className="min-h-0 flex-1"
         onSignOut={async () => {
           await chatApi.post('/auth/logout').catch(() => {});

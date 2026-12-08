@@ -8,18 +8,19 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AtSign, ListTodo, MessageSquarePlus, MessagesSquare, Settings as SettingsIcon, ShieldCheck, Users, WifiOff } from 'lucide-react';
+import { AtSign, CalendarDays, CalendarX2, Fingerprint, ListTodo, MessageSquarePlus, MessagesSquare, Settings as SettingsIcon, ShieldCheck, Users, WifiOff } from 'lucide-react';
 import './chat.css';
-import { onChatUnauthorized } from './api';
+import { chatApi, onChatUnauthorized } from './api';
 import { makeT, useChatLang, type ChatLang } from './i18n';
 import { onChatConnectionStatus, subscribeChat } from './realtime';
 import { applyEvent, bootstrap, resync, resetChatStore, setActive, useChat } from './store';
-import { ChatContext, useChatContext, type ChatContextValue, type ChatView, type DialogRequest } from './context';
+import { APP_VIEWS, ChatContext, useChatContext, type ChatContextValue, type ChatView, type DialogRequest } from './context';
 import type { NotifyEvent } from './types';
 import { ConversationList } from './components/ConversationList';
 import { ConversationView } from './components/ConversationView';
 import { DialogHost } from './components/dialogs';
 import { AdminView, MentionsView, SettingsView, TasksView } from './components/views';
+import { AbsencesView, AttendanceView, LeaveView, WorkTasksView, appWords } from './components/AppTabs';
 import { Avatar, Button, ConfirmHost, CountBadge, cx, EmptyState, OverlayRootContext, Spinner, ToastHost, useToast } from './components/ui';
 import { inFront, routeChatAlert } from './alertClaims';
 
@@ -37,6 +38,11 @@ export interface ChatAppProps {
   className?: string;
   /** The host router's query string; a `?c=` arriving while open opens that conversation. */
   linkSearch?: string;
+  /**
+   * Standalone app: offer the Holidays, Attendance, Absences and Tasks tabs
+   * when the server is linked to a workspace (GET /api/chat/app says so).
+   */
+  appTabs?: boolean;
 }
 
 function loadFont() {
@@ -105,7 +111,8 @@ function writeDeepLink(id: string | null) {
 }
 
 function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => void }) {
-  const { t } = useChatContext();
+  const { t, lang, appTabs, embedded } = useChatContext();
+  const w = appWords(lang);
   const me = useChat((state) => state.me);
   const conversations = useChat((state) => state.conversations);
   const capabilities = useChat((state) => state.capabilities);
@@ -118,20 +125,52 @@ function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => 
     [conversations]
   );
   const mentions = useMemo(() => Object.values(conversations).reduce((sum, entry) => sum + entry.unreadMentions, 0), [conversations]);
-  const items: { view: ChatView; label: string; icon: JSX.Element; badge?: number }[] = [
-    { view: 'chats', label: t('chats'), icon: <MessagesSquare size={19} />, badge: unread },
-    { view: 'mentions', label: t('mentions'), icon: <AtSign size={19} />, badge: mentions },
-    { view: 'tasks', label: t('tasks'), icon: <ListTodo size={19} /> },
-    ...(capabilities?.isAdmin ? [{ view: 'admin' as ChatView, label: t('admin'), icon: <ShieldCheck size={19} /> }] : []),
-    { view: 'settings', label: t('settings'), icon: <SettingsIcon size={19} /> },
-  ];
+  // With the app tabs on, a phone's bottom bar holds the six the person uses
+  // every day; mentions and admin stay on the wider rail and in Settings.
+  const items: { view: ChatView; label: string; icon: JSX.Element; badge?: number; wideOnly?: boolean }[] = appTabs
+    ? [
+        { view: 'chats', label: t('chats'), icon: <MessagesSquare size={19} />, badge: unread + mentions },
+        { view: 'leave', label: w.leave, icon: <CalendarDays size={19} /> },
+        { view: 'attendance', label: w.attendance, icon: <Fingerprint size={19} /> },
+        { view: 'absences', label: w.absences, icon: <CalendarX2 size={19} /> },
+        { view: 'work', label: w.tasks, icon: <ListTodo size={19} /> },
+        { view: 'mentions', label: t('mentions'), icon: <AtSign size={19} />, badge: mentions, wideOnly: true },
+        ...(capabilities?.isAdmin ? [{ view: 'admin' as ChatView, label: t('admin'), icon: <ShieldCheck size={19} />, wideOnly: true }] : []),
+        { view: 'settings', label: t('settings'), icon: <SettingsIcon size={19} /> },
+      ]
+    : [
+        { view: 'chats', label: t('chats'), icon: <MessagesSquare size={19} />, badge: unread },
+        { view: 'mentions', label: t('mentions'), icon: <AtSign size={19} />, badge: mentions },
+        { view: 'tasks', label: t('tasks'), icon: <ListTodo size={19} /> },
+        ...(capabilities?.isAdmin ? [{ view: 'admin' as ChatView, label: t('admin'), icon: <ShieldCheck size={19} /> }] : []),
+        { view: 'settings', label: t('settings'), icon: <SettingsIcon size={19} /> },
+      ];
+  // Standalone, a phone gets a floating glass dock with a "liquid" pill that
+  // slides to the active tab; inside the workspace the plain bar stays.
+  const floating = !embedded;
+  const phoneItems = items.filter((item) => !item.wideOnly);
+  const activeIndex = phoneItems.findIndex((item) => item.view === view);
   return (
     <nav
       aria-label={t('appName')}
-      className="flex shrink-0 bg-qc-panel max-md:order-last max-md:h-16 max-md:w-full max-md:items-stretch max-md:justify-around max-md:border-t max-md:border-qc-line max-md:pb-[env(safe-area-inset-bottom)] md:w-[76px] md:flex-col md:items-center md:gap-1.5 md:border-e md:border-qc-line md:py-4"
+      className={cx(
+        'flex shrink-0 md:w-[76px] md:flex-col md:items-center md:gap-1.5 md:border-e md:border-qc-line md:bg-qc-panel md:py-4',
+        floating
+          ? 'qc-dock max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(env(safe-area-inset-bottom)+10px)] max-md:z-40 max-md:h-[66px] max-md:items-stretch max-md:rounded-[26px] max-md:px-1.5'
+          : 'bg-qc-panel max-md:order-last max-md:h-16 max-md:w-full max-md:items-stretch max-md:justify-around max-md:border-t max-md:border-qc-line max-md:pb-[env(safe-area-inset-bottom)]'
+      )}
     >
+      {floating && activeIndex >= 0 && (
+        <span
+          aria-hidden="true"
+          className="qc-dock-pill md:hidden"
+          style={{ width: `calc((100% - 12px) / ${phoneItems.length})`, insetInlineStart: `calc(6px + ${activeIndex} * (100% - 12px) / ${phoneItems.length})` }}
+        >
+          <span key={activeIndex} />
+        </span>
+      )}
       <div className="mb-4 hidden h-10 w-10 place-items-center rounded-[30%] bg-qc-primary text-[15px] font-bold text-qc-on-primary md:grid" aria-hidden="true">
-        Q
+        {floating ? 'م' : 'Q'}
       </div>
       {items.map((item) => {
         const active = view === item.view;
@@ -143,14 +182,24 @@ function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => 
             aria-current={active ? 'page' : undefined}
             title={item.label}
             className={cx(
-              'group/rail relative flex flex-col items-center justify-center gap-1 transition-colors max-md:flex-1 md:w-[64px] md:py-1',
+              'group/rail relative z-[1] flex min-w-0 flex-col items-center justify-center gap-1 transition-colors max-md:flex-1 md:w-[64px] md:py-1',
+              item.wideOnly && 'max-md:hidden',
               active ? 'text-qc-primary' : 'text-qc-muted hover:text-qc-text'
             )}
           >
-            <span className={cx('grid h-8 w-12 place-items-center rounded-full transition-colors', active ? 'bg-qc-primary-soft' : 'group-hover/rail:bg-qc-hover')}>{item.icon}</span>
-            <span className="text-[10.5px] font-medium leading-none">{item.label}</span>
+            <span
+              className={cx(
+                'grid h-8 w-12 place-items-center rounded-full transition-[background-color,transform] duration-300',
+                active ? 'md:bg-qc-primary-soft' : 'md:group-hover/rail:bg-qc-hover',
+                !floating && (active ? 'max-md:bg-qc-primary-soft' : 'max-md:group-hover/rail:bg-qc-hover'),
+                floating && active && 'max-md:-translate-y-px max-md:scale-110'
+              )}
+            >
+              {item.icon}
+            </span>
+            <span className={cx('max-w-full truncate px-0.5 text-[10.5px] leading-none', active ? 'font-bold' : 'font-medium')}>{item.label}</span>
             {item.badge ? (
-              <span className="absolute end-[calc(50%-26px)] top-0 md:end-1 md:top-0">
+              <span className="absolute end-[calc(50%-26px)] top-0 max-md:top-1 md:end-1 md:top-0">
                 <CountBadge value={item.badge} />
               </span>
             ) : null}
@@ -173,7 +222,7 @@ function NotifyBridge({ bind }: { bind: (toast: ReturnType<typeof useToast>) => 
   return null;
 }
 
-function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { embedded: boolean; navigate: (url: string) => void; onSignOut?: () => void; lang: ChatLang; setLang?: (lang: ChatLang) => void; linkSearch?: string }) {
+function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch, appTabs: wantsAppTabs = false }: { embedded: boolean; navigate: (url: string) => void; onSignOut?: () => void; lang: ChatLang; setLang?: (lang: ChatLang) => void; linkSearch?: string; appTabs?: boolean }) {
   const t = useMemo(() => makeT(lang), [lang]);
   const toastRef = useRef<ReturnType<typeof useToast>>(() => {});
   const status = useChat((state) => state.status);
@@ -188,6 +237,14 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
   const [theme, setThemeState] = useState(readTheme);
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'open' | 'down'>('idle');
   const notifyRef = useRef<(event: NotifyEvent) => void>(() => {});
+  const [appTabs, setAppTabs] = useState(false);
+  useEffect(() => {
+    if (!wantsAppTabs) return;
+    chatApi
+      .get<{ enabled: boolean }>('/app')
+      .then((result) => setAppTabs(Boolean(result.enabled)))
+      .catch(() => setAppTabs(false));
+  }, [wantsAppTabs]);
 
   /* ── lifecycle ─────────────────────────────────────────────────── */
 
@@ -328,6 +385,7 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
     openDialog: setDialog,
     signOut: onSignOut,
     navigate,
+    appTabs,
   };
 
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
@@ -361,7 +419,14 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
   } else {
     const sidebar =
       view === 'chats' ? <ConversationList activeId={openId} /> : view === 'mentions' ? <MentionsView /> : view === 'tasks' ? <TasksView /> : view === 'admin' ? <AdminView /> : <SettingsView />;
-    body = (
+    const appScreen =
+      view === 'leave' ? <LeaveView /> : view === 'attendance' ? <AttendanceView /> : view === 'absences' ? <AbsencesView /> : view === 'work' ? <WorkTasksView onChatTasks={() => context.setView('tasks')} /> : null;
+    body = appScreen && APP_VIEWS.includes(view) ? (
+      <>
+        <Rail view={view} setView={context.setView} />
+        <div className="flex min-h-0 min-w-0 flex-1">{appScreen}</div>
+      </>
+    ) : (
       <>
         {/* On a phone an open conversation takes the whole screen, nav included. */}
         <div className={cx('contents', openId && 'max-md:hidden')}>
@@ -404,7 +469,7 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
 
   return (
     <ChatContext.Provider value={context}>
-      <div ref={setRoot} className={cx('qc-root relative flex h-full min-h-0 w-full overflow-hidden max-md:flex-col')} data-theme={resolvedTheme} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+      <div ref={setRoot} className={cx('qc-root relative flex h-full min-h-0 w-full overflow-hidden max-md:flex-col', !embedded && !openId && status === 'ready' && 'qc-docked')} data-theme={resolvedTheme} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
         <OverlayRootContext.Provider value={root}>
           <ToastHost>
           <NotifyBridge bind={(toast) => (toastRef.current = toast)} />
@@ -425,7 +490,7 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch }: { e
   );
 }
 
-export function ChatApp({ embedded = false, lang: hostLang, navigate, onSignOut, className, linkSearch }: ChatAppProps) {
+export function ChatApp({ embedded = false, lang: hostLang, navigate, onSignOut, className, linkSearch, appTabs = false }: ChatAppProps) {
   const [ownLang, setOwnLang] = useChatLang();
   const lang = hostLang ?? ownLang;
   const go = useCallback(
@@ -437,7 +502,7 @@ export function ChatApp({ embedded = false, lang: hostLang, navigate, onSignOut,
   );
   return (
     <div className={cx('flex min-h-0 w-full', className)}>
-      <Inner embedded={embedded} navigate={go} onSignOut={onSignOut} lang={lang} setLang={hostLang ? undefined : setOwnLang} linkSearch={linkSearch} />
+      <Inner embedded={embedded} navigate={go} onSignOut={onSignOut} lang={lang} setLang={hostLang ? undefined : setOwnLang} linkSearch={linkSearch} appTabs={appTabs && !embedded} />
     </div>
   );
 }

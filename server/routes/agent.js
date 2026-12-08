@@ -23,6 +23,7 @@ import { hrWorkspaceOnly } from '../../shared/permissions.js';
 import { agentConfig, createChatModel } from '../agent/model.js';
 import { bindTools, toolDefinitionsFor } from '../agent/tools.js';
 import { buildAgentGraph } from '../agent/graph.js';
+import { recordModelCall, recordTurn, usageSummary } from '../agent/usage.js';
 import { buildSystemPrompt } from '../agent/prompt.js';
 import { agentCheckpointer } from '../agent/checkpointer.js';
 import { describeActions } from '../agent/actions.js';
@@ -91,11 +92,12 @@ export function createAgentRouter({ chat } = {}) {
     const definitions = await toolDefinitionsFor(req.user, { chat });
     const tools = bindTools(definitions, { user: req.user, app: req.app });
     const graph = buildAgentGraph({
-      model: createChatModel(config),
+      model: createChatModel(config, { cacheKey: `qodo:full:${req.user.role}:${req.user.department ?? 'general'}` }),
       tools,
       writeNames: definitions.filter((d) => d.write).map((d) => d.name),
       systemPrompt: await buildSystemPrompt(req.user, { path: req.body?.context?.path, lang }),
       checkpointer: await agentCheckpointer(),
+      onUsage: (message) => recordModelCall(req.user, config.model, message),
     });
     return graph;
   }
@@ -166,6 +168,7 @@ export function createAgentRouter({ chat } = {}) {
     if (requested && !ownThread(req, requested)) return res.status(404).json({ error: 'thread_not_found' });
     const threadId = requested || `${req.user.id}:${randomUUID()}`;
     const graph = await graphFor(req, lang);
+    await recordTurn(req.user);
     await stream(req, res, graph, { messages: [new HumanMessage(message)], steps: 0 }, threadId, lang);
   });
 
@@ -180,6 +183,16 @@ export function createAgentRouter({ chat } = {}) {
     const state = await graph.getState({ configurable: { thread_id: threadId } });
     if (!state?.tasks?.some((task) => task.interrupts?.length)) return res.status(409).json({ error: 'nothing_to_confirm' });
     await stream(req, res, graph, new Command({ resume: { approved: req.body?.approved === true } }), threadId, lang);
+  });
+
+  /**
+   * What the agent cost in a month (server/agent/usage.js): tokens per person,
+   * and dollars when AGENT_PRICE_* are set. Admins only.
+   */
+  router.get('/usage', async (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month ?? '')) ? String(req.query.month) : new Date().toISOString().slice(0, 7);
+    res.json(await usageSummary(month));
   });
 
   /** The tool audit (server/agent/audit.js): the last report, or run one now. Admins only. */

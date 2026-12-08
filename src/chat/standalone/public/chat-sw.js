@@ -15,7 +15,7 @@ self.addEventListener('push', (event) => {
   const lang = (self.navigator.language || 'ar').toLowerCase().startsWith('en') ? 'en' : 'ar';
   const pick = (value) => (value && typeof value === 'object' ? value[lang] || value.ar || value.en : value) || '';
   event.waitUntil(
-    self.registration.showNotification(pick(data.title) || 'Qodo Chat', {
+    self.registration.showNotification(pick(data.title) || 'مساعد', {
       body: pick(data.body),
       tag: data.tag || undefined,
       renotify: Boolean(data.tag),

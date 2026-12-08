@@ -512,7 +512,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div className="pointer-events-none absolute bottom-4 end-4 z-[80] flex w-[min(360px,calc(100%-2rem))] flex-col gap-2" aria-live="polite">
+      <div className="qc-toasts pointer-events-none absolute bottom-4 end-4 z-[80] flex w-[min(360px,calc(100%-2rem))] flex-col gap-2" aria-live="polite">
         {toasts.map((toast) => (
           <div
             key={toast.id}

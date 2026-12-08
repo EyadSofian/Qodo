@@ -37,23 +37,57 @@ export const AgentState = Annotation.Root({
 });
 
 /**
- * Keep the latest messages without splitting a tool call from its results:
- * the window always starts at a HumanMessage.
+ * Tool results from earlier turns, cut to this many characters. They were read
+ * and answered already; resent whole they are most of what every later model
+ * call pays for (a dashboard reply runs to 24 000 characters). The current
+ * turn's results stay whole. AGENT_HISTORY_TOOL_CHARS overrides; 0 keeps all.
  */
-export function trimHistory(messages, limit = HISTORY_MESSAGES) {
-  if (messages.length <= limit) return messages;
-  let start = messages.length - limit;
-  while (start < messages.length && !(messages[start] instanceof HumanMessage || messages[start]?._getType?.() === 'human')) start += 1;
-  return start < messages.length ? messages.slice(start) : messages.slice(-1);
+const OLD_TOOL_CHARS = Number.isFinite(Number(process.env.AGENT_HISTORY_TOOL_CHARS)) && process.env.AGENT_HISTORY_TOOL_CHARS !== ''
+  ? Number(process.env.AGENT_HISTORY_TOOL_CHARS)
+  : 1500;
+
+const isHuman = (message) => message instanceof HumanMessage || message?._getType?.() === 'human';
+const isTool = (message) => message instanceof ToolMessage || message?._getType?.() === 'tool';
+
+/**
+ * Keep the latest messages without splitting a tool call from its results:
+ * the window always starts at a HumanMessage. Tool results before the latest
+ * person message are shortened (see OLD_TOOL_CHARS).
+ */
+export function trimHistory(messages, limit = HISTORY_MESSAGES, { oldToolChars = OLD_TOOL_CHARS } = {}) {
+  let window = messages;
+  if (messages.length > limit) {
+    let start = messages.length - limit;
+    while (start < messages.length && !isHuman(messages[start])) start += 1;
+    window = start < messages.length ? messages.slice(start) : messages.slice(-1);
+  }
+  if (!oldToolChars) return window;
+  let lastHuman = -1;
+  for (let i = window.length - 1; i >= 0; i -= 1) {
+    if (isHuman(window[i])) {
+      lastHuman = i;
+      break;
+    }
+  }
+  return window.map((message, index) => {
+    if (index >= lastHuman || !isTool(message) || typeof message.content !== 'string' || message.content.length <= oldToolChars) return message;
+    return new ToolMessage({
+      tool_call_id: message.tool_call_id,
+      name: message.name,
+      content: `${message.content.slice(0, oldToolChars)}\n…[earlier result shortened — call the tool again if you need more of it]`,
+    });
+  });
 }
 
-export function buildAgentGraph({ model, tools, writeNames, systemPrompt, checkpointer, maxSteps = MAX_STEPS }) {
+export function buildAgentGraph({ model, tools, writeNames, systemPrompt, checkpointer, maxSteps = MAX_STEPS, onUsage }) {
   const writes = new Set(writeNames);
   const bound = tools.length ? model.bindTools(tools) : model;
   const toolNode = new ToolNode(tools, { handleToolErrors: true });
 
   async function agent(state) {
     const response = await bound.invoke([new SystemMessage(systemPrompt), ...trimHistory(state.messages)]);
+    // Token metering (./usage.js); never allowed to break the answer.
+    if (onUsage) Promise.resolve().then(() => onUsage(response)).catch(() => {});
     return { messages: [response], steps: state.steps + 1 };
   }
 

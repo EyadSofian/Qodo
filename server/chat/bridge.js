@@ -23,6 +23,8 @@ import { SignJWT, jwtVerify } from 'jose';
 
 export const AGENT_BRIDGE_AUDIENCE = 'qodo-agent-bridge';
 export const CHAT_BRIDGE_AUDIENCE = 'qodo-chat-bridge';
+/** chat app → workspace: the app's own tabs (leave, attendance, tasks, reminders) for the signed-in person. */
+export const APP_BRIDGE_AUDIENCE = 'qodo-app-bridge';
 const ISSUER = 'qodo-bridge';
 
 const keyOf = (secret) => (secret && String(secret).length >= 16 ? new TextEncoder().encode(String(secret)) : null);
