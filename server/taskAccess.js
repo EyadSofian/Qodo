@@ -92,6 +92,7 @@ export function canArchiveTask(user, task) {
  * separate authority and go through `canManageTaskPlan`.
  */
 export function canEditTask(user, task) {
+  if (user?.role === 'viewer') return false;
   if (!canViewTask(user, task)) return false;
   if (can(user, PERMISSIONS.TASKS_VIEW_ALL) && can(user, PERMISSIONS.TASKS_EDIT_ANY)) return true;
   if (sameDepartment(user, task) && can(user, PERMISSIONS.TASKS_EDIT_ANY)) return true;

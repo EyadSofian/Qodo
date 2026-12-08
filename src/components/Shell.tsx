@@ -38,7 +38,7 @@ import {
   sendTestPush,
   type PushState,
 } from '../lib/push';
-import { PERMISSIONS, hrWorkspaceOnly } from '@shared/permissions';
+import { PERMISSIONS, canOpenApp, hrWorkspaceOnly } from '@shared/permissions';
 import { LogoMark } from './Brand';
 import { AppSwitcher } from './AppSwitcher';
 import { NotificationsMenu } from './NotificationsMenu';
@@ -269,7 +269,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
           <nav className={cx('sh-dock hidden', !isFramed && 'md:flex')} aria-label={t('shell.apps')}>
             <DockLink to="/" end icon={Home} label={t('common.home')} />
-            {can(PERMISSIONS.TASKS_VIEW) && (
+            {can(PERMISSIONS.TASKS_VIEW) && canOpenApp(user, 'tasks') && (
               <DockLink
                 to="/tasks"
                 icon={ListChecks}
@@ -278,13 +278,11 @@ export function Shell({ children }: { children: ReactNode }) {
                 urgent={taskCounts.overdue > 0}
               />
             )}
-            {!hrOnly && (
+            {!hrOnly && canOpenApp(user, 'chat') && (
               <DockLink to="/chat" icon={MessagesSquare} label={t('chat.title')} badge={chatUnread.total} />
             )}
-            {!hrOnly && <DockLink to="/mail" icon={Mail} label={t('mail.title')} />}
-            {/* No permission gate: everybody has a calendar. What an entry
-                reaches is decided on the entry, not on the person opening it. */}
-            {!hrOnly && <DockLink to="/calendar" icon={CalendarDays} label={t('calendar.title')} />}
+            {!hrOnly && canOpenApp(user, 'mail') && <DockLink to="/mail" icon={Mail} label={t('mail.title')} />}
+            {!hrOnly && canOpenApp(user, 'calendar') && <DockLink to="/calendar" icon={CalendarDays} label={t('calendar.title')} />}
             {/* Only the people actually on the management desk ever see this —
                 no role carries the key, it is granted one person at a time. */}
             {can(PERMISSIONS.MANAGEMENT_VIEW) && (
@@ -608,9 +606,9 @@ function BottomNav({ onOpenSwitcher, chatBadge }: { onOpenSwitcher: () => void; 
 
   const items = [
     { to: '/', label: t('shell.homeShort'), icon: Home, end: true, badge: 0, urgent: false },
-    ...(!hrWorkspaceOnly(user) ? [{ to: '/chat', label: t('chat.short'), icon: MessagesSquare, end: false, badge: chatBadge, urgent: false }] : []),
-    ...(!hrWorkspaceOnly(user) ? [{ to: '/mail', label: t('mail.title'), icon: Mail, end: false, badge: 0, urgent: false }] : []),
-    ...(can(PERMISSIONS.TASKS_VIEW)
+    ...(!hrWorkspaceOnly(user) && canOpenApp(user, 'chat') ? [{ to: '/chat', label: t('chat.short'), icon: MessagesSquare, end: false, badge: chatBadge, urgent: false }] : []),
+    ...(!hrWorkspaceOnly(user) && canOpenApp(user, 'mail') ? [{ to: '/mail', label: t('mail.title'), icon: Mail, end: false, badge: 0, urgent: false }] : []),
+    ...(can(PERMISSIONS.TASKS_VIEW) && canOpenApp(user, 'tasks')
       ? [
           {
             to: '/tasks',

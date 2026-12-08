@@ -109,8 +109,13 @@ export function TaskDialog({
 }: Props) {
   const { user, can } = useAuth();
   const { t, lang } = useI18n();
-  const { directory } = useWorkspace();
+  const { directory, reloadDirectory } = useWorkspace();
   const { push } = useToast();
+
+  // Team moves and newly approved accounts must appear on the next assignment.
+  useEffect(() => {
+    if (open) void reloadDirectory().catch(() => {});
+  }, [open, reloadDirectory]);
 
   const [editor, setEditor] = useState<Editor>(() => blankEditor(defaultDepartment));
   const [saving, setSaving] = useState(false);
@@ -205,6 +210,7 @@ export function TaskDialog({
       const { form, restored } = restoreFormDraft(server, stored?.value, {
         canEditPlan: !archivedNow && can(PERMISSIONS.TASKS_ASSIGN),
         canEditWork:
+          user?.role !== 'viewer' &&
           !archivedNow &&
           (can(PERMISSIONS.TASKS_EDIT_ANY) || task.createdBy === user?.id || isAssignee(user, task)),
       });
@@ -373,6 +379,7 @@ export function TaskDialog({
   const archived = Boolean(current?.archivedAt);
 
   const editable = useMemo(() => {
+    if (user?.role === 'viewer') return false;
     if (!current) return true;
     if (current.archivedAt) return false;
     if (can(PERMISSIONS.TASKS_EDIT_ANY)) return true;
@@ -855,7 +862,7 @@ export function TaskDialog({
             </aside>
           </div>
 
-          <Comments taskId={current.id} readOnly={archived} />
+          <Comments taskId={current.id} readOnly={archived || user?.role === 'viewer'} />
         </div>
       ) : (
         <form id="task-form" onSubmit={submit} className="grid gap-3.5">

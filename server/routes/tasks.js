@@ -86,6 +86,12 @@ export const MAX_ASSIGNEES = 8;
 export const EFFORT_POINTS = [1, 2, 3, 5, 8, 13];
 
 router.use(requireAuth);
+router.use((req, res, next) => {
+  if (req.user.role === 'viewer' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  next();
+});
 
 /** Deliverables hang off a task, so they are the same resource, one level down. */
 router.use('/:id/attachments', attachmentRoutes);

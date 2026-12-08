@@ -29,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const { user: me } = await api.get<{ user: User | null }>('/auth/me');
-      setUser(me);
+      setUser((current) => JSON.stringify(current) === JSON.stringify(me) ? current : me);
     } catch {
       setUser(null);
     }
@@ -38,6 +38,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh().finally(() => setLoading(false));
   }, [refresh]);
+
+  // An administrator may change this account while its browser stays open.
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible') return;
+      api.get<{ user: User | null }>('/auth/me').then(({ user: me }) => {
+        if (active) setUser((current) => JSON.stringify(current) === JSON.stringify(me) ? current : me);
+      }).catch(() => {});
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [user?.id]);
 
   // A session that expires mid-visit drops straight back to the login screen.
   useEffect(() => onUnauthorized(() => setUser(null)), []);

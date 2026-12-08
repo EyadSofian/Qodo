@@ -2293,3 +2293,37 @@ test('reopening approved or signed-off work requires a new visible reason and ap
     assert.equal(closed.data.task.score, 81);
   }
 });
+
+test('a read-only viewer can read assigned work but cannot change it through any task write route', async () => {
+  const admin = await login('admin@test.local', 'AdminPass123!');
+  const { user: viewer } = await create('/users', {
+    name: 'Read only trainee', email: 'readonly-trainee@test.local', password: 'ViewerPass123!',
+    role: 'viewer', department: 'training', permissions: ['apps.view', 'tasks.view'],
+    appIds: ['tasks', 'chat', 'mail'], visibilityScope: 'own',
+  }, admin);
+  const cookie = await login(viewer.email, 'ViewerPass123!');
+  const { task } = await create('/tasks', {
+    title: 'Read-only e-learning task', department: 'training', assigneeIds: [viewer.id],
+  }, admin);
+  const read = await request(`/tasks/${task.id}`, { cookie });
+  assert.equal(read.status, 200);
+  assert.equal(isDoer(viewer, task), false);
+  for (const [method, pathname, body] of [
+    ['POST', '/tasks', { title: 'Forbidden new task', department: 'training' }],
+    ['PATCH', `/tasks/${task.id}`, { title: 'Forbidden edit', progress: 100 }],
+    ['POST', `/tasks/${task.id}/start`, {}],
+    ['POST', `/tasks/${task.id}/assignment/accept`, {}],
+    ['POST', `/tasks/${task.id}/comments`, { body: 'Forbidden comment' }],
+    ['POST', `/tasks/${task.id}/attachments`, {}],
+    ['POST', `/tasks/${task.id}/archive`, {}],
+    ['DELETE', `/tasks/${task.id}`, undefined],
+  ]) {
+    const result = await request(pathname, { method, cookie, body });
+    assert.equal(result.status, 403, `${method} ${pathname}: ${JSON.stringify(result.data)}`);
+  }
+  const unchanged = await request(`/tasks/${task.id}`, { cookie: admin });
+  assert.equal(unchanged.data.task.title, task.title);
+  assert.equal(unchanged.data.task.progress, task.progress);
+  const apps = await request('/apps', { cookie });
+  assert.deepEqual(apps.data.apps.map((app) => app.id).sort(), ['chat', 'mail', 'tasks']);
+});
