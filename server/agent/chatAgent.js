@@ -52,9 +52,10 @@ export const LITE_TOOLS = new Set([
 ]);
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
-const HEAVY = /مبيع|سيلز|تارجت|تحقيق|ليدز|ليد|حمل|اعلان|تحليل|ارقام|رقم|ايراد|تحصيل|اوردر|كورس|مشروع|مشاريع|فريق|قسم|الشركه|تقرير|ريبورت|قارن|مقارن|نسبه|kpi|sales|lead|campaign|revenue|report|compare|team|project|insight|dashboard|داشبورد|بيبو|bibo|سوشيال|بوست|منافس/i;
+// «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).
+const HEAVY = /مبيع|سيلز|تارجت|تحقيق|ليدز|ليد|حمل|اعلان|تحليل|ارقام|رقم|ايراد|تحصيل|اوردر|كورس|مشروع|مشاريع|فريق|قسم|الشركه|قارن|مقارن|نسبه|kpi|sales|lead|campaign|revenue|compare|team|project|insight|dashboard|داشبورد|بيبو|bibo|سوشيال|بوست|منافس/i;
 /** A simple personal request: make a task, remind, message someone, "what's on me". */
-const LIGHT = /(اعمل|اعملي|اعملها|اعمله|ضيف|ضيفي|سجل|سجلي|انشئ|حط|create|add|make).{0,40}(مهم|تاسك|task)|فكرني|ذكرني|فكّرني|ذكّرني|remind|ابعت|ابعتلي|ابعتله|ابعتلها|بلغ|بلّغ|قول ل|send|مهمتي|مهامي|تاسكاتي|خلصت|خلّصت|اتأخرت في|خطتي|خطة النهارده/i;
+const LIGHT = /(اعمل|اعملي|اعملها|اعمله|ضيف|ضيفي|سجل|سجلي|انشئ|حط|create|add|make).{0,40}(مهم|تاسك|task)|^\s*(خلي|خليه|خليها|خلّي|خلّيه|خلّيها)\s|فكرني|ذكرني|فكّرني|ذكّرني|remind|ابعت|ابعتلي|ابعتله|ابعتلها|بلغ|بلّغ|قول ل|send|مهمتي|مهامي|تاسكاتي|خلصت|خلّصت|اتأخرت في|خطتي|خطة النهارده/i;
 
 /**
  * Whether a message can go to the lite model (only when AGENT_LITE_MODEL is
@@ -111,6 +112,34 @@ function lastAnswer(messages) {
 }
 
 /**
+ * The graph that answers one person in Qodo Assistant: the full agent, or —
+ * for simple personal requests, when AGENT_LITE_MODEL is set — the lite one:
+ * the cheaper model, a tenth of the prompt and only the tools those requests
+ * need. Both write to the same thread. Exported so the lite evaluation
+ * (./liteEval.js) runs exactly this.
+ */
+export async function buildChatGraph({ user, now = nowClock(), lite = false, chat, app, log = console, checkpointer, observe = {} } = {}) {
+  const all = await toolDefinitionsFor(user, { chat });
+  const cheap = lite ? liteConfig() : null;
+  const config = cheap ?? agentConfig();
+  const definitions = cheap ? all.filter((definition) => LITE_TOOLS.has(definition.name)) : all;
+  const systemPrompt = cheap
+    ? [buildLitePrompt(user), await checkinPromptSection(user, { now })].join('\n\n')
+    : [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, await checkinPromptSection(user, { now })].join('\n\n');
+  return buildAgentGraph({
+    model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}` }),
+    tools: bindTools(definitions, { user, app }, { onCall: observe.onCall }),
+    writeNames: definitions.filter((definition) => definition.write).map((definition) => definition.name),
+    systemPrompt,
+    checkpointer: checkpointer ?? (await agentCheckpointer()),
+    onUsage: (message) => {
+      observe.onModel?.(message, config.model);
+      return recordModelCall(user, config.model, message, { log });
+    },
+  });
+}
+
+/**
  * The handler the chat module calls for every person's message to Qodo
  * Assistant. Returns false to let the chat's own assistant answer (agent not
  * configured, or a person the agent does not serve).
@@ -132,28 +161,9 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     return chat.service.sendMessage(identity, conversationId, { body }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
   }
 
-  /**
-   * The full agent, or — for simple personal requests, when AGENT_LITE_MODEL
-   * is set — the lite one: the cheaper model, a tenth of the prompt and only
-   * the tools those requests need. Both write to the same thread.
-   */
   async function graphFor(user, now, { lite = false } = {}) {
     if (graphFactory) return graphFactory(user, now, { lite });
-    const all = await toolDefinitionsFor(user, { chat });
-    const cheap = lite ? liteConfig() : null;
-    const config = cheap ?? agentConfig();
-    const definitions = cheap ? all.filter((definition) => LITE_TOOLS.has(definition.name)) : all;
-    const systemPrompt = cheap
-      ? [buildLitePrompt(user), await checkinPromptSection(user, { now })].join('\n\n')
-      : [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, await checkinPromptSection(user, { now })].join('\n\n');
-    return buildAgentGraph({
-      model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}` }),
-      tools: bindTools(definitions, { user, app }),
-      writeNames: definitions.filter((definition) => definition.write).map((definition) => definition.name),
-      systemPrompt,
-      checkpointer: await agentCheckpointer(),
-      onUsage: (message) => recordModelCall(user, config.model, message, { log }),
-    });
+    return buildChatGraph({ user, now, lite, chat, app, log });
   }
 
   /** Which path each thread's last turn took, so a «موافق» resumes on the same one. */
