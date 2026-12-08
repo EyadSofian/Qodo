@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Briefcase, Check, ClipboardCheck, Gauge, LayoutDashboard, Lock, Search, TrendingDown, TrendingUp } from 'lucide-react';
+import { Briefcase, Check, ClipboardCheck, Gauge, LayoutDashboard, Lock, Search, ShieldCheck, TrendingDown, TrendingUp } from 'lucide-react';
 import { errorMessage } from '../../../lib/api';
 import { cx } from '../../../lib/utils';
 import { KPIScorecards } from '../../../components/hr/KPIScorecards';
@@ -22,6 +22,7 @@ import { PillTabs } from '../ui/PillTabs';
 import { EmptyBlock, ErrorBlock, PageSkeleton } from '../ui/states';
 import { Stepper } from '../ui/Stepper';
 import { SalesKpi } from './SalesKpi';
+import { TeamScoreboard, type PerformanceTeam } from './TeamScoreboard';
 import type { Tone } from '../ui/tones';
 
 const LOW = 70;
@@ -246,11 +247,16 @@ export function PerformancePage() {
   const { t, lang } = useHRText();
   const { access } = useHR();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'scorecards' ? 'scorecards' : params.get('tab') === 'reviews' ? 'reviews' : params.get('tab') === 'sales' ? 'sales' : 'overview';
+  // Teams with a manager-built scoreboard (Quality first) — one tab each, only for whoever may open them.
+  const teamsQuery = useHRQuery<{ teams: PerformanceTeam[] }>('/kpi/teams');
+  const teams = teamsQuery.data?.teams ?? [];
+  const requested = params.get('tab') ?? '';
+  const team = requested.startsWith('team-') ? teams.find((entry) => `team-${entry.id}` === requested) ?? null : null;
+  const tab = requested === 'scorecards' ? 'scorecards' : requested === 'reviews' ? 'reviews' : requested === 'sales' ? 'sales' : team ? requested : requested.startsWith('team-') && teamsQuery.loading ? requested : 'overview';
   const period = /^\d{4}-\d{2}$/.test(params.get('period') ?? '') ? params.get('period')! : currentPeriod();
   const quarter = /^\d{4}-Q[1-4]$/.test(params.get('quarter') ?? '') ? params.get('quarter')! : currentQuarter();
   const reviewing = params.get('review');
-  const { data, error, loading, reload } = useHRQuery<PerformanceData>(access?.departmentKpiOnly || tab === 'scorecards' || tab === 'sales' ? null : hrApi.performance(period, quarter));
+  const { data, error, loading, reload } = useHRQuery<PerformanceData>(access?.departmentKpiOnly || tab === 'scorecards' || tab === 'sales' || tab.startsWith('team-') ? null : hrApi.performance(period, quarter));
   const set = (key: string, value: string | null, replace = true) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -263,16 +269,21 @@ export function PerformancePage() {
     { id: 'reviews', label: t('التقييم الربع سنوي', 'Quarterly reviews'), icon: <ClipboardCheck size={14} aria-hidden="true" /> },
     { id: 'scorecards', label: t('بطاقات KPI', 'KPI scorecards'), icon: <Gauge size={14} aria-hidden="true" /> },
     { id: 'sales', label: t('KPI المبيعات', 'Sales KPI'), icon: <TrendingUp size={14} aria-hidden="true" /> },
+    ...teams.map((entry) => ({ id: `team-${entry.id}`, label: t(entry.ar, entry.en), icon: <ShieldCheck size={14} aria-hidden="true" /> })),
   ];
+  const teamView = (current: string) => {
+    const open = teams.find((entry) => `team-${entry.id}` === current);
+    return open ? <TeamScoreboard team={open} month={period} /> : <PageSkeleton rows={1} />;
+  };
   const monthStepper = <Stepper label={monthLabel(period, lang)} onPrev={() => set('period', shiftPeriod(period, -1))} onNext={() => set('period', shiftPeriod(period, 1))} nextDisabled={period >= currentPeriod()} prevLabel={t('الشهر السابق', 'Previous month')} nextLabel={t('الشهر التالي', 'Next month')} />;
 
   if (access?.departmentKpiOnly) {
-    const deptTab = tab === 'sales' ? 'sales' : 'scorecards';
+    const deptTab = tab === 'sales' || tab.startsWith('team-') ? tab : 'scorecards';
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow={t('الأداء', 'Performance')} title={t('مؤشرات أداء القسم', 'Department KPIs')} actions={deptTab === 'sales' ? monthStepper : null} />
-        <PillTabs value={deptTab} onChange={(next) => set('tab', next === 'scorecards' ? null : next, false)} options={tabs.filter((entry) => entry.id === 'scorecards' || entry.id === 'sales')} label={t('أقسام الأداء', 'Performance sections')} layoutId="performance-dept-tab" />
-        {deptTab === 'sales' ? <SalesKpi month={period} /> : <Scorecards />}
+        <PageHeader eyebrow={t('الأداء', 'Performance')} title={t('مؤشرات أداء القسم', 'Department KPIs')} actions={deptTab !== 'scorecards' ? monthStepper : null} />
+        <PillTabs value={deptTab} onChange={(next) => set('tab', next === 'scorecards' ? null : next, false)} options={tabs.filter((entry) => entry.id === 'scorecards' || entry.id === 'sales' || entry.id.startsWith('team-'))} label={t('أقسام الأداء', 'Performance sections')} layoutId="performance-dept-tab" />
+        {deptTab === 'sales' ? <SalesKpi month={period} /> : deptTab.startsWith('team-') ? teamView(deptTab) : <Scorecards />}
       </div>
     );
   }
@@ -283,12 +294,12 @@ export function PerformancePage() {
         eyebrow={t('الأداء', 'Performance')}
         title={t('أداء الموظفين', 'Employee performance')}
         description={t('KPI العام من البطاقات المعتمدة، وKPI التوظيف، وتقييم المهام، والتقييم الربع سنوي — في مكان واحد وبنفس الكود.', 'The general KPI from approved scorecards, the recruitment KPI, task scores and the quarterly review — in one place, joined on the employee code.')}
-        actions={tab === 'overview' || tab === 'sales' ? monthStepper : tab === 'reviews' ? (
+        actions={tab === 'overview' || tab === 'sales' || tab.startsWith('team-') ? monthStepper : tab === 'reviews' ? (
           <Stepper label={quarterLabel(quarter, lang)} onPrev={() => set('quarter', shiftQuarter(quarter, -1))} onNext={() => set('quarter', shiftQuarter(quarter, 1))} nextDisabled={quarter >= currentQuarter()} prevLabel={t('الربع السابق', 'Previous quarter')} nextLabel={t('الربع التالي', 'Next quarter')} />
         ) : null}
       />
       <PillTabs value={tab} onChange={(next) => set('tab', next === 'overview' ? null : next, false)} options={tabs} label={t('أقسام الأداء', 'Performance sections')} layoutId="performance-tab" />
-      {tab === 'scorecards' ? <Scorecards /> : tab === 'sales' ? <SalesKpi month={period} /> : error && !data ? <ErrorBlock error={error} onRetry={reload} /> : loading && !data ? <PageSkeleton rows={1} /> : data ? (
+      {tab === 'scorecards' ? <Scorecards /> : tab === 'sales' ? <SalesKpi month={period} /> : tab.startsWith('team-') ? teamView(tab) : error && !data ? <ErrorBlock error={error} onRetry={reload} /> : loading && !data ? <PageSkeleton rows={1} /> : data ? (
         tab === 'reviews' ? <Reviews data={data} onReview={(code) => set('review', code, false)} /> : <Overview data={data} onReview={(code) => set('review', code, false)} />
       ) : null}
       {reviewing && <ReviewDialog code={reviewing} quarter={quarter} onClose={() => set('review', null)} />}

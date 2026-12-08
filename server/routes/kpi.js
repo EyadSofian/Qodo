@@ -14,11 +14,19 @@ import {
   updateScorecard,
 } from '../kpi.js';
 import { SalesKpiError, salesKpiBoard, setSalesKpiRole } from '../salesKpi.js';
+import {
+  TeamScoreboardError,
+  deleteTeamScoreboard,
+  saveTeamScoreboard,
+  setTeamScoreboardStatus,
+  teamBoard,
+  teamsFor,
+} from '../teamScoreboards.js';
 
 const router = Router();
 
 function fail(res, error) {
-  if (error instanceof KPIError || error instanceof SalesKpiError) {
+  if (error instanceof KPIError || error instanceof SalesKpiError || error instanceof TeamScoreboardError) {
     return res.status(error.status).json({ error: error.code, details: error.details ?? undefined });
   }
   console.error('[kpi]', error);
@@ -92,6 +100,38 @@ router.put('/sales/roles/:code', async (req, res) => {
     fail(res, error);
   }
 });
+
+/**
+ * Team scoreboards (server/teamScoreboards.js): a team from Odoo — Quality
+ * first — whose manager builds each person's monthly KPI items himself.
+ * Who may read or write which team is decided inside.
+ */
+const teamRoute = (handler) => async (req, res) => {
+  try {
+    res.json(await handler(req));
+  } catch (error) {
+    fail(res, error);
+  }
+};
+const scoreboardArgs = (req) => [req.user, req.params.teamId, req.params.odooId, req.params.month];
+
+router.get('/teams', teamRoute(async (req) => ({ teams: await teamsFor(req.user) })));
+router.get('/teams/:teamId', teamRoute((req) => teamBoard(req.user, req.params.teamId, { month: req.query.month })));
+router.put('/teams/:teamId/members/:odooId/:month', teamRoute(async (req) => {
+  const scoreboard = await saveTeamScoreboard(...scoreboardArgs(req), req.body ?? {});
+  await logActivity({ actorId: req.user.id, action: 'kpi.team.save', subject: 'teamScoreboard', subjectId: scoreboard.id, meta: { items: scoreboard.total, percent: scoreboard.percent } });
+  return { scoreboard };
+}));
+router.post('/teams/:teamId/members/:odooId/:month/status', teamRoute(async (req) => {
+  const scoreboard = await setTeamScoreboardStatus(...scoreboardArgs(req), req.body?.status);
+  await logActivity({ actorId: req.user.id, action: `kpi.team.${scoreboard.status}`, subject: 'teamScoreboard', subjectId: scoreboard.id, meta: { percent: scoreboard.percent } });
+  return { scoreboard };
+}));
+router.delete('/teams/:teamId/members/:odooId/:month', teamRoute(async (req) => {
+  const deleted = await deleteTeamScoreboard(...scoreboardArgs(req));
+  await logActivity({ actorId: req.user.id, action: 'kpi.team.delete', subject: 'teamScoreboard', subjectId: deleted.id });
+  return deleted;
+}));
 
 router.get('/scorecards/:id', async (req, res) => {
   try {
