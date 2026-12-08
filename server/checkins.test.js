@@ -331,3 +331,35 @@ test('in chat, an action is listed and runs only after «موافق»', async ()
   assert.equal(runs.length, 1);
   assert.equal(replies[1].body, 'اتعملت المهمة لعمر.');
 });
+
+test('in chat, each Qodo Assistant conversation keeps its own memory', async () => {
+  const model = new ScriptedModel([new AIMessage('أول محادثة.'), new AIMessage('تاني محادثة.'), new AIMessage('رجعنا للأولى.')]);
+  const checkpointer = new MemorySaver();
+  const replies = [];
+  const chat = {
+    service: { people: async () => new Map(), sendMessage: async (identity, conversationId, { body }) => (replies.push({ conversationId, body }), { id: `r${replies.length}` }) },
+    realtime: { publish() {} },
+  };
+  const handler = createChatAgentHandler({
+    chat,
+    log: { warn() {} },
+    graphFactory: async (user) => buildAgentGraph({ model, tools: [], writeNames: [], systemPrompt: 'test', checkpointer }),
+  });
+  const first = '11111111-1111-4111-8111-111111111111';
+  const second = '22222222-2222-4222-8222-222222222222';
+  const say = async (conversationId, body) => {
+    const before = replies.length;
+    await handler({ user: { id: people.admin.id }, conversation: { id: conversationId, kind: 'assistant' }, message: { senderId: people.admin.id, body } });
+    for (let i = 0; i < 50 && replies.length === before; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  await say(first, 'مبيعات الأسبوع');
+  await say(second, 'مين متأخر');
+  await say(first, 'وبالنسبة للشهر؟');
+  const threads = Object.keys(checkpointer.storage);
+  assert.deepEqual(threads.sort(), [`${people.admin.id}:chat:c:${first}`, `${people.admin.id}:chat:c:${second}`].sort());
+  // Going back to the first conversation continues its memory: both of its questions are in the same thread.
+  const state = await checkpointer.getTuple({ configurable: { thread_id: `${people.admin.id}:chat:c:${first}` } });
+  const asked = state.checkpoint.channel_values.messages.filter((message) => message._getType?.() === 'human').map((message) => message.content);
+  assert.deepEqual(asked, ['مبيعات الأسبوع', 'وبالنسبة للشهر؟']);
+  assert.deepEqual(replies.map((reply) => reply.conversationId), [first, second, first]);
+});
