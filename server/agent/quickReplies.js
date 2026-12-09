@@ -13,6 +13,7 @@
 
 import { myTasks } from '../selfTasks.js';
 import { myAttendance, myLeave } from '../hr/selfService.js';
+import { briefIntent, employeeBrief } from './employeeBrief.js';
 
 const normalise = (text) =>
   String(text || '')
@@ -115,6 +116,15 @@ const REPLIES = { tasks: tasksReply, leave: leaveReply, attendance: attendanceRe
 
 /** `{ intent, text, blocks }`, or null to let the agent answer. Never throws. */
 export async function quickReply(user, text, { log = console } = {}) {
+  // The owner asking about one person («تفاصيل إياد»): BiBo's ready analysis + HR, no model (./employeeBrief.js).
+  if (user?.role === 'admin' && briefIntent(text)) {
+    try {
+      const brief = await employeeBrief(user, text, { log });
+      if (brief) return { intent: 'brief', blocks: [], ...brief };
+    } catch (error) {
+      log.warn?.('[agent] employee brief failed — the agent answers instead:', error?.message);
+    }
+  }
   const intent = quickIntent(text);
   if (!intent) return null;
   try {

@@ -1,0 +1,228 @@
+/**
+ * «تفاصيل إياد» / «إياد بيعمل إيه النهارده» / «ملخص مي امبارح» — one person's
+ * brief for the owner, instantly and with no model:
+ *
+ *   1. BiBo first (the priority): the day BiBo already analysed — summary,
+ *      score, active / focus / idle, what they worked on (a bar chart),
+ *      highlights and concerns.
+ *   2. Then HR: in today or not (first punch), on leave, the month's late days
+ *      and absences, leave left, leave coming up or waiting for approval.
+ *
+ * Both are read straight from their sources in parallel (BiBo answers in
+ * well under a second, ready-made) and written from a template, so the reply
+ * is fast and costs no tokens. Only for the owner (role admin): BiBo is
+ * the owner's alone, as for the agent's BiBo tools. Anything this does not
+ * recognise — or a name it cannot place — goes to the agent as before.
+ */
+
+import { findPeople } from './people.js';
+import { organizationState } from '../hrModule.js';
+import { organizationOf } from '../../shared/organization.js';
+import { employeeSnapshot, searchPeople } from '../hr/attendance.js';
+import { biboAiConfig, biboDay, biboPersonFor } from '../biboAi.js';
+import { wallClock } from './checkins.js';
+
+const norm = (text) =>
+  String(text || '')
+    .replace(/[ً-ْـ]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/[؟?!.،,]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const LEAD = /^(?:ممكن |عايز |عاوز |هات |هاتلي |اديني |وريني |قولي |قلي )?(?:تفاصيل|ملخص|سمري|سامري|summary|تقرير|اخبار|ايه اخبار|يوم|بيانات|نشاط|شغل)\s+(.+)$/i;
+const TAIL = /^(.+?)\s+(?:بيعمل|بتعمل|عمل|عملت|عامل|عامله|بيشتغل|بتشتغل|اشتغل|اشتغلت|كان بيعمل|كانت بتعمل)\s+(?:ايه|اي|على ايه|علي ايه|ازاي)(?:\s+(?:النهارده|انهارده|امبارح|دلوقتي))?$/i;
+const WHEN = /\s*(?:النهارده|انهارده|امبارح|دلوقتي|اليوم|today|yesterday)\s*$/i;
+const FILLER_NAME = /^(?:ال)?(?:موظف|زميل|استاذ|أستاذ|بشمهندس|م)\s+/;
+
+/** `{ name, raw, day: 'today' | 'yesterday' }` when the message asks for one person's brief, else null. `raw` keeps the spelling typed (BiBo's search tells «إياد» from «اياد»). */
+export function briefIntent(text) {
+  const original = String(text || '').replace(/[؟?!.،,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const value = norm(text);
+  if (!value || value.length > 80) return null;
+  const day = /امبارح|yesterday/i.test(value) ? 'yesterday' : 'today';
+  let name = null;
+  const lead = value.match(LEAD);
+  if (lead) name = lead[1];
+  else {
+    const tail = value.match(TAIL);
+    if (tail) name = tail[1];
+  }
+  if (!name) return null;
+  name = name.replace(WHEN, '').replace(/^(?:عن|بتاع|بتاعة)\s+/, '').replace(FILLER_NAME, '').trim();
+  // A name is one to four words, not a sentence or a thing («تفاصيل المشروع الجديد بتاع الحملات»).
+  if (!name || name.split(' ').length > 4 || /مشروع|حمل|تاسك|مهم|كورس|فريق|قسم|شركه|شركة|مبيعات|الشهر|السنه/.test(name)) return null;
+  // The same words as typed: normalising keeps the word count, so the name sits at the same place.
+  const words = value.split(' ');
+  const typed = original.replace(/[ـ]/g, '').split(' ');
+  const parts = name.split(' ');
+  const at = words.findIndex((_, index) => parts.every((part, offset) => words[index + offset] === part));
+  const raw = at >= 0 && typed.length === words.length ? typed.slice(at, at + parts.length).join(' ') : name;
+  return { name, raw, day };
+}
+
+/* ── wording ──────────────────────────────────────────────────────── */
+
+const VERDICT = { good: 'كويس', on_track: 'ماشي كويس', excellent: 'ممتاز', watch: 'محتاج متابعة', needs_attention: 'محتاج متابعة', low: 'ضعيف', poor: 'ضعيف', insufficient_data: 'مفيش بيانات كفاية' };
+const VERDICT_TONE = { good: 'good', on_track: 'good', excellent: 'good', watch: 'warning', needs_attention: 'warning', low: 'bad', poor: 'bad' };
+const PATTERN = { deep_focus: 'تركيز عميق', communicator: 'تواصل كتير', fragmented: 'شغل متقطّع', steady: 'ثابت', light_day: 'يوم خفيف', mixed: 'مختلط' };
+const MATCH = { matches: 'شغله مطابق لوظيفته', partly: 'شغله مطابق لوظيفته جزئيًا', does_not_match: 'شغله مش مطابق لوظيفته', not_enough_data: '' };
+const STATUS = { ontime: 'حاضر في الموعد', present: 'حاضر', in: 'موجود دلوقتي', late: 'حاضر ومتأخر', excused: 'متأخر بإذن', incomplete: 'بصمة ناقصة', absent: 'غايب', pending: 'لسه ماجاش', leave: 'في إجازة', away: 'مأمورية / من البيت', off: 'إجازة أسبوعية', holiday: 'عطلة', extra: 'يوم إضافي', exempt: 'غير ملزم ببصمة' };
+
+const hours = (value) => (Number.isFinite(Number(value)) ? `${Math.round(Number(value) * 10) / 10} س` : '—');
+const pct = (value) => (Number.isFinite(Number(value)) ? `${Math.round(Number(value))}%` : '—');
+const clock = (value) => (value ? String(value).slice(0, 5) : null);
+const clip = (value, max) => (String(value).length > max ? `${String(value).slice(0, max - 1)}…` : String(value));
+
+/* ── the two halves ───────────────────────────────────────────────── */
+
+function biboPart(day) {
+  const lines = [];
+  const blocks = [];
+  if (!day) return { lines: ['• BiBo: مش موجود في BiBo (مفيش جهاز متتبَّع بالاسم أو الإيميل ده).'], blocks };
+  const metrics = day.metrics ?? {};
+  const work = day.work ?? null;
+  const analysis = day.analysis ?? null;
+  const verdict = metrics.verdict;
+  const label = day.day === wallClock().day ? 'النهارده' : day.day;
+  if (verdict === 'insufficient_data' || !metrics.active_hours) {
+    lines.push(`• BiBo ${label}: مفيش نشاط كفاية على الجهاز${day.final ? '' : ' لسه'}.${label === 'النهارده' ? ' (تقدر تسأل عن «امبارح»)' : ''}`);
+    return { lines, blocks };
+  }
+  const window = metrics.first_activity ? ` · من ${clock(metrics.first_activity)} لـ ${clock(metrics.last_activity)}` : '';
+  // The headline sits above the cards (the chat draws them under the first paragraph); the summary follows them.
+  const headline = `BiBo ${label}${day.final ? '' : ' (لحد دلوقتي)'}${window} — **${VERDICT[verdict] ?? verdict ?? ''}**`;
+  if (analysis?.summary) lines.push(clip(analysis.summary, 420));
+  blocks.push({
+    type: 'stats',
+    items: [
+      { label: 'الدرجة', value: metrics.score === null || metrics.score === undefined ? '—' : `${metrics.score}/100` },
+      { label: 'ساعات نشاط', value: hours(metrics.active_hours) },
+      { label: 'تركيز', value: pct(metrics.focus_pct) },
+      { label: 'خمول', value: pct(metrics.idle_pct) },
+    ],
+  });
+  const tasks = (work?.tasks ?? []).filter((task) => Number(task.minutes) > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 7);
+  if (tasks.length >= 2) {
+    blocks.push({ type: 'bars', title: 'اشتغل على إيه (بالدقيقة)', items: tasks.map((task) => ({ label: clip(task.title, 34), value: Math.round(task.minutes), display: `${Math.round(task.minutes)}د` })) });
+  } else if (tasks.length === 1) {
+    lines.push(`• اشتغل على: ${tasks[0].title} (${Math.round(tasks[0].minutes)} دقيقة)`);
+  }
+  const facts = [];
+  if (metrics.core_hours) facts.push(`شغل أساسي ${hours(metrics.core_hours)}`);
+  if (metrics.non_work_hours >= 0.25) facts.push(`مش شغل ${hours(metrics.non_work_hours)}`);
+  if (work?.match && MATCH[work.match]) facts.push(MATCH[work.match]);
+  if (day.behavior?.pattern && PATTERN[day.behavior.pattern]) facts.push(`نمط اليوم: ${PATTERN[day.behavior.pattern]}`);
+  if (facts.length) lines.push(`• ${facts.join(' · ')}`);
+  for (const item of (analysis?.highlights ?? []).slice(0, 2)) lines.push(`• ${clip(item, 160)}`);
+  const concerns = (analysis?.concerns ?? []).slice(0, 2);
+  if (concerns.length) blocks.push({ type: 'note', tone: 'warning', text: clip(concerns.join(' — '), 380) });
+  else if (VERDICT_TONE[verdict] === 'bad') blocks.push({ type: 'note', tone: 'bad', text: `درجة اليوم ${VERDICT[verdict]}.` });
+  return { headline, lines, blocks };
+}
+
+function hrPart(snapshot) {
+  if (!snapshot) return { lines: ['• مفيش ملف HR مربوط بالاسم ده.'], blocks: [] };
+  const lines = [];
+  const attendance = snapshot.attendance ?? {};
+  const timeOff = snapshot.timeOff ?? {};
+  const today = attendance.today ?? null;
+  const onLeave = timeOff.onLeaveToday;
+  if (onLeave) lines.push(`• النهارده: **في إجازة** (${onLeave.type}${onLeave.to && onLeave.to !== onLeave.from ? ` لحد ${onLeave.to}` : ''}).`);
+  else if (today) {
+    const status = STATUS[today.effective] ?? today.effective;
+    lines.push(`• النهارده: **${status}**${today.first ? ` — أول بصمة ${clock(today.first)}${today.last && today.last !== today.first ? `، آخر بصمة ${clock(today.last)}` : ''}` : ''}${today.late ? ` (متأخر ${Math.round(today.late)} د)` : ''}.`);
+  } else if (attendance.found === false) lines.push('• النهارده: مفيش سجل بصمة على الكود ده.');
+  if (attendance.presentDays !== undefined) {
+    lines.push(`• الشهر ده: حضر ${attendance.presentDays ?? 0} يوم، اتأخر ${attendance.lateDays ?? 0}، غياب من غير إذن ${attendance.unexcusedAbsences ?? 0}${attendance.leaveDays ? `، إجازة ${attendance.leaveDays}` : ''}.`);
+  }
+  const balances = (timeOff.balances ?? []).filter((row) => row.allocated > 0).slice(0, 3);
+  if (balances.length) lines.push(`• رصيد الإجازات: ${balances.map((row) => `${row.type} ${Math.round(row.remaining * 10) / 10}`).join('، ')}.`);
+  const upcoming = (timeOff.upcoming ?? []).slice(0, 2);
+  if (upcoming.length) lines.push(`• إجازات جاية: ${upcoming.map((leave) => `${leave.type} ${leave.from}${leave.to !== leave.from ? ` → ${leave.to}` : ''}`).join('، ')}.`);
+  const pending = timeOff.pending ?? [];
+  if (pending.length) lines.push(`• مستني موافقة: ${pending.length} طلب (${pending.slice(0, 2).map((leave) => `${leave.type} ${leave.from}`).join('، ')}).`);
+  return { lines, blocks: [] };
+}
+
+/* ── who ───────────────────────────────────────────────────────────── */
+
+async function hrCodeFor(viewer, person, name) {
+  if (person) {
+    const state = await organizationState(organizationOf(viewer)).catch(() => null);
+    const linked = state ? [...state.profiles.values()].find((profile) => profile.linkedUserId === person.id) : null;
+    if (linked) return linked.employeeCode;
+  }
+  const found = await searchPeople(viewer, name, 3).catch(() => ({ matches: [] }));
+  const best = found.matches?.[0];
+  return best && best.score >= 70 && (found.matches.length === 1 || found.matches[1].score < best.score) ? best.employeeCode : null;
+}
+
+/**
+ * `{ text, blocks }` for one person's brief, `{ text }` asking which one when
+ * the name fits several, or null to let the agent answer.
+ */
+export async function employeeBrief(viewer, text, { deps = {}, log = console } = {}) {
+  if (viewer?.role !== 'admin') return null;
+  const intent = briefIntent(text);
+  if (!intent) return null;
+  const bibo = deps.bibo ?? { config: biboAiConfig(), personFor: biboPersonFor, day: biboDay };
+  const { matches, ambiguous } = await (deps.findPeople ?? findPeople)(viewer, intent.raw);
+  if (ambiguous && matches.length > 1) {
+    return { text: `عندك أكتر من حد بالاسم ده — تقصد مين؟\n${matches.slice(0, 6).map((match) => `• ${match.user.name}${match.user.title ? ` — ${match.user.title}` : ''}`).join('\n')}` };
+  }
+  const person = matches[0]?.user ?? null;
+  const date = intent.day === 'yesterday' ? shiftDay(wallClock().day, -1) : undefined;
+
+  const [biboResult, snapshot] = await Promise.all([
+    bibo.config.enabled
+      ? (async () => {
+          // The full name Qodo knows comes first, so «مي» does not land on another Mai in BiBo.
+          const who = await bibo.personFor({ email: person?.email, names: person ? [person.name, intent.raw] : [intent.raw] });
+          if (who?.ambiguous) return { who: null, day: null, ambiguous: who.ambiguous };
+          return who ? { who, day: await bibo.day(who.user_id, { date }) } : { who: null, day: null };
+        })().catch((error) => {
+          log.warn?.('[agent] BiBo brief failed —', error?.message);
+          return { error: true };
+        })
+      : Promise.resolve({ off: true }),
+    (async () => {
+      const code = await (deps.hrCodeFor ?? hrCodeFor)(viewer, person, intent.raw);
+      return code ? (deps.employeeSnapshot ?? employeeSnapshot)(viewer, code) : null;
+    })().catch((error) => {
+      log.warn?.('[agent] HR brief failed —', error?.message);
+      return null;
+    }),
+  ]);
+
+  // Several people by that name in BiBo, and Qodo could not say which: ask, never guess.
+  if (!person && biboResult.ambiguous?.length) {
+    return { text: `فيه أكتر من حد بالاسم ده — تقصد مين؟\n${biboResult.ambiguous.map((row) => `• ${row.name_ar || row.name}${row.job ? ` — ${row.job}` : ''}${row.department ? ` (${row.department})` : ''}`).join('\n')}\nاكتب الاسم بالكامل.` };
+  }
+  // Nobody by that name anywhere: not a person — the agent answers.
+  if (!person && !biboResult.who && !snapshot) return null;
+
+  const employee = biboResult.day?.employee ?? biboResult.who ?? null;
+  const name = person?.name || employee?.name_ar || employee?.name || snapshot?.name?.arabic || snapshot?.name?.english || intent.name;
+  const role = [employee?.job || person?.title || snapshot?.job?.title, employee?.department || snapshot?.job?.department].filter(Boolean).join(' · ');
+  const manager = employee?.manager || snapshot?.job?.manager;
+  const head = `**${name}**${role ? ` — ${role}` : ''}`;
+
+  const biboHalf = biboResult.off
+    ? { lines: ['• BiBo مش متوصّل هنا.'], blocks: [] }
+    : biboResult.error
+      ? { lines: ['• BiBo مش بيرد دلوقتي — جرّب كمان شوية.'], blocks: [] }
+      : biboPart(biboResult.day);
+  const hrHalf = hrPart(snapshot);
+  // Paragraph 1 (name, BiBo headline) → the cards and the chart → the summary and points → attendance and leave.
+  const first = [head, biboHalf.headline ?? biboHalf.lines.shift()].filter(Boolean).join('\n');
+  const textOut = [first, biboHalf.lines.join('\n'), ['**الحضور والإجازات:**', ...hrHalf.lines, ...(manager ? [`• المدير المباشر: ${manager}`] : [])].join('\n')].filter(Boolean).join('\n\n');
+  return { text: textOut, blocks: [...biboHalf.blocks, ...hrHalf.blocks].slice(0, 6) };
+}
+
+function shiftDay(day, delta) {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
