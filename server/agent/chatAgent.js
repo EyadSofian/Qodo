@@ -185,10 +185,13 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     }
     const config = { configurable: { thread_id: threadId }, recursionLimit: 40 };
     let lite = tiers.get(threadId) ?? false;
-    let graph = await graphFor(user, now, { lite });
+    // A bare graph (no tools, no prompt) is enough to read the thread: the
+    // instant replies must not wait for the agent's tools and prompt to be built.
+    const probe = graphFactory ? null : buildAgentGraph({ model: null, tools: [], writeNames: [], systemPrompt: '', checkpointer: await agentCheckpointer() });
+    let graph = probe ?? (await graphFor(user, now, { lite }));
     const waiting = pendingInterrupt(await graph.getState(config));
     if (!waiting) {
-      // "مهامي" / "رصيد اجازاتي" / "بصمتي": answered from the data, no model, no tokens.
+      // "مهامي" / "رصيد اجازاتي" / "بصمتي" / «تفاصيل فلان»: answered from the data, no model, no tokens.
       const quick = await quickReply(user, text, { log });
       if (quick) {
         // Kept in the thread, so a follow-up («طب الأولى فيها إيه؟») has the context.
@@ -198,10 +201,12 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
       }
       const checkinWaiting = ['awaiting_plan', 'awaiting_update'].includes((await getDay(user.id, now.day).catch(() => null))?.state);
       const wanted = Boolean(liteConfig()) && wantsLite(text, { checkinWaiting });
-      if (wanted !== lite) {
+      if (wanted !== lite || graph === probe) {
         lite = wanted;
         graph = await graphFor(user, now, { lite });
       }
+    } else if (graph === probe) {
+      graph = await graphFor(user, now, { lite });
     }
     if (tiers.size > 5000) tiers.clear();
     tiers.set(threadId, lite);

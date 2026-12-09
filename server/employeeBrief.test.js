@@ -84,6 +84,8 @@ test('two people by that name: it asks which one (in Qodo or in BiBo); nobody by
   assert.match(biboMany.text, /تقصد مين؟\n• Mohamed Ali — Sales\n• Mohamed Saad — IT/);
   const two = await employeeBrief(owner, 'تفاصيل مي', { deps: deps({ findPeople: async () => ({ ambiguous: true, matches: [{ user: { name: 'مي أحمد', title: 'QA' } }, { user: { name: 'مي حسن', title: 'UI' } }] }) }) });
   assert.match(two.text, /تقصد مين؟\n• مي أحمد — QA\n• مي حسن — UI/);
+  const fullName = await employeeBrief(owner, 'تفاصيل سعد عبد الله زكي', { deps: deps({ findPeople: async () => ({ matches: [], ambiguous: false }), hrCodeFor: async () => null, bibo: { config: { enabled: true }, personFor: async () => null, day: async () => null }, suggest: async () => ['عبد الله محمد فتحي زكي'] }) });
+  assert.equal(fullName.text, 'مش لاقي حد اسمه «سعد عبد الله زكي» في BiBo ولا في ملفات HR.\nيمكن تقصد:\n• عبد الله محمد فتحي زكي', 'a full name nobody has: said at once, with the closest names');
   const nobody = await employeeBrief(owner, 'تفاصيل زياد', { deps: deps({ findPeople: async () => ({ matches: [], ambiguous: false }), hrCodeFor: async () => null, bibo: { config: { enabled: true }, personFor: async () => null, day: async () => null } }) });
   assert.equal(nobody, null);
 });
