@@ -169,8 +169,17 @@ test('screenshots come from the BiBo backend with the same key; without it, none
   };
   const shots = await biboScreenshots('u1', { from: 100, to: 200 }, { env: { BIBO_WEB_URL: 'https://bibo.test/', BIBO_AI_KEY: 'k' }, fetchImpl });
   assert.equal(shots.length, 1, 'https image links only');
-  assert.equal(asked[0].url, 'https://bibo.test/v1/agent/screenshots?user_id=u1&from=100&to=200&limit=300');
+  assert.equal(asked[0].url, 'https://bibo.test/v1/agent/screenshots?user_id=u1&from=100&to=200&limit=500');
   assert.equal(asked[0].auth, 'Bearer k');
   const missing = await biboScreenshots('u2', { from: 1, to: 2 }, { env: { BIBO_WEB_URL: 'https://bibo.test', BIBO_AI_KEY: 'k' }, fetchImpl: async () => new Response('{"error":"not found"}', { status: 404 }) });
   assert.deepEqual(missing, [], 'a backend without the route yet: no images');
+});
+
+test('screens are spread over the activity — first, last and between — not its first few minutes', async () => {
+  const { spread, shotsFor, cairoUnix } = await import('./agent/employeeBrief.js');
+  assert.deepEqual(spread([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4), [1, 4, 7, 10]);
+  assert.deepEqual(spread([1, 2], 4), [1, 2]);
+  const shots = Array.from({ length: 30 }, (_, index) => ({ ts: cairoUnix('2026-12-09', '08:00') + index * 600, trigger: 'page', page_url: 'https://web.whatsapp.com/', page_title: 'WhatsApp', image_url: `https://bibo.test/s/${index}` }));
+  const picked = shotsFor({ first: '08:00', last: '13:00', evidence: [{ url: 'https://web.whatsapp.com/' }] }, shots, '2026-12-09');
+  assert.deepEqual(picked.map((image) => image.caption.slice(0, 5)), ['08:00', '09:40', '11:10', '12:50']);
 });

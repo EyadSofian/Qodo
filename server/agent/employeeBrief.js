@@ -126,12 +126,16 @@ export function shotsFor(task, shots, day) {
   const hosts = new Set((task.evidence ?? []).map((item) => hostOf(item.url) || String(item.source || '').replace(/^www\./, '')).filter(Boolean));
   const pages = inWindow.filter((shot) => shot.trigger === 'page' && hosts.has(hostOf(shot.page_url)));
   if (pages.length) {
-    return pages.slice(0, 4).map((shot) => ({ url: shot.image_url, caption: `${cairoClock(shot.ts)} · ${clip(shot.page_title || hostOf(shot.page_url), 40)}` }));
+    return spread(pages, 4).map((shot) => ({ url: shot.image_url, caption: `${cairoClock(shot.ts)} · ${clip(shot.page_title || hostOf(shot.page_url), 40)}` }));
   }
   const periodic = inWindow.filter((shot) => shot.trigger !== 'page');
-  if (!periodic.length) return [];
-  const step = Math.max(1, Math.floor(periodic.length / 3));
-  return periodic.filter((_, index) => index % step === 0).slice(0, 3).map((shot) => ({ url: shot.image_url, caption: `${cairoClock(shot.ts)} · لقطة دورية` }));
+  return spread(periodic, 3).map((shot) => ({ url: shot.image_url, caption: `${cairoClock(shot.ts)} · لقطة دورية` }));
+}
+
+/** `count` items spread evenly over a list in time order — first, last and between — not the first few. */
+export function spread(list, count) {
+  if (list.length <= count) return list;
+  return Array.from({ length: count }, (_, index) => list[Math.round((index * (list.length - 1)) / (count - 1))]);
 }
 
 export function taskDetails(task, shots = [], day = null) {

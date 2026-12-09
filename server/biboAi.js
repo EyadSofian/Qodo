@@ -125,7 +125,7 @@ export async function biboScreenshots(userId, { from, to }, { env = process.env,
   const base = String(env.BIBO_WEB_URL || '').trim().replace(/\/+$/, '');
   const key = String(env.BIBO_AI_KEY || env.BIBO_MCP_TOKEN || '').trim();
   if (!base.startsWith('https://') || !key) return [];
-  const url = `${base}/v1/agent/screenshots?${new URLSearchParams({ user_id: userId, from: String(Math.floor(from)), to: String(Math.floor(to)), limit: '300' })}`;
+  const url = `${base}/v1/agent/screenshots?${new URLSearchParams({ user_id: userId, from: String(Math.floor(from)), to: String(Math.floor(to)), limit: '500' })}`; // the backend's maximum: a full day can pass 300 shots
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < DAY_TTL_MS) return hit.value;
   try {
