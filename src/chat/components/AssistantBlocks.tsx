@@ -12,7 +12,7 @@ import { cx } from './ui';
 
 type StatsBlock = { type: 'stats'; title?: string; items: { label: string; value: string; change?: number; hint?: string }[] };
 type ProgressBlock = { type: 'progress'; title?: string; items: { label: string; value: number; caption?: string }[] };
-type BarDetails = { text?: string; meta?: string; links?: { title: string; url: string; caption?: string }[] };
+type BarDetails = { text?: string; meta?: string; links?: { title: string; url: string; caption?: string }[]; images?: { url: string; caption?: string }[] };
 type BarsBlock = { type: 'bars'; title?: string; unit?: string; items: { label: string; value: number; display?: string; details?: BarDetails }[] };
 type NoteBlock = { type: 'note'; title?: string; tone: 'info' | 'good' | 'warning' | 'bad'; text: string };
 type Block = StatsBlock | ProgressBlock | BarsBlock | NoteBlock;
@@ -116,11 +116,41 @@ function Bars({ block }: { block: BarsBlock }) {
                     ))}
                   </ul>
                 ) : null}
+                {item.details.images?.length ? <Shots images={item.details.images} /> : null}
               </div>
             )}
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** The screens behind an activity: thumbnails that open full size. Links are signed and expire. */
+function Shots({ images }: { images: { url: string; caption?: string }[] }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const shown = images.filter((image) => !failed.includes(image.url));
+  return (
+    <div className="mt-2">
+      {shown.length ? (
+        <div className="grid grid-cols-2 gap-2">
+          {shown.map((image) => (
+            <a key={image.url} href={image.url} target="_blank" rel="noopener noreferrer" className="group block min-w-0">
+              <img
+                src={image.url}
+                alt={image.caption ?? ''}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() => setFailed((current) => [...current, image.url])}
+                className="aspect-video w-full rounded-md border border-qc-line bg-qc-sunken object-cover object-top transition-opacity group-hover:opacity-90"
+              />
+              {image.caption && <span className="mt-0.5 block truncate text-[11px] text-qc-faint" dir="auto">{image.caption}</span>}
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="text-[11.5px] text-qc-faint">الصور انتهت صلاحيتها — اسأل تاني عشان تتجدد.</p>
+      )}
     </div>
   );
 }

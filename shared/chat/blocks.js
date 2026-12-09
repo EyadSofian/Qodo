@@ -28,7 +28,7 @@ const number = (value) => {
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
 };
 
-/** A bar's "more": a line or two, a meta line, and up to five links (https only). Tapping the bar opens it. */
+/** A bar's "more": a line or two, a meta line, up to five links and four screenshots (https only). Tapping the bar opens it. */
 function cleanDetails(details) {
   if (!details || typeof details !== 'object') return null;
   const body = text(details.text, 320);
@@ -46,7 +46,21 @@ function cleanDetails(details) {
       return { title, url, ...(text(link?.caption, 40) ? { caption: text(link.caption, 40) } : {}) };
     })
     .filter(Boolean);
-  return body || meta || links.length ? { ...(body ? { text: body } : {}), ...(meta ? { meta } : {}), ...(links.length ? { links } : {}) } : null;
+  const images = (Array.isArray(details.images) ? details.images : [])
+    .slice(0, 4)
+    .map((image) => {
+      const url = typeof image?.url === 'string' ? image.url.trim().slice(0, 700) : '';
+      try {
+        if (!url || new URL(url).protocol !== 'https:') return null;
+      } catch {
+        return null;
+      }
+      return { url, ...(text(image?.caption, 60) ? { caption: text(image.caption, 60) } : {}) };
+    })
+    .filter(Boolean);
+  return body || meta || links.length || images.length
+    ? { ...(body ? { text: body } : {}), ...(meta ? { meta } : {}), ...(links.length ? { links } : {}), ...(images.length ? { images } : {}) }
+    : null;
 }
 
 function cleanBlock(block) {

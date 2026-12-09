@@ -136,3 +136,41 @@ test('a bare name is a brief only when Qodo knows exactly one such person', asyn
   assert.equal(await employeeBrief(owner, 'تمام', { deps: deps({ findPeople: async () => ({ matches: [], ambiguous: false }) }) }), null);
   assert.equal(await employeeBrief(owner, 'مي', { deps: deps({ findPeople: async () => ({ matches: [{ user: { name: 'مي أحمد' } }, { user: { name: 'مي حسن' } }], ambiguous: true }) }) }), null, 'a bare shared name goes to the agent, not a question');
 });
+
+test('screens behind an activity: the page shots of its sites first, periodic shots of its window only when there are none', async () => {
+  const { shotsFor, cairoUnix } = await import('./agent/employeeBrief.js');
+  assert.equal(cairoUnix('2026-12-09', '09:00'), Date.UTC(2026, 11, 9, 7, 0) / 1000, 'Cairo is UTC+2 in December');
+  assert.equal(cairoUnix('2026-07-09', '09:00'), Date.UTC(2026, 6, 9, 6, 0) / 1000, 'and UTC+3 in Egyptian summer time');
+  const at = (clock) => cairoUnix('2026-12-09', clock);
+  const shots = [
+    { id: 'p1', ts: at('09:40'), trigger: 'page', page_url: 'https://chat.engosoft.com/app/c/1', page_title: 'Chatwoot', image_url: 'https://bibo.test/v1/agent/shots/p1?sig=a' },
+    { id: 'p2', ts: at('09:45'), trigger: 'page', page_url: 'https://www.youtube.com/watch', page_title: 'YouTube', image_url: 'https://bibo.test/v1/agent/shots/p2?sig=b' },
+    { id: 'i1', ts: at('10:00'), trigger: 'interval', image_url: 'https://bibo.test/v1/agent/shots/i1?sig=c' },
+    { id: 'i2', ts: at('15:00'), trigger: 'interval', image_url: 'https://bibo.test/v1/agent/shots/i2?sig=d' },
+  ];
+  const chatwoot = { first: '09:36', last: '13:57', evidence: [{ url: 'https://chat.engosoft.com/app/c/9', source: 'chat.engosoft.com' }] };
+  assert.deepEqual(shotsFor(chatwoot, shots, '2026-12-09'), [{ url: 'https://bibo.test/v1/agent/shots/p1?sig=a', caption: '09:40 · Chatwoot' }], 'its own site only — not the YouTube page in the same window');
+  const excel = { first: '09:50', last: '10:30', evidence: [{ kind: 'app', source: 'Excel' }] };
+  assert.deepEqual(shotsFor(excel, shots, '2026-12-09'), [{ url: 'https://bibo.test/v1/agent/shots/i1?sig=c', caption: '10:00 · لقطة دورية' }], 'no page shots: periodic ones from its window, said so');
+  assert.deepEqual(shotsFor({ first: '18:00', last: '18:30' }, shots, '2026-12-09'), []);
+  const { cleanBlocks } = await import('../shared/chat/blocks.js');
+  const kept = cleanBlocks([{ type: 'bars', items: [{ label: 'a', value: 2, details: { images: [{ url: 'http://x.test/a.webp' }, { url: 'https://bibo.test/s?sig=1', caption: '09:40' }] } }, { label: 'b', value: 1 }] }]);
+  assert.deepEqual(kept[0].items[0].details.images, [{ url: 'https://bibo.test/s?sig=1', caption: '09:40' }]);
+});
+
+test('screenshots come from the BiBo backend with the same key; without it, none', async () => {
+  const { biboScreenshots, __test: biboTest } = await import('./biboAi.js');
+  biboTest.reset();
+  assert.deepEqual(await biboScreenshots('u1', { from: 1, to: 2 }, { env: { BIBO_AI_KEY: 'k' } }), [], 'no BIBO_WEB_URL: no images, no error');
+  const asked = [];
+  const fetchImpl = async (url, init) => {
+    asked.push({ url, auth: init.headers.Authorization });
+    return new Response(JSON.stringify({ screenshots: [{ ts: 5, image_url: 'https://bibo.test/v1/agent/shots/a?sig=x' }, { ts: 6, image_url: 'http://insecure.test/b' }] }), { status: 200 });
+  };
+  const shots = await biboScreenshots('u1', { from: 100, to: 200 }, { env: { BIBO_WEB_URL: 'https://bibo.test/', BIBO_AI_KEY: 'k' }, fetchImpl });
+  assert.equal(shots.length, 1, 'https image links only');
+  assert.equal(asked[0].url, 'https://bibo.test/v1/agent/screenshots?user_id=u1&from=100&to=200&limit=300');
+  assert.equal(asked[0].auth, 'Bearer k');
+  const missing = await biboScreenshots('u2', { from: 1, to: 2 }, { env: { BIBO_WEB_URL: 'https://bibo.test', BIBO_AI_KEY: 'k' }, fetchImpl: async () => new Response('{"error":"not found"}', { status: 404 }) });
+  assert.deepEqual(missing, [], 'a backend without the route yet: no images');
+});

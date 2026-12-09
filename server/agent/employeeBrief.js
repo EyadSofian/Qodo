@@ -19,7 +19,7 @@ import { findPeople } from './people.js';
 import { organizationState } from '../hrModule.js';
 import { organizationOf } from '../../shared/organization.js';
 import { employeeSnapshot, searchPeople } from '../hr/attendance.js';
-import { biboAiConfig, biboDay, biboPersonFor, biboTeam } from '../biboAi.js';
+import { biboAiConfig, biboDay, biboPersonFor, biboScreenshots, biboTeam } from '../biboAi.js';
 import { matchPeople } from '../../shared/personMatch.js';
 import { wallClock } from './checkins.js';
 
@@ -92,7 +92,49 @@ const clip = (value, max) => (String(value).length > max ? `${String(value).slic
 const RELATION = { core: 'شغل أساسي', supporting: 'بيساعد في شغله', non_work: 'مش شغل', unclear: 'مش واضح' };
 
 /** What opens under a bar: BiBo's description, when, how it relates to the job, and the pages behind it. */
-export function taskDetails(task) {
+/** Unix seconds of HH:MM on a Cairo day (Egypt's offset, summer time included). */
+export function cairoUnix(day, clockText = '00:00') {
+  const [year, month, date] = day.split('-').map(Number);
+  const [hours, minutes] = String(clockText).slice(0, 5).split(':').map(Number);
+  const asUtc = Date.UTC(year, month - 1, date, hours || 0, minutes || 0) / 1000;
+  const zone = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', timeZoneName: 'shortOffset' }).formatToParts(new Date(asUtc * 1000)).find((part) => part.type === 'timeZoneName')?.value ?? 'GMT+2';
+  const match = zone.match(/GMT([+-]\d+)(?::(\d+))?/);
+  const offset = match ? Number(match[1]) * 60 + Math.sign(Number(match[1])) * Number(match[2] || 0) : 120;
+  return asUtc - offset * 60;
+}
+
+const cairoClock = (unix) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(unix * 1000));
+const hostOf = (url) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * The screenshots that belong to one activity: first the shots BiBo took as a
+ * page of this activity opened (same site as its evidence), then — only when
+ * there are none — periodic shots from inside its time window, labelled as
+ * such (a periodic shot shows whatever was on screen at that minute).
+ */
+export function shotsFor(task, shots, day) {
+  if (!task.first || !shots?.length) return [];
+  const from = cairoUnix(day, task.first) - 60;
+  const to = cairoUnix(day, task.last || task.first) + 120;
+  const inWindow = shots.filter((shot) => shot.ts >= from && shot.ts <= to);
+  const hosts = new Set((task.evidence ?? []).map((item) => hostOf(item.url) || String(item.source || '').replace(/^www\./, '')).filter(Boolean));
+  const pages = inWindow.filter((shot) => shot.trigger === 'page' && hosts.has(hostOf(shot.page_url)));
+  if (pages.length) {
+    return pages.slice(0, 4).map((shot) => ({ url: shot.image_url, caption: `${cairoClock(shot.ts)} · ${clip(shot.page_title || hostOf(shot.page_url), 40)}` }));
+  }
+  const periodic = inWindow.filter((shot) => shot.trigger !== 'page');
+  if (!periodic.length) return [];
+  const step = Math.max(1, Math.floor(periodic.length / 3));
+  return periodic.filter((_, index) => index % step === 0).slice(0, 3).map((shot) => ({ url: shot.image_url, caption: `${cairoClock(shot.ts)} · لقطة دورية` }));
+}
+
+export function taskDetails(task, shots = [], day = null) {
   const evidence = Array.isArray(task.evidence) ? task.evidence : [];
   const apps = [...new Set(evidence.filter((item) => !item.url && item.kind === 'app').map((item) => item.source || item.title).filter(Boolean))].slice(0, 3);
   const meta = [
@@ -105,12 +147,15 @@ export function taskDetails(task) {
     .sort((a, b) => Number(b.minutes || 0) - Number(a.minutes || 0))
     .slice(0, 5)
     .map((item) => ({ title: clip([item.title, item.source].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index).join(' — '), 78), url: item.url, ...(Number(item.minutes) ? { caption: `${Math.round(Number(item.minutes))}د` } : {}) }));
-  return task.detail || meta || links.length ? { ...(task.detail ? { text: clip(task.detail, 300) } : {}), ...(meta ? { meta } : {}), ...(links.length ? { links } : {}) } : undefined;
+  const images = day ? shotsFor(task, shots, day) : [];
+  return task.detail || meta || links.length || images.length
+    ? { ...(task.detail ? { text: clip(task.detail, 300) } : {}), ...(meta ? { meta } : {}), ...(links.length ? { links } : {}), ...(images.length ? { images } : {}) }
+    : undefined;
 }
 
 /* ── the two halves ───────────────────────────────────────────────── */
 
-function biboPart(day) {
+function biboPart(day, shots = []) {
   const lines = [];
   const blocks = [];
   if (!day) return { lines: ['• BiBo: مش موجود في BiBo (مفيش جهاز متتبَّع بالاسم أو الإيميل ده).'], blocks };
@@ -138,7 +183,7 @@ function biboPart(day) {
   });
   const tasks = (work?.tasks ?? []).filter((task) => Number(task.minutes) > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 7);
   if (tasks.length >= 2) {
-    blocks.push({ type: 'bars', title: 'اشتغل على إيه (بالدقيقة) — اضغط على أي سطر للتفاصيل', items: tasks.map((task) => ({ label: clip(task.title, 34), value: Math.round(task.minutes), display: `${Math.round(task.minutes)}د`, details: taskDetails(task) })) });
+    blocks.push({ type: 'bars', title: 'اشتغل على إيه (بالدقيقة) — اضغط على أي سطر للتفاصيل', items: tasks.map((task) => ({ label: clip(task.title, 34), value: Math.round(task.minutes), display: `${Math.round(task.minutes)}د`, details: taskDetails(task, shots, day.day) })) });
   } else if (tasks.length === 1) {
     lines.push(`• اشتغل على: ${tasks[0].title} (${Math.round(tasks[0].minutes)} دقيقة)`);
   }
@@ -216,7 +261,14 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
           // The full name Qodo knows comes first, so «مي» does not land on another Mai in BiBo.
           const who = await bibo.personFor({ email: person?.email, names: person ? [person.name, intent.raw] : [intent.raw] });
           if (who?.ambiguous) return { who: null, day: null, ambiguous: who.ambiguous };
-          return who ? { who, day: await bibo.day(who.user_id, { date }) } : { who: null, day: null };
+          if (!who) return { who: null, day: null };
+          // The day's analysis and its screenshots (BiBo backend, signed links) together.
+          const dayText = date ?? wallClock().day;
+          const [day, shots] = await Promise.all([
+            bibo.day(who.user_id, { date }),
+            (bibo.screenshots ?? biboScreenshots)(who.user_id, { from: cairoUnix(dayText, '00:00'), to: cairoUnix(dayText, '23:59') + 59 }).catch(() => []),
+          ]);
+          return { who, day, shots };
         })().catch((error) => {
           log.warn?.('[agent] BiBo brief failed —', error?.message);
           return { error: true };
@@ -256,7 +308,7 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
     ? { lines: ['• BiBo مش متوصّل هنا.'], blocks: [] }
     : biboResult.error
       ? { lines: ['• BiBo مش بيرد دلوقتي — جرّب كمان شوية.'], blocks: [] }
-      : biboPart(biboResult.day);
+      : biboPart(biboResult.day, biboResult.shots ?? []);
   const hrHalf = hrPart(snapshot);
   // Paragraph 1 (name, BiBo headline) → the cards and the chart → the summary and points → attendance and leave.
   const first = [head, biboHalf.headline ?? biboHalf.lines.shift()].filter(Boolean).join('\n');
