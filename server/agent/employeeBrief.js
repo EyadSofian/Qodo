@@ -19,7 +19,8 @@ import { findPeople } from './people.js';
 import { organizationState } from '../hrModule.js';
 import { organizationOf } from '../../shared/organization.js';
 import { employeeSnapshot, searchPeople } from '../hr/attendance.js';
-import { biboAiConfig, biboDay, biboPersonFor } from '../biboAi.js';
+import { biboAiConfig, biboDay, biboPersonFor, biboTeam } from '../biboAi.js';
+import { matchPeople } from '../../shared/personMatch.js';
 import { wallClock } from './checkins.js';
 
 const norm = (text) =>
@@ -137,12 +138,12 @@ function hrPart(snapshot) {
   if (attendance.presentDays !== undefined) {
     lines.push(`• الشهر ده: حضر ${attendance.presentDays ?? 0} يوم، اتأخر ${attendance.lateDays ?? 0}، غياب من غير إذن ${attendance.unexcusedAbsences ?? 0}${attendance.leaveDays ? `، إجازة ${attendance.leaveDays}` : ''}.`);
   }
-  const balances = (timeOff.balances ?? []).filter((row) => row.allocated > 0).slice(0, 3);
+  const balances = (timeOff.balances ?? []).filter((row) => row.allocated > 0 && Math.round(row.remaining * 10) !== 0).slice(0, 3);
   if (balances.length) lines.push(`• رصيد الإجازات: ${balances.map((row) => `${row.type} ${Math.round(row.remaining * 10) / 10}`).join('، ')}.`);
   const upcoming = (timeOff.upcoming ?? []).slice(0, 2);
   if (upcoming.length) lines.push(`• إجازات جاية: ${upcoming.map((leave) => `${leave.type} ${leave.from}${leave.to !== leave.from ? ` → ${leave.to}` : ''}`).join('، ')}.`);
   const pending = timeOff.pending ?? [];
-  if (pending.length) lines.push(`• مستني موافقة: ${pending.length} طلب (${pending.slice(0, 2).map((leave) => `${leave.type} ${leave.from}`).join('، ')}).`);
+  if (pending.length) lines.push(`• مستني موافقة: ${pending.length} ${pending.length === 1 ? 'طلب' : 'طلبات'} (${pending.slice(0, 2).map((leave) => `${leave.type} ${leave.from}`).join('، ')}).`);
   return { lines, blocks: [] };
 }
 
@@ -167,7 +168,7 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   if (viewer?.role !== 'admin') return null;
   const intent = briefIntent(text);
   if (!intent) return null;
-  const bibo = deps.bibo ?? { config: biboAiConfig(), personFor: biboPersonFor, day: biboDay };
+  const bibo = deps.bibo ?? { config: biboAiConfig(), personFor: biboPersonFor, day: biboDay, team: () => biboTeam() };
   const { matches, ambiguous } = await (deps.findPeople ?? findPeople)(viewer, intent.raw);
   if (ambiguous && matches.length > 1) {
     return { text: `عندك أكتر من حد بالاسم ده — تقصد مين؟\n${matches.slice(0, 6).map((match) => `• ${match.user.name}${match.user.title ? ` — ${match.user.title}` : ''}`).join('\n')}` };
@@ -200,8 +201,16 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   if (!person && biboResult.ambiguous?.length) {
     return { text: `فيه أكتر من حد بالاسم ده — تقصد مين؟\n${biboResult.ambiguous.map((row) => `• ${row.name_ar || row.name}${row.job ? ` — ${row.job}` : ''}${row.department ? ` (${row.department})` : ''}`).join('\n')}\nاكتب الاسم بالكامل.` };
   }
-  // Nobody by that name anywhere: not a person — the agent answers.
-  if (!person && !biboResult.who && !snapshot) return null;
+  // Nobody by that name anywhere. A full name (two words or more) is clearly
+  // a person: say so at once and offer the closest names. One word may not be
+  // a person at all («تفاصيل الاجتماع») — the agent answers that.
+  if (!person && !biboResult.who && !snapshot) {
+    if (intent.raw.split(' ').length < 2) return null;
+    const close = await (deps.suggest ?? suggestNames)(viewer, intent.raw, bibo).catch(() => []);
+    return {
+      text: `مش لاقي حد اسمه «${intent.raw}» في BiBo ولا في ملفات HR.${close.length ? `\nيمكن تقصد:\n${close.map((name) => `• ${name}`).join('\n')}` : '\nاكتب الاسم زي ما هو متسجّل.'}`,
+    };
+  }
 
   const employee = biboResult.day?.employee ?? biboResult.who ?? null;
   const name = person?.name || employee?.name_ar || employee?.name || snapshot?.name?.arabic || snapshot?.name?.english || intent.name;
@@ -219,6 +228,29 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   const first = [head, biboHalf.headline ?? biboHalf.lines.shift()].filter(Boolean).join('\n');
   const textOut = [first, biboHalf.lines.join('\n'), ['**الحضور والإجازات:**', ...hrHalf.lines, ...(manager ? [`• المدير المباشر: ${manager}`] : [])].join('\n')].filter(Boolean).join('\n\n');
   return { text: textOut, blocks: [...biboHalf.blocks, ...hrHalf.blocks].slice(0, 6) };
+}
+
+/** Up to four real names close to one nobody has: by each word of it, in Qodo and in BiBo. */
+async function suggestNames(viewer, raw, bibo) {
+  const words = raw.split(' ').filter((word) => word.length >= 3 && !/^(عبد|ابو|أبو|بن|الله|الرحمن|الدين)$/.test(word));
+  const names = new Map();
+  const add = (name) => {
+    const key = String(name || '').trim();
+    if (key && !names.has(key.toLowerCase())) names.set(key.toLowerCase(), key);
+  };
+  // The family name narrows best: try the last word first.
+  for (const word of [...words].reverse()) {
+    const [qodo, team] = await Promise.all([
+      findPeople(viewer, word).catch(() => ({ matches: [] })),
+      bibo.team ? bibo.team().catch(() => []) : Promise.resolve([]),
+    ]);
+    for (const match of qodo.matches ?? []) add(match.user?.name);
+    const inTeam = matchPeople(word, team.map((row) => ({ ...row, names: [row.name, row.name_ar].filter(Boolean) }))).matches;
+    for (const row of inTeam) add(row.name_ar || row.name);
+    // The first word that finds anyone (the family name, tried first) is the answer; further words only add noise.
+    if (names.size) break;
+  }
+  return [...names.values()].slice(0, 4);
 }
 
 function shiftDay(day, delta) {
