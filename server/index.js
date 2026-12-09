@@ -16,6 +16,7 @@ import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
 import { startDailyCheckins } from './agent/checkins.js';
 import { createAppBridgeRouter } from './routes/appBridge.js';
+import { odooTimeOff } from './hr/odooTimeOff.js';
 import { startTaskReminders } from './agent/taskReminders.js';
 import { scheduleAgentAudit } from './agent/audit.js';
 import cookieParser from 'cookie-parser';
@@ -261,6 +262,8 @@ startTaskReminders({ chat });
 await bootRecruitment();
 // Warm the Odoo employee index (photos, departments) without holding the boot.
 void odooEmployeeIndex({ wait: false });
+// …and time off, so the first leave read (an employee brief, the app's Leave tab) does not wait for Odoo.
+void odooTimeOff({ wait: false });
 
 await initPush();
 startScheduler();
