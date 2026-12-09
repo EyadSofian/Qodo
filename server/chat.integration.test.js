@@ -545,6 +545,54 @@ describe('Qodo Chat — tasks and the assistant', { skip: SKIP }, () => {
     chat.setTranscriber(null);
   });
 
+  test('a voice note in a group is the recording itself; its words follow when the host can transcribe', async () => {
+    const room = (await call(people.sara, 'POST', '/conversations', { kind: 'group', title: 'Voice', memberIds: [people.omar.id] })).body.conversation;
+    const note = (person, audio, headers = {}) =>
+      call(person, 'POST', `/conversations/${room.id}/voice`, undefined, { raw: audio, headers: { 'Content-Type': 'audio/webm;codecs=opus', 'X-Voice-Seconds': '12', ...headers } });
+    const audio = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(400, 7)]);
+
+    chat.setTranscriber(null);
+    const sent = await note(people.sara, audio);
+    assert.equal(sent.status, 201);
+    const message = sent.body.message;
+    assert.equal(message.body, '');
+    assert.deepEqual(message.meta.voice, { seconds: 12 });
+    assert.equal(message.files.length, 1);
+    assert.equal(message.files[0].mime, 'audio/webm');
+    // Omar plays the same bytes back.
+    const played = await call(people.omar, 'GET', `/files/${message.files[0].id}`);
+    assert.equal(played.status, 200);
+    assert.equal(Buffer.compare(played.body, audio), 0);
+    // Not a member, not a format, not a recording: refused.
+    assert.equal((await note(people.nour, audio)).status, 404);
+    assert.equal((await note(people.sara, audio, { 'Content-Type': 'text/html' })).body.error, 'unsupported_audio');
+    assert.equal((await note(people.sara, Buffer.from('x'))).body.error, 'empty_recording');
+
+    // With a transcriber, the words arrive on the same message a moment later.
+    chat.setTranscriber(async () => ({ text: 'يا عمر محتاجين التقرير النهارده' }));
+    const heard = await note(people.sara, audio, { 'X-Voice-Seconds': '4' });
+    await settle(300);
+    const page = await call(people.omar, 'GET', `/conversations/${room.id}/messages`);
+    const stored = page.body.messages.find((entry) => entry.id === heard.body.message.id);
+    assert.deepEqual(stored.meta.voice, { seconds: 4, transcript: 'يا عمر محتاجين التقرير النهارده' });
+    chat.setTranscriber(null);
+  });
+
+  test('«seen by»: the sender, and in a group its moderators and the admins, for any message', async () => {
+    const room = (await call(people.sara, 'POST', '/conversations', { kind: 'group', title: 'Seen', memberIds: [people.omar.id, people.nour.id, people.admin.id] })).body.conversation;
+    const sent = (await call(people.omar, 'POST', `/conversations/${room.id}/messages`, { body: 'hello' })).body.message;
+    await call(people.nour, 'POST', `/conversations/${room.id}/read`, { seq: sent.seq });
+    const info = (who) => call(who, 'GET', `/conversations/${room.id}/messages/${sent.id}/info`);
+    const own = await info(people.omar);
+    assert.deepEqual(own.body.readBy, [people.nour.id]);
+    const asOwner = await info(people.sara);
+    assert.equal(asOwner.status, 200, 'the group owner sees it');
+    assert.ok(!asOwner.body.readBy.includes(people.omar.id) && !asOwner.body.pending.includes(people.omar.id), 'the sender is not counted');
+    assert.equal((await info(people.admin)).status, 200, 'a workspace admin sees it');
+    // A plain member does not.
+    assert.equal((await info(people.nour)).status, 403);
+  });
+
   test('a chat-only task can be completed by its assignee from the card', async () => {
     const saved = adapter.createTask;
     adapter.createTask = async () => null;

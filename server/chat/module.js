@@ -95,7 +95,39 @@ export function createChatModule({
     return { conversationId, message };
   }
 
-  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation, voiceMessage });
+  /*
+   * A voice note in a chat, group or channel: kept as the recording itself
+   * (an audio file on the message, `meta.voice.seconds`), played back like on
+   * WhatsApp. When the host can transcribe, the words follow a moment later
+   * as `meta.voice.transcript` — shown under the note, and read by the
+   * assistant like any message.
+   */
+  const VOICE_EXTENSIONS = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/x-m4a': 'm4a' };
+  async function roomVoice(user, conversationId, { audio, mimeType, seconds, clientId, replyToId }) {
+    const type = String(mimeType || '').split(';')[0].trim().toLowerCase();
+    if (!VOICE_EXTENSIONS[type]) fail('unsupported_audio');
+    if (!Buffer.isBuffer(audio) || audio.length < 200) fail('empty_recording');
+    const duration = Math.max(1, Math.min(Math.round(Number(seconds) || 0), 600));
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+    const file = await files.upload(user, conversationId, { bytes: audio, name: `voice-${stamp}.${VOICE_EXTENSIONS[type]}`, type });
+    const message = await service.sendMessage(
+      user,
+      conversationId,
+      { body: '', fileIds: [file.id], clientId, ...(replyToId ? { replyToId } : {}) },
+      { meta: { voice: { seconds: duration } } }
+    );
+    if (transcriber && !message.meta?.voice?.transcript) {
+      setImmediate(() => {
+        transcriber(user, audio, type)
+          .then(({ text }) => (String(text || '').trim() ? service.patchMessageMeta(message.id, { voice: { seconds: duration, transcript: String(text).trim().slice(0, 4000) } }, user) : null))
+          .then((updated) => updated && hooks.afterTranscript?.({ user, message: updated }))
+          .catch((error) => log.warn('[chat] voice note transcript failed —', error?.message));
+      });
+    }
+    return { message };
+  }
+
+  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation, voiceMessage, roomVoice });
   let sweeper = null;
 
   async function start() {

@@ -152,6 +152,8 @@ export function Profile() {
 
       {metrics && <PerformanceCharts metrics={metrics} />}
 
+      {me?.id === id && <NotificationPrefs />}
+
       {tasks === null ? (
         <div className="flex items-center justify-center gap-2 py-14 text-ink-muted">
           <Spinner size={18} />
@@ -164,6 +166,89 @@ export function Profile() {
         </div>
       )}
     </div>
+  );
+}
+
+type NotificationLevel = 'all' | 'bell' | 'off';
+type NotificationSettings = {
+  kinds: { id: string; ar: string; en: string; level: NotificationLevel }[];
+  assistant: { id: string; ar: string; en: string; on: boolean }[];
+};
+
+/** Your own page only: what reaches you per kind of notification, and Mosaed's own messages (server/notificationPrefs.js). */
+function NotificationPrefs() {
+  const { lang } = useI18n();
+  const ar = lang === 'ar';
+  const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    api.get<NotificationSettings>('/notifications/preferences').then(setPrefs).catch(() => setError(true));
+  }, []);
+  if (error || !prefs) return null;
+  const save = async (next: NotificationSettings, body: Record<string, unknown>) => {
+    const previous = prefs;
+    setPrefs(next);
+    try {
+      setPrefs(await api.put<NotificationSettings>('/notifications/preferences', body));
+    } catch {
+      setPrefs(previous);
+    }
+  };
+  const levels: { value: NotificationLevel; label: string }[] = [
+    { value: 'all', label: ar ? 'كله' : 'All' },
+    { value: 'bell', label: ar ? 'الجرس بس' : 'Bell only' },
+    { value: 'off', label: ar ? 'مقفول' : 'Off' },
+  ];
+  return (
+    <section className="overflow-hidden rounded-2xl border border-surface-line bg-white shadow-card">
+      <div className="border-b border-surface-line px-4 py-3">
+        <h2 className="text-[14px] font-extrabold text-ink">{ar ? 'الإشعارات' : 'Notifications'}</h2>
+        <p className="mt-0.5 text-[12px] text-ink-muted">
+          {ar ? 'اختار إيه اللي يوصلك عن كل نوع: كله (على الموبايل كمان)، في الجرس بس، أو مقفول.' : 'Choose what reaches you for each kind: everything (phone too), the bell only, or nothing.'}
+        </p>
+      </div>
+      <div className="grid gap-x-8 px-4 py-2 lg:grid-cols-2">
+        <ul className="divide-y divide-surface-line">
+          {prefs.kinds.map((kind) => (
+            <li key={kind.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <span className="text-[13px] font-semibold text-ink">{ar ? kind.ar : kind.en}</span>
+              <span className="inline-flex rounded-full bg-surface-sunken p-0.5" role="radiogroup" aria-label={ar ? kind.ar : kind.en}>
+                {levels.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={kind.level === option.value}
+                    onClick={() => void save({ ...prefs, kinds: prefs.kinds.map((item) => (item.id === kind.id ? { ...item, level: option.value } : item)) }, { levels: { [kind.id]: option.value } })}
+                    className={cx('h-7 rounded-full px-3 text-[12px] font-semibold transition-colors', kind.level === option.value ? 'bg-white text-ink shadow-card' : 'text-ink-muted hover:text-ink')}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <ul className="divide-y divide-surface-line">
+          <li className="py-2.5 text-[12px] font-bold text-ink-muted">{ar ? 'رسايل مساعد' : 'Messages from Mosaed'}</li>
+          {prefs.assistant.map((item) => (
+            <li key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="text-[13px] text-ink">{ar ? item.ar : item.en}</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={item.on}
+                aria-label={ar ? item.ar : item.en}
+                onClick={() => void save({ ...prefs, assistant: prefs.assistant.map((entry) => (entry.id === item.id ? { ...entry, on: !item.on } : entry)) }, { assistant: { [item.id]: !item.on } })}
+                className={cx('relative h-5 w-9 shrink-0 rounded-full transition-colors', item.on ? 'bg-brand-500' : 'bg-surface-line')}
+              >
+                <span className={cx('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all', item.on ? 'start-[18px]' : 'start-0.5')} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }
 

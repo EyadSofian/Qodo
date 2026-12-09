@@ -159,7 +159,7 @@ test('the chat app signs each tab call for the signed-in person and relays the a
     assert.equal(seen[0].url, 'https://qodo.example/api/app-bridge');
     assert.equal(seen[0].body.op, 'reminders', 'the path decides the operation, not the body');
     assert.equal((await fetch(`${base}/payroll`, { method: 'POST', headers: { cookie: 'ok' } })).status, 404);
-    assert.deepEqual(await (await fetch(base, { headers: { cookie: 'ok' } })).json(), { enabled: true, operations: ['leave', 'leave.request', 'attendance', 'tasks', 'task.action', 'reminders', 'reminders.set'] });
+    assert.deepEqual(await (await fetch(base, { headers: { cookie: 'ok' } })).json(), { enabled: true, operations: ['leave', 'leave.request', 'attendance', 'tasks', 'task.action', 'reminders', 'reminders.set', 'notifications', 'notifications.set'] });
   } finally {
     server.close();
   }

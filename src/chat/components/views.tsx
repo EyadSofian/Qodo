@@ -12,7 +12,7 @@ import { setSettings, useChat } from '../store';
 import { useChatContext } from '../context';
 import type { ChatTask, Message, Settings, TaskStatus } from '../types';
 import { SearchResults } from './DetailsPanel';
-import { RemindersSection } from './AppTabs';
+import { NotificationsSection, RemindersSection } from './AppTabs';
 import { Avatar, Button, cx, EmptyState, Field, Modal, Pill, Segmented, Spinner, Switch, TextInput, useToast } from './ui';
 
 function ViewHeader({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -257,6 +257,7 @@ export function SettingsView() {
               )}
             </div>
           </div>
+          {appTabs && <NotificationsSection />}
           {appTabs && <RemindersSection />}
           {appTabs && (
             // The phone's bottom bar has no room for these two; they live here instead.

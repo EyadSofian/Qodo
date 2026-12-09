@@ -158,6 +158,7 @@ export function previewOf(message, nameOf) {
   const text = plainText(message.body, nameOf).replace(/\s+/g, ' ').trim();
   if (text) return text.length > 140 ? `${text.slice(0, 139)}…` : text;
   const files = message.files ?? [];
+  if (message.meta?.voice) return `🎤 رسالة صوتية${message.meta.voice.seconds ? ` (${Math.floor(message.meta.voice.seconds / 60)}:${String(message.meta.voice.seconds % 60).padStart(2, '0')})` : ''}`;
   if (files.length === 0) return '';
   const images = files.filter((file) => file.mime.startsWith('image/')).length;
   if (images === files.length) return images === 1 ? '📷' : `📷 × ${images}`;

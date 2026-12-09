@@ -13,12 +13,14 @@ import { ChatError } from './policy.js';
 import { sendFile } from './files.js';
 import { rateLimiter } from './service.js';
 
-export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage }) {
+export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage, roomVoice }) {
   const router = Router();
   const dispatchLimiter = rateLimiter({ limit: 12, windowMs: 60_000 });
   // Transcription costs money and time: a person talks, they do not stream.
   const voiceLimiter = rateLimiter({ limit: 20, windowMs: 10 * 60_000 });
   const voiceLimiterGuard = (req, res, next) => (voiceLimiter(req.chatUser.id) ? next() : res.status(429).json({ error: 'rate_limited' }));
+  const noteLimiter = rateLimiter({ limit: 60, windowMs: 10 * 60_000 });
+  const noteLimiterGuard = (req, res, next) => (noteLimiter(req.chatUser.id) ? next() : res.status(429).json({ error: 'rate_limited' }));
 
   const handle = (fn) => async (req, res) => {
     try {
@@ -158,6 +160,23 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
           type: req.get('x-file-type') || req.get('content-type'),
         }),
       };
+    })
+  );
+  // A voice note in any chat: the recording is the message (see module.js).
+  router.post(
+    '/conversations/:id/voice',
+    noteLimiterGuard,
+    express.raw({ type: () => true, limit: CHAT_LIMITS.fileBytes + 1024 }),
+    handle(async (req, res) => {
+      if (!roomVoice) throw new ChatError('not_found', 404);
+      res.status(201);
+      return roomVoice(me(req), req.params.id, {
+        audio: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+        mimeType: req.get('content-type'),
+        seconds: req.get('x-voice-seconds'),
+        clientId: req.get('x-client-id')?.slice(0, 64),
+        replyToId: req.get('x-reply-to') || undefined,
+      });
     })
   );
   router.get('/files/:fileId', handle(async (req, res) => {

@@ -108,6 +108,12 @@ const WORDS = {
     weekend: 'كمان يومي الجمعة والسبت',
     saved: 'اتحفظ',
     timesMax: 'أقصى حاجة ٤ مواعيد',
+    notifications: 'الإشعارات',
+    notificationsHint: 'اختار إيه اللي يوصلك عن كل نوع: كله (على الموبايل كمان)، في الجرس بس، أو مقفول.',
+    levelAll: 'كله',
+    levelBell: 'الجرس بس',
+    levelOff: 'مقفول',
+    assistantMessages: 'رسايل مساعد',
     errors: {
       leave_overlaps: 'عندك إجازة في نفس الأيام دي بالفعل.',
       leave_too_long: 'الطلب أطول من ٦٠ يوم — كلّم الـHR.',
@@ -212,6 +218,12 @@ const WORDS = {
     weekend: 'Also on Friday and Saturday',
     saved: 'Saved',
     timesMax: 'Four times at most',
+    notifications: 'Notifications',
+    notificationsHint: 'Choose what reaches you for each kind: everything (phone too), the bell only, or nothing.',
+    levelAll: 'All',
+    levelBell: 'Bell only',
+    levelOff: 'Off',
+    assistantMessages: 'Messages from Mosaed',
     errors: {
       leave_overlaps: 'You already have leave on these days.',
       leave_too_long: 'Longer than 60 days — talk to HR.',
@@ -843,6 +855,75 @@ function HandIn({ task, busy, onClose, onSubmit }: { task: WorkTask; busy: boole
         </Field>
       </div>
     </Modal>
+  );
+}
+
+/* ── Settings: notifications ───────────────────────────────────────── */
+
+type NotificationLevel = 'all' | 'bell' | 'off';
+type NotificationSettings = {
+  kinds: { id: string; ar: string; en: string; level: NotificationLevel }[];
+  assistant: { id: string; ar: string; en: string; on: boolean }[];
+};
+
+/** What reaches the person, per kind, and which of Mosaed's own messages they get (server/notificationPrefs.js). */
+export function NotificationsSection() {
+  const { lang } = useChatContext();
+  const w = appWords(lang);
+  const toast = useToast();
+  const { load } = useApp<NotificationSettings>('notifications');
+  const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
+  useEffect(() => {
+    if (load.state === 'ready') setPrefs(load.data);
+  }, [load]);
+  if (!prefs) return null;
+
+  const save = async (next: NotificationSettings, body: Record<string, unknown>) => {
+    const previous = prefs;
+    setPrefs(next);
+    try {
+      setPrefs(await chatApi.post<NotificationSettings>('/app/notifications.set', body));
+      toast({ title: w.saved, tone: 'ok' });
+    } catch (failure) {
+      setPrefs(previous);
+      toast({ title: errorMessage(w, failure), tone: 'error' });
+    }
+  };
+  const label = (item: { ar: string; en: string }) => (lang === 'ar' ? item.ar : item.en);
+  const levels: { value: NotificationLevel; label: string }[] = [
+    { value: 'all', label: w.levelAll },
+    { value: 'bell', label: w.levelBell },
+    { value: 'off', label: w.levelOff },
+  ];
+
+  return (
+    <div className="py-3">
+      <p className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-qc-faint"><BellRing size={12} />{w.notifications}</p>
+      <p className="mb-2 text-[12px] text-qc-faint">{w.notificationsHint}</p>
+      <div className="divide-y divide-qc-line/70">
+        {prefs.kinds.map((kind) => (
+          <div key={kind.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="text-[13px] text-qc-text">{label(kind)}</span>
+            <Segmented
+              value={kind.level}
+              options={levels}
+              onChange={(level) =>
+                void save({ ...prefs, kinds: prefs.kinds.map((item) => (item.id === kind.id ? { ...item, level } : item)) }, { levels: { [kind.id]: level } })
+              }
+            />
+          </div>
+        ))}
+      </div>
+      <p className="mb-0.5 mt-3 text-[12px] font-semibold text-qc-muted">{w.assistantMessages}</p>
+      {prefs.assistant.map((item) => (
+        <Switch
+          key={item.id}
+          checked={item.on}
+          label={label(item)}
+          onChange={(on) => void save({ ...prefs, assistant: prefs.assistant.map((entry) => (entry.id === item.id ? { ...entry, on } : entry)) }, { assistant: { [item.id]: on } })}
+        />
+      ))}
+    </div>
   );
 }
 

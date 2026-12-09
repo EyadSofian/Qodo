@@ -1,15 +1,20 @@
 /**
- * Voice messages to Qodo Assistant: hold a conversation by talking.
+ * Voice messages, everywhere.
  *
  * The mic sits where «send» is while the box is empty. Recording shows a timer
- * with «cancel» and «send»; sending uploads the audio, the server transcribes
- * it (GPT) and posts the words as the person's message, and the assistant
- * answers them like typed text. Recordings stop on their own at three minutes.
+ * with «cancel» and «send». To Qodo Assistant the server transcribes the
+ * audio (GPT) and posts the words as the person's message, so the assistant
+ * answers them like typed text. In a chat, group or channel the recording
+ * itself is the message — a voice note played back in place — and its words
+ * follow under it when the server can transcribe. Recordings stop on their
+ * own at three minutes.
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { Mic, SendHorizontal, Trash2 } from 'lucide-react';
 import { CHAT_API, ChatApiError } from '../api';
+import { receiveOwnMessage } from '../store';
+import type { Message } from '../types';
 import { useChatContext } from '../context';
 import { errorText } from '../i18n';
 import { cx, Spinner, useToast } from './ui';
@@ -24,22 +29,23 @@ function recordingType() {
 
 export const voiceSupported = () => typeof window !== 'undefined' && typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
 
-async function uploadVoice(blob: Blob, seconds: number) {
-  const response = await fetch(`${CHAT_API}/assistant/voice`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': blob.type || 'audio/webm', 'X-Voice-Seconds': String(seconds), 'X-Client-Id': crypto.randomUUID() },
-    body: blob,
-  }).catch(() => {
+/** Where a recording goes: Qodo Assistant (transcribed into words) or a chat (kept as a voice note). */
+export type VoiceTarget = { kind: 'assistant' } | { kind: 'room'; conversationId: string; replyToId?: string | null };
+
+async function uploadVoice(blob: Blob, seconds: number, target: VoiceTarget) {
+  const url = target.kind === 'assistant' ? `${CHAT_API}/assistant/voice` : `${CHAT_API}/conversations/${target.conversationId}/voice`;
+  const headers: Record<string, string> = { 'Content-Type': blob.type || 'audio/webm', 'X-Voice-Seconds': String(seconds), 'X-Client-Id': crypto.randomUUID() };
+  if (target.kind === 'room' && target.replyToId) headers['X-Reply-To'] = target.replyToId;
+  const response = await fetch(url, { method: 'POST', credentials: 'same-origin', headers, body: blob }).catch(() => {
     throw new ChatApiError(0, 'network_error');
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new ChatApiError(response.status, String(payload.error ?? `http_${response.status}`));
-  return payload;
+  return payload as { message?: Message };
 }
 
 /** The mic button; while recording it becomes the recording bar (rendered by the composer in place of the text box). */
-export function useVoiceRecorder() {
+export function useVoiceRecorder(target: () => VoiceTarget) {
   const { t } = useChatContext();
   const toast = useToast();
   const [state, setState] = useState<'idle' | 'recording' | 'sending'>('idle');
@@ -86,7 +92,8 @@ export function useVoiceRecorder() {
       }
       setState('sending');
       try {
-        await uploadVoice(blob, duration);
+        const sent = await uploadVoice(blob, duration, target());
+        if (sent.message) receiveOwnMessage(sent.message);
       } catch (error) {
         toast({ title: errorText(t, (error as ChatApiError).code), tone: 'error' });
       } finally {

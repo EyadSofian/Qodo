@@ -250,9 +250,15 @@ export function Composer({ conversation, memberIds, replyTo, editing, onCancelRe
   const uploading = attachments.some((entry) => !entry.uploaded && !entry.error);
   const ready = attachments.filter((entry) => entry.uploaded).map((entry) => entry.uploaded!) as ChatFile[];
   const canSend = !disabledReason && !sending && !uploading && (text.trim().length > 0 || ready.length > 0);
-  // Qodo Assistant takes voice: the mic stands in for «send» while the box is empty.
-  const voice = useVoiceRecorder();
-  const voiceOn = conversation.kind === 'assistant' && Boolean(capabilities?.voice) && voiceSupported() && !editing && !disabledReason;
+  // Voice everywhere: the mic stands in for «send» while the box is empty. To
+  // Qodo Assistant it is transcribed; in a chat it is sent as a voice note.
+  const voice = useVoiceRecorder(() => {
+    if (conversation.kind === 'assistant') return { kind: 'assistant' };
+    const reply = replyTo;
+    if (reply) onCancelReply();
+    return { kind: 'room', conversationId: conversation.id, replyToId: reply?.id ?? null };
+  });
+  const voiceOn = (conversation.kind !== 'assistant' || Boolean(capabilities?.voice)) && voiceSupported() && !editing && !disabledReason;
   const showMic = voiceOn && (voice.state !== 'idle' || (!text.trim() && attachments.length === 0));
 
   const submit = async () => {

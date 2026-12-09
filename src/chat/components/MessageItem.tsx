@@ -7,7 +7,7 @@
  * itself only decides grouping and dividers.
  */
 
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   Bot,
@@ -28,8 +28,11 @@ import {
   SmilePlus,
   Trash2,
   EyeOff,
+  Eye,
   ExternalLink,
   Mic,
+  Pause,
+  Play,
   ThumbsUp,
   X as XIcon,
 } from 'lucide-react';
@@ -52,7 +55,7 @@ import {
 import { useChatContext } from '../context';
 import type { ChatFile, Conversation, MemberInfo, Message } from '../types';
 import { MessageBody, usePlainPreview } from './MessageBody';
-import { Avatar, Button, cx, IconButton, Menu, Modal, useConfirm, useToast } from './ui';
+import { Avatar, Button, cx, IconButton, Menu, Modal, Spinner, useConfirm, useToast } from './ui';
 
 export type Receipt = 'pending' | 'failed' | 'sent' | 'delivered' | 'read';
 
@@ -150,6 +153,120 @@ function FileList({ files, mine }: { files: ChatFile[]; mine: boolean }) {
           </div>
         )}
       </Modal>
+    </div>
+  );
+}
+
+/* ── voice notes ───────────────────────────────────────────────────── */
+
+const clockOf = (value: number) => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
+const SPEEDS = [1, 1.5, 2];
+
+/**
+ * A voice note, played in place: play/pause, a bar you can tap to jump, the
+ * time, 1×/1.5×/2× and — once the server has it — the words, folded. The
+ * audio is fetched on first play and kept as a local blob, so it plays on
+ * every browser without range requests; the length comes from the message
+ * (browser recordings often carry none).
+ */
+function VoiceNote({ file, seconds, transcript, mine }: { file: ChatFile; seconds: number; transcript?: string; mine: boolean }) {
+  const { t } = useChatContext();
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [state, setState] = useState<'idle' | 'loading' | 'playing' | 'paused' | 'error'>('idle');
+  const [position, setPosition] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const [showText, setShowText] = useState(false);
+  const length = Math.max(seconds, 1);
+  useEffect(() => () => {
+    if (audio.current) {
+      audio.current.pause();
+      URL.revokeObjectURL(audio.current.src);
+    }
+  }, []);
+
+  const ensure = async () => {
+    if (audio.current) return audio.current;
+    setState('loading');
+    const response = await fetch(fileUrl(file.id), { credentials: 'same-origin' });
+    if (!response.ok) throw new Error('fetch');
+    const blob = new Blob([await response.arrayBuffer()], { type: file.mime });
+    const element = new Audio(URL.createObjectURL(blob));
+    element.ontimeupdate = () => setPosition(element.currentTime);
+    element.onended = () => {
+      setState('paused');
+      setPosition(0);
+    };
+    element.onpause = () => setState((current) => (current === 'playing' ? 'paused' : current));
+    audio.current = element;
+    return element;
+  };
+
+  const toggle = async () => {
+    try {
+      const element = await ensure();
+      if (!element.paused) {
+        element.pause();
+        setState('paused');
+        return;
+      }
+      element.playbackRate = speed;
+      await element.play();
+      setState('playing');
+    } catch {
+      setState('error');
+    }
+  };
+
+  const seek = (event: React.MouseEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const ratio = Math.min(Math.max((rtl ? box.right - event.clientX : event.clientX - box.left) / box.width, 0), 1);
+    const at = ratio * length;
+    setPosition(at);
+    if (audio.current) audio.current.currentTime = at;
+  };
+
+  const nextSpeed = () => {
+    const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+    setSpeed(next);
+    if (audio.current) audio.current.playbackRate = next;
+  };
+
+  const done = Math.min(position / length, 1) * 100;
+  return (
+    <div className="min-w-[230px] max-w-[320px]">
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => void toggle()}
+          aria-label={state === 'playing' ? t('pauseVoice') : t('playVoice')}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-qc-primary text-qc-on-primary transition-colors hover:bg-qc-primary-strong"
+        >
+          {state === 'loading' ? <Spinner size={15} /> : state === 'playing' ? <Pause size={16} /> : <Play size={16} className="ms-0.5 rtl:-scale-x-100" />}
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="relative h-6 cursor-pointer" onClick={seek} role="slider" aria-label={t('voiceMessage')} aria-valuemin={0} aria-valuemax={length} aria-valuenow={Math.round(position)}>
+            <div className={cx('absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full', mine ? 'bg-qc-primary/20' : 'bg-qc-line')} />
+            <div className="absolute start-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-qc-primary" style={{ width: `${done}%` }} />
+            <div className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-qc-primary shadow" style={{ insetInlineStart: `calc(${done}% - 6px)` }} />
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-qc-faint">
+            <span className="tabular-nums" dir="ltr">{clockOf(state === 'idle' ? length : position)}{state !== 'idle' ? ` / ${clockOf(length)}` : ''}</span>
+            {state === 'error' ? <span className="text-qc-danger">{t('voiceUnavailable')}</span> : <Mic size={11} />}
+          </div>
+        </div>
+        <button type="button" onClick={nextSpeed} className="shrink-0 rounded-full bg-qc-sunken px-2 py-0.5 text-[11px] font-bold tabular-nums text-qc-muted hover:text-qc-text" aria-label={t('voiceSpeed')} dir="ltr">
+          {speed}×
+        </button>
+      </div>
+      {transcript ? (
+        <div className="mt-1">
+          <button type="button" onClick={() => setShowText(!showText)} className="text-[11.5px] font-semibold text-qc-primary hover:underline">
+            {showText ? t('hideTranscript') : t('showTranscript')}
+          </button>
+          {showText && <p className="mt-0.5 text-[13px] leading-relaxed text-qc-text" dir="auto">{transcript}</p>}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -365,6 +482,13 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
   const sender = fromAssistant ? null : people[message.senderId];
   const senderName = personName(message.senderId, people, meId, t, assistantId);
   const receipt = mine ? receiptFor(message, conversation, members, meId) : null;
+  // In a group or channel, how many have seen it — on your messages, and for whoever may open «seen by» on any message.
+  const seenCount =
+    (conversation.kind === 'group' || conversation.kind === 'channel') && !message.pending && message.kind !== 'system' && (mine || capabilities?.isAdmin || conversation.me?.role === 'owner' || conversation.me?.role === 'admin')
+      ? (members ?? []).filter((member) => member.userId !== message.senderId && member.lastReadSeq !== null && member.lastReadSeq >= message.seq).length
+      : 0;
+  // A voice note: the recording is the message, played in place (not a file to download).
+  const voiceFile = message.meta.voice ? message.files.find((file) => file.mime.startsWith('audio/')) ?? null : null;
 
   const run = async (action: () => Promise<unknown>) => {
     try {
@@ -418,7 +542,7 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
           },
         ]
       : []),
-    ...(mine && !message.pending && conversation.kind !== 'assistant'
+    ...((mine || ((capabilities?.isAdmin || moderator) && isRoom)) && !message.pending && conversation.kind !== 'assistant'
       ? [{ label: t('messageInfo'), icon: <Info size={14} />, onSelect: () => openDialog({ type: 'messageInfo', conversationId: conversation.id, message }) }]
       : []),
     ...(!mine && !message.pending
@@ -495,7 +619,9 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
             <AssistantTemplate message={message} mine={mine} />
           ) : (
             <>
-              {message.meta.voice ? (
+              {voiceFile ? (
+                <VoiceNote file={voiceFile} seconds={Number((message.meta.voice as { seconds?: number }).seconds) || 0} transcript={(message.meta.voice as { transcript?: string }).transcript} mine={mine} />
+              ) : message.meta.voice ? (
                 <p className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-qc-muted">
                   <Mic size={11} />
                   {t('voiceMessage')}
@@ -526,7 +652,7 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
               <TaskCard message={message} mine={mine} />
             </div>
           )}
-          {message.files.length > 0 && <FileList files={message.files} mine={mine} />}
+          {message.files.length > 0 && !voiceFile && <FileList files={message.files} mine={mine} />}
         </>
       )}
       <div className="mt-1 flex select-none items-center justify-end gap-1 text-[10.5px] leading-none text-qc-faint">
@@ -535,6 +661,21 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
         <time dateTime={message.createdAt} title={fullStamp(message.createdAt, lang)} dir="ltr">
           {timeOf(message.createdAt, lang)}
         </time>
+        {seenCount > 0 && !deleted && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              openDialog({ type: 'messageInfo', conversationId: conversation.id, message });
+            }}
+            className="inline-flex items-center gap-0.5 rounded px-0.5 tabular-nums text-qc-muted hover:text-qc-primary"
+            title={t('seenByCount', { count: seenCount })}
+            aria-label={t('seenByCount', { count: seenCount })}
+          >
+            <Eye size={11} />
+            {seenCount}
+          </button>
+        )}
         {receipt && !deleted && <ReceiptIcon receipt={receipt} />}
       </div>
     </div>

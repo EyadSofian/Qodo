@@ -148,6 +148,8 @@ export const COLLECTIONS = [
   'appReminderSends',
   // The agent's token use per person per day (server/agent/usage.js).
   'agentUsage',
+  // Each person's notification choices per kind (server/notificationPrefs.js).
+  'notificationPrefs',
 ];
 
 export const newId = () => crypto.randomUUID();
