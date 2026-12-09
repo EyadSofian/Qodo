@@ -185,6 +185,9 @@ const FIELD_LABELS: Record<string, { ar: string; en: string }> = {
   department: { ar: 'القسم', en: 'Department' },
   directManager: { ar: 'المدير المباشر', en: 'Direct manager' },
   workType: { ar: 'نوع العمل', en: 'Work type' },
+  shiftStart: { ar: 'بداية الوردية', en: 'Shift start' },
+  shiftEnd: { ar: 'نهاية الوردية', en: 'Shift end' },
+  daysOff: { ar: 'يوما الراحة الأسبوعية', en: 'Weekly rest days' },
   companyEmail: { ar: 'البريد الوظيفي', en: 'Company e-mail' },
   mobile: { ar: 'الموبايل', en: 'Mobile' },
   baseSalary: { ar: 'الراتب الأساسي', en: 'Base salary' },
@@ -200,7 +203,7 @@ const FIELD_LABELS: Record<string, { ar: string; en: string }> = {
   bankAccount: { ar: 'رقم الحساب', en: 'Account number' },
 };
 const SECTION_FIELDS: Record<EditSection, string[]> = {
-  master: ['nameArabic', 'nameEnglish', 'title', 'sector', 'department', 'directManager', 'workType', 'companyEmail', 'mobile'],
+  master: ['nameArabic', 'nameEnglish', 'title', 'sector', 'department', 'directManager', 'workType', 'shiftStart', 'shiftEnd', 'daysOff', 'companyEmail', 'mobile'],
   payroll: ['baseSalary', 'kpiAmount', 'totalSalary'],
   insurance: ['insuredSalary', 'subscriptionSalary', 'employeeShare', 'employerShare', 'monthlyTax'],
   bank: ['bankName', 'bankStatus', 'bankAccount'],
@@ -216,7 +219,10 @@ function Editor({ employee, section, onClose, onSaved }: { employee: HREmployeeP
   const save = async () => {
     setSaving(true);
     try {
-      const body = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, NUMERIC.has(key) ? (value === '' ? null : Number(value)) : value.trim()]));
+      const body = Object.fromEntries(Object.entries(form).map(([key, value]) => {
+        if (key === 'daysOff') return [key, value.split(/[,،]/).map((day) => day.trim()).filter(Boolean)];
+        return [key, NUMERIC.has(key) ? (value === '' ? null : Number(value)) : value.trim()];
+      }));
       await hrMutate('patch', `/hr/employees/${encodeURIComponent(employee.employeeCode)}/${section}`, body);
       push(t('حُفظت البيانات.', 'Saved.'));
       onSaved();
@@ -233,7 +239,13 @@ function Editor({ employee, section, onClose, onSaved }: { employee: HREmployeeP
         {SECTION_FIELDS[section].map((key) => (
           <label key={key} className="block">
             <span className="label">{pick(FIELD_LABELS[key])}</span>
-            <input className="field" type={NUMERIC.has(key) ? 'number' : 'text'} value={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} />
+            <input
+              className="field"
+              type={NUMERIC.has(key) ? 'number' : key === 'shiftStart' || key === 'shiftEnd' ? 'time' : 'text'}
+              placeholder={key === 'daysOff' ? t('مثال الجمعة، السبت', 'For example, Friday, Saturday') : undefined}
+              value={form[key]}
+              onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))}
+            />
           </label>
         ))}
       </div>
@@ -394,7 +406,7 @@ export function EmployeeProfile() {
         </div>
       )}
 
-      {tab === 'attendance' && <AttendancePanel code={employee.employeeCode} />}
+      {tab === 'attendance' && <AttendancePanel code={employee.employeeCode} editSchedule={odooOnly ? null : edit('master')} />}
 
       {tab === 'leave' && (
         <div className="hr-stagger min-w-0 space-y-5">

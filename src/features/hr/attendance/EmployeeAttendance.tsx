@@ -5,15 +5,16 @@
  * leave that covered it.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { CalendarCheck2, Clock3, DoorOpen, Fingerprint, LogIn, LogOut, Plane } from 'lucide-react';
 import { cx } from '../../../lib/utils';
 import { hrApi, useHRQuery } from '../api';
 import { date as formatDate, num, pct, useHRText } from '../format';
 import { Card, SectionTitle } from '../ui/primitives';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../ui/states';
-import { AttendanceCalendar, DayDetail, Fact, Legend, RangePicker, StatusPill } from './components';
+import { AttendanceCalendar, DayDetail, Fact, RangePicker, StatusPill } from './components';
 import { STATUS, WEEKDAY, clock, clockText, hoursText, minutesText, presetRange, rangeQuery, type DateRange, type EmployeeAttendanceData } from './model';
+import { PlanLabel, PolicyDayBadge, PolicyDayDetail, PolicySummary } from './PolicyDetails';
 
 export function useEmployeeAttendance(code: string, range: DateRange, enabled = true) {
   return useHRQuery<EmployeeAttendanceData>(enabled && code ? hrApi.attendance.employee(code, rangeQuery(range)) : null, { refreshMs: 120_000 });
@@ -73,6 +74,7 @@ export function AttendanceToday({ data, loading, onOpen }: { data: EmployeeAtten
         <TodayFact icon={Clock3} label={t('ساعات اليوم', 'Hours today')} value={today?.worked ? minutesText(today.worked, lang) : '—'} />
         <TodayFact icon={CalendarCheck2} label={t('التأخير', 'Late by')} value={today?.late ? minutesText(today.late, lang) : '—'} warn={Boolean(today?.late)} />
       </dl>
+      {data.policy && <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] font-semibold text-ink"><PlanLabel policy={data.policy} />{today?.policy && <PolicyDayBadge day={today.policy} />}</div>}
     </Card>
   );
 }
@@ -113,25 +115,25 @@ function Figure({ label, value, hint, tone }: { label: string; value: string; hi
 }
 
 /** The attendance tab: range, figures, calendar, the chosen day, weekdays and devices. */
-export function AttendancePanel({ code }: { code: string }) {
+export function AttendancePanel({ code, editSchedule }: { code: string; editSchedule?: ReactNode }) {
   const { t, lang, pick } = useHRText();
-  const [range, setRange] = useState<DateRange>(() => presetRange('month'));
+  const [range, setRange] = useState<DateRange>(() => presetRange('cycle'));
   const { data, error, loading, reload } = useEmployeeAttendance(code, range);
   const [selected, setSelected] = useState<string | null>(null);
   const days = useMemo(() => (data?.days ?? []).filter((day) => !['future'].includes(day.status)), [data]);
-  useEffect(() => {
-    // Open on the latest day with something to say.
-    const latest = [...days].reverse().find((day) => day.count > 0 || day.effective === 'absent' || day.timeOff);
-    setSelected(latest?.date ?? null);
-  }, [days]);
 
   if (error && !data) return <ErrorBlock error={error} onRetry={reload} />;
   if (!data) return <Card><Skeleton className="h-64" /></Card>;
   if (!data.connected) return <EmptyBlock icon={<Fingerprint size={24} />} title={t('جهاز البصمة غير مربوط بعد', 'The fingerprint service is not connected yet')} />;
-  if (!data.found) return <EmptyBlock icon={<Fingerprint size={24} />} title={t('لا توجد بصمة لهذا الكود', 'No fingerprint record for this code')} body={t('كود البصمة هو كود الموظف في HR (رقم التسجيل في Odoo). تأكد أن الكود مسجّل على الجهاز.', 'The fingerprint code is the HR employee code (Odoo registration number). Check it is enrolled on the device.')} />;
+  if (!data.found) return (
+    <div className="space-y-5">
+      {data.policy && <PolicySummary policy={data.policy} action={editSchedule} />}
+      <EmptyBlock icon={<Fingerprint size={24} />} title={t('لا توجد بصمة لهذا الكود', 'No fingerprint record for this code')} body={t('كود البصمة هو كود الموظف في HR (رقم التسجيل في Odoo).', 'The fingerprint code is the HR employee code (Odoo registration number).')} />
+    </div>
+  );
 
   const e = data.employee!;
-  const chosen = days.find((day) => day.date === selected) ?? null;
+  const chosen = days.find((day) => day.date === selected) ?? days.at(-1) ?? null;
   const weekday = data.weekdayArrival ?? [];
   const known = weekday.filter((value): value is number => value !== null);
   const earliest = Math.min(...known, data.shift?.start ?? 600) - 20;
@@ -140,10 +142,24 @@ export function AttendancePanel({ code }: { code: string }) {
   return (
     <div className={cx('space-y-5', loading && 'opacity-80 transition-opacity')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <RangePicker value={range} onChange={setRange} presets={['week', 'month', 'lastMonth', 'last30']} />
+        <RangePicker value={range} onChange={setRange} presets={['cycle', 'lastCycle', 'week', 'month']} />
         <p className="text-[12px] text-neutral-500">{formatDate(data.range?.from, lang)} – {formatDate(data.range?.to, lang)}</p>
       </div>
 
+      {data.policy && <PolicySummary policy={data.policy} counts={data.compliance} action={editSchedule} />}
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <Card className="min-w-0">
+          <SectionTitle title={t('الالتزام يومًا بيوم', 'Day-by-day compliance')} hint={t('اختر يومًا لعرض سبب التقييم وسجل البصمات.', 'Select a day to see its assessment and punches.')} />
+          <AttendanceCalendar days={days} selected={chosen?.date ?? null} onSelect={setSelected} />
+        </Card>
+        <div className="min-w-0 space-y-3">
+          {chosen?.policy && <PolicyDayDetail day={chosen.policy} date={chosen.date} />}
+          {chosen && <DayDetail day={chosen} />}
+        </div>
+      </div>
+
+      <SectionTitle title={t('مؤشرات نظام البصمة', 'Fingerprint system metrics')} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Figure label={t('نسبة الحضور', 'Attendance')} value={rate === null || rate === undefined ? '—' : pct(Math.round(rate * 100), lang)} hint={t('بعد خصم الإجازات', 'leave taken out')} tone={rate !== null && rate !== undefined && rate < 0.85 ? 'bad' : 'good'} />
         <Figure label={t('أيام الحضور', 'Days present')} value={num(e.present_days, lang)} hint={t(`من ${num(e.adjusted_expected_days ?? e.expected_days, lang)} يوم عمل`, `of ${num(e.adjusted_expected_days ?? e.expected_days, lang)} workdays`)} />
@@ -153,52 +169,42 @@ export function AttendancePanel({ code }: { code: string }) {
         <Figure label={t('الالتزام بالموعد', 'Punctuality')} value={e.punctuality === null ? '—' : pct(Math.round(e.punctuality * 100), lang)} hint={e.score !== null ? t(`مؤشر الالتزام ${num(e.score, lang)}`, `Score ${num(e.score, lang)}`) : undefined} />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Card className="min-w-0">
-          <SectionTitle title={t('الأيام', 'Days')} hint={t('اختر يوماً لترى بصماته', 'Pick a day to see its punches')} />
-          <AttendanceCalendar days={days} selected={selected} onSelect={setSelected} />
-          <div className="mt-3"><Legend statuses={['ontime', 'late', 'excused', 'incomplete', 'absent', 'leave', 'away', 'off', 'holiday', 'extra']} /></div>
-        </Card>
-        <div className="min-w-0 space-y-5">
-          {chosen && <DayDetail day={chosen} />}
-          <Card>
-            <SectionTitle title={t('الوصول والانصراف', 'Arrival and departure')} />
-            <dl className="grid grid-cols-2 gap-3">
-              <Fact label={t('متوسط الوصول', 'Average in')} value={clock(e.avg_arrival, lang)} />
-              <Fact label={t('متوسط الانصراف', 'Average out')} value={clock(e.avg_departure, lang)} />
-              <Fact label={t('متوسط اليوم', 'Average day')} value={hoursText(e.avg_hours, lang)} />
-              <Fact label={t('إجمالي الساعات', 'Total hours')} value={hoursText(e.total_hours, lang)} />
-              <Fact label={t('ساعات إضافية', 'Overtime')} value={hoursText(e.overtime_hours, lang)} />
-              <Fact label={t('خروج مبكر', 'Left early')} value={t(`${num(e.early_days, lang)} يوم`, `${num(e.early_days, lang)} days`)} tone={e.early_days ? 'warn' : undefined} />
-              <Fact label={t('بصمة ناقصة', 'Missing punch')} value={t(`${num(e.incomplete_days, lang)} يوم`, `${num(e.incomplete_days, lang)} days`)} tone={e.incomplete_days ? 'warn' : undefined} />
-              <Fact label={t('أيام إضافية', 'Extra days')} value={num(e.extra_days, lang)} />
-            </dl>
-            {known.length > 0 && (
-              <div className="mt-4">
-                <p className="mb-2 text-[11.5px] font-bold text-neutral-500">{t('متوسط الوصول حسب اليوم', 'Average arrival by weekday')}</p>
-                <ul className="space-y-1.5">
-                  {[5, 6, 0, 1, 2, 3, 4].map((index) => {
-                    const value = weekday[index];
-                    if (value === null || value === undefined) return null;
-                    const late = data.shift && e.effective_schedule === 'fixed' && value > data.shift.start + (data.settings?.grace_minutes ?? 0);
-                    return (
-                      <li key={index} className="flex items-center gap-2 text-[12px]">
-                        <span className="w-14 shrink-0 font-semibold text-neutral-600">{pick(WEEKDAY[index])}</span>
-                        <span className="relative h-2 flex-1 rounded-full bg-neutral-100">
-                          <span className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full" style={{ insetInlineStart: `calc(${((value - earliest) / Math.max(1, latest - earliest)) * 100}% - 6px)`, background: late ? 'rgb(179 68 0)' : 'rgb(30 122 74)' }} />
-                        </span>
-                        <span className="w-16 shrink-0 text-end font-bold tabular-nums text-ink">{clock(value, lang)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-            {(data.devices?.length ?? 0) > 0 && <p className="mt-4 text-[11.5px] text-neutral-500">{t('الأجهزة:', 'Devices:')} {data.devices!.map(([device, count]) => `${device} (${num(count, lang)})`).join('، ')}</p>}
-            <p className="mt-1 text-[11.5px] text-neutral-500">{t('كود البصمة', 'Fingerprint code')} <b className="font-mono text-neutral-700">{data.fingerprintCode}</b> · {t('أول بصمة مسجّلة', 'First seen')} {formatDate(e.first_seen, lang)}</p>
-          </Card>
-        </div>
-      </div>
+      <Card>
+        <SectionTitle title={t('الوصول والانصراف', 'Arrival and departure')} />
+        <dl className="grid grid-cols-2 gap-3">
+          <Fact label={t('متوسط الوصول', 'Average in')} value={clock(e.avg_arrival, lang)} />
+          <Fact label={t('متوسط الانصراف', 'Average out')} value={clock(e.avg_departure, lang)} />
+          <Fact label={t('متوسط اليوم', 'Average day')} value={hoursText(e.avg_hours, lang)} />
+          <Fact label={t('إجمالي الساعات', 'Total hours')} value={hoursText(e.total_hours, lang)} />
+          <Fact label={t('ساعات إضافية', 'Overtime')} value={hoursText(e.overtime_hours, lang)} />
+          <Fact label={t('خروج مبكر', 'Left early')} value={t(`${num(e.early_days, lang)} يوم`, `${num(e.early_days, lang)} days`)} tone={e.early_days ? 'warn' : undefined} />
+          <Fact label={t('بصمة ناقصة', 'Missing punch')} value={t(`${num(e.incomplete_days, lang)} يوم`, `${num(e.incomplete_days, lang)} days`)} tone={e.incomplete_days ? 'warn' : undefined} />
+          <Fact label={t('أيام إضافية', 'Extra days')} value={num(e.extra_days, lang)} />
+        </dl>
+        {known.length > 0 && (
+          <div className="mt-4">
+            <p className="mb-2 text-[11.5px] font-bold text-neutral-500">{t('متوسط الوصول حسب اليوم', 'Average arrival by weekday')}</p>
+            <ul className="space-y-1.5">
+              {[5, 6, 0, 1, 2, 3, 4].map((index) => {
+                const value = weekday[index];
+                if (value === null || value === undefined) return null;
+                const late = data.shift && e.effective_schedule === 'fixed' && value > data.shift.start + (data.settings?.grace_minutes ?? 0);
+                return (
+                  <li key={index} className="flex items-center gap-2 text-[12px]">
+                    <span className="w-14 shrink-0 font-semibold text-neutral-600">{pick(WEEKDAY[index])}</span>
+                    <span className="relative h-2 flex-1 rounded-full bg-neutral-100">
+                      <span className="absolute top-1/2 h-3 w-3 -tranneutral-y-1/2 rounded-full" style={{ insetInlineStart: `calc(${((value - earliest) / Math.max(1, latest - earliest)) * 100}% - 6px)`, background: late ? 'rgb(179 68 0)' : 'rgb(30 122 74)' }} />
+                    </span>
+                    <span className="w-16 shrink-0 text-end font-bold tabular-nums text-ink">{clock(value, lang)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+        {(data.devices?.length ?? 0) > 0 && <p className="mt-4 text-[11.5px] text-neutral-500">{t('الأجهزة:', 'Devices:')} {data.devices!.map(([device, count]) => `${device} (${num(count, lang)})`).join('، ')}</p>}
+        <p className="mt-1 text-[11.5px] text-neutral-500">{t('كود البصمة', 'Fingerprint code')} <b className="font-mono text-neutral-700">{data.fingerprintCode}</b> · {t('أول بصمة مسجّلة', 'First seen')} {formatDate(e.first_seen, lang)}</p>
+      </Card>
     </div>
   );
 }

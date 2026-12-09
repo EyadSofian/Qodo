@@ -523,6 +523,13 @@ minute; nothing is written back. It adds:
 * **Late but still in.** The service calls any one-punch day `in`; the
   overview moves those who arrived after shift start + grace to `late`
   (still flagged in the office).
+* **Engosoft draft policy assessment.** The Departments tab shows each
+  department's plan. Employee profiles assess each closed workday using the
+  employee's assigned shift or recorded rest days, the 04:00 Cairo workday
+  boundary, and approved Odoo requests. The default range starts on the
+  20th, and the preceding cycle ends on the 19th. Unresolved schedules and
+  exceptions are flagged for review. Late deductions are review figures for
+  HR. The fingerprint system continues to supply the existing trend metrics.
 
 Access: the area and the company-wide endpoints need `hr.view` or
 `hr.personnel.view`; one person's attendance and summary follow the profile

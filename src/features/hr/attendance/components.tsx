@@ -9,6 +9,7 @@ import { cx } from '../../../lib/utils';
 import { date as formatDate, num, pct, useHRText } from '../format';
 import {
   PRESET_LABEL,
+  POLICY_STATUS,
   STATUS,
   WEEKDAY,
   clockText,
@@ -158,7 +159,8 @@ export function AttendanceCalendar({ days, selected, onSelect }: { days: Attenda
                 if (!day) return <td key={cell} />;
                 const status = day.effective;
                 const light = ['off', 'holiday', 'none', 'future', 'nodata', 'exempt'].includes(status);
-                const meta = STATUS[status] ?? STATUS.none;
+                const meta = day.policy ? POLICY_STATUS[day.policy.state] : STATUS[status] ?? STATUS.none;
+                const first = day.policy ? day.policy.punches[0]?.at : day.first;
                 const active = selected === day.date;
                 return (
                   <td key={day.date}>
@@ -166,16 +168,16 @@ export function AttendanceCalendar({ days, selected, onSelect }: { days: Attenda
                       type="button"
                       onClick={() => onSelect(day.date)}
                       aria-pressed={active}
-                      aria-label={`${formatDate(day.date, lang)} · ${pick(meta.label)}${day.first ? ` · ${clockText(day.first, lang)}` : ''}`}
-                      className={cx('flex h-16 w-full flex-col justify-between rounded-xl p-1.5 text-start transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5', active && 'ring-2 ring-[rgb(var(--hr-a1))] ring-offset-2')}
-                      style={light ? { background: 'rgb(242 245 250)', color: 'rgb(114 114 114)' } : { background: `rgb(${meta.color} / 0.12)`, color: `rgb(${meta.color})`, boxShadow: `inset 0 0 0 1px rgb(${meta.color} / 0.28)` }}
+                      aria-label={`${formatDate(day.date, lang)} · ${pick(meta.label)}${first ? ` · ${clockText(first, lang)}` : ''}`}
+                      className={cx('flex h-16 w-full flex-col justify-between rounded-xl p-1.5 text-start transition-[transform,box-shadow] duration-150 hover:-tranneutral-y-0.5', active && 'ring-2 ring-[rgb(var(--hr-a1))] ring-offset-2')}
+                      style={light && !day.policy ? { background: 'rgb(242 245 250)', color: 'rgb(114 114 114)' } : { background: `rgb(${meta.color} / 0.12)`, color: `rgb(${meta.color})`, boxShadow: `inset 0 0 0 1px rgb(${meta.color} / 0.28)` }}
                     >
                       <span className="flex items-center justify-between text-[11px] font-bold tabular-nums">
                         {Number(day.date.slice(8))}
                         {day.timeOff && <span className="h-1.5 w-1.5 rounded-full" style={{ background: day.timeOff.approved ? `rgb(${STATUS.leave.color})` : 'rgb(163 163 163)' }} aria-hidden="true" />}
                       </span>
-                      <span className="truncate text-[10.5px] font-semibold leading-tight">
-                        {day.first ? clockText(day.first, lang) : light ? '' : pick(meta.label)}
+                      <span className="truncate text-[10.5px] font-semibold leading-tight" title={pick(meta.label)}>
+                        {day.policy ? pick(meta.label) : first ? clockText(first, lang) : light ? '' : pick(meta.label)}
                       </span>
                     </button>
                   </td>

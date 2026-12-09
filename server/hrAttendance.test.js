@@ -14,9 +14,91 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { effectiveStatus, leavesByDay, reconciledCounts, regroupDepartments, withPerson } from './hr/attendance.js';
+import { attendanceCycle, evaluateAttendance, policyFor } from './hr/attendancePolicy.js';
 
 const ANNUAL = { id: 1, name: 'Annual leave', color: 4, away: false };
 const WFH = { id: 2, name: 'Late permission', color: 7, away: true };
+
+describe('department attendance policy', () => {
+  const fixed = policyFor('التسويق', { shiftStart: '10:00', shiftEnd: '18:00', hiringDate: '2023-01-01' });
+  const sample = (date, first = '10:00:00', last = '18:00:00') => ({ date, first, last, status: 'ontime', type: 'work' });
+  const request = (date, type, details = {}) => ({
+    odooEmployeeId: 7, from: date, to: date, state: 'validate', type, days: 1, ...details,
+  });
+  const check = (days, { policy = fixed, leaves = [], boundaryDay, range = {} } = {}) => evaluateAttendance({
+    days, boundaryDay, range: { today: '2026-11-29', to: days.at(-1).date, ...range }, policy, timeOff: { leaves }, odooId: 7,
+  });
+
+  test('resolves assigned shifts, two rotating rest days, and the restricted IT rest days', () => {
+    assert.equal(fixed.start, 600);
+    assert.deepEqual(fixed.restDays, [5, 6]);
+    assert.equal(policyFor('التعليم', {}, { shift_start: '11:00' }).start, 660);
+    assert.deepEqual(policyFor('Odoo', {}, { shift: '11:00–19:00' }).issues, ['shift_required']);
+    assert.equal(policyFor('الحسابات', { shiftStart: '12:00' }).start, null);
+    const sales = policyFor('Engosoft / قسم المبيعات', { daysOff: ['Sunday', 'الجمعة'] });
+    assert.equal(sales.latestStart, 840);
+    assert.deepEqual(sales.restDays, [0, 5]);
+    const it = policyFor('IT Department', { daysOff: ['السبت', 'Thursday'] });
+    assert.equal(it.latestStart, 720);
+    assert.deepEqual(it.restDays, [6, 4]);
+    assert.equal(policyFor('IT', { daysOff: ['Sunday', 'Saturday'] }).restDays, null);
+    assert.equal(policyFor('Unmapped').plan, null);
+  });
+
+  test('uses the employee’s own shift and rest days with the 15 minute grace and both lateness tiers', () => {
+    const { days } = check([
+      sample('2026-11-22', '10:15:00', '18:15:00'),
+      sample('2026-11-23', '10:16:00', '18:16:00'),
+      sample('2026-11-24', '10:30:00', '18:00:00'),
+      sample('2026-11-25', '10:31:00', '18:31:00'),
+      sample('2026-11-27', null, null),
+    ]);
+    assert.deepEqual(days.map(({ policy }) => policy.state), ['compliant', 'late', 'late', 'late', 'off']);
+    assert.deepEqual(days.map(({ policy }) => policy.deductionDays), [null, 0.25, 0.25, 0.5, null]);
+    assert.equal(days[2].policy.shortMinutes, 30);
+  });
+
+  test('checks the approved duration, the complete closing cycle and half-day annual leave', () => {
+    assert.deepEqual(attendanceCycle('2027-01-19'), { from: '2026-12-20', to: '2027-01-19' });
+    assert.deepEqual(attendanceCycle('2027-01-20'), { from: '2027-01-20', to: '2027-02-19' });
+    const days = [sample('2026-11-22', '11:00:00'), sample('2026-11-23', '14:00:00')];
+    const leaves = [
+      request('2026-11-22', WFH, { durationHours: 1 }),
+      request('2026-11-23', ANNUAL, { days: 0.5, half: true }),
+      request('2026-11-24', WFH, { durationHours: 2, state: 'confirm' }),
+    ];
+    const result = check(days, { leaves });
+    assert.deepEqual(result.days.map(({ policy }) => policy.state), ['compliant', 'compliant']);
+    assert.equal(result.days[1].policy.requiredMinutes, 240);
+    assert.equal(result.counts.permissionMinutes, 60);
+    leaves.push(request('2026-11-24', WFH, { durationHours: 2 }), request('2026-11-25', WFH, { durationHours: 2 }));
+    assert.equal(check(days, { leaves }).days[0].policy.reason, 'permission_limit');
+    assert.equal(check(days, { leaves: [request('2026-11-22', WFH, { durationHours: 0.5 })] }).days[0].policy.reason, 'permission_units');
+  });
+
+  test('rolls a pre-04:00 checkout back across the report boundary and waits for sync before judging absence', () => {
+    const days = [sample('2026-11-23', '11:00:00', null)];
+    const boundaryDay = { ...sample('2026-11-24', '00:40:00', '04:00:00') };
+    const result = check(days, { boundaryDay });
+    assert.equal(result.days[0].policy.workedMinutes, 820);
+    assert.deepEqual(result.days[0].policy.punches.map(({ at }) => at), ['11:00:00', '00:40:00']);
+    const unsynced = check(days, { range: { today: '2026-11-24', syncedThrough: '2026-11-24T03:50:00' } });
+    assert.equal(unsynced.days[0].policy.state, 'pending');
+    assert.equal(check(days).days[0].policy.state, 'missing_punch');
+  });
+
+  test('uses employment dates and approved exceptions without putting unknown schedules in absence', () => {
+    const policy = policyFor('Sales', { daysOff: ['Friday', 'Saturday'], hiringDate: '2026-11-23', resignationDate: '2026-11-26' });
+    const days = ['22', '23', '24', '25', '26'].map((date) => sample(`2026-11-${date}`, null, null));
+    const leaves = [
+      request('2026-11-23', { name: 'Sick leave', away: false }),
+      request('2026-11-24', { name: 'Work From Home', away: true }),
+      request('2026-11-25', { name: 'Weekend swap', away: true }),
+    ];
+    assert.deepEqual(check(days, { policy, leaves }).days.map(({ policy }) => policy.state), ['out_of_scope', 'leave', 'remote', 'review', 'out_of_scope']);
+    assert.equal(check(days, { policy: policyFor('Sales') }).days[0].policy.reason, 'rest_days_required');
+  });
+});
 
 describe('time off over attendance days', () => {
   const leaves = [
@@ -139,6 +221,12 @@ function startFingerprint() {
     };
     if (req.headers.authorization !== `Bearer ${ATTENDANCE_TOKEN}`) return json(401, { error: 'unauthorized' });
     const range = { from: '2026-11-23', to: '2026-11-25', today: '2026-11-25', real_today: '2026-11-25', data_until: '2026-11-25T15:00:00', unsynced_days: 0, snapshot: '2026-11-24' };
+    if (['/dashboard/api/employees', '/dashboard/api/departments'].includes(url.pathname)) {
+      const employee = { code: '216', department: 'العمليات', today: 'late', today_first: '11:12:00', strip: [['2026-11-25', 'late']] };
+      return json(200, url.pathname.endsWith('/departments')
+        ? { range, departments: [{ name: 'العمليات', members: [employee] }] }
+        : { range, employees: [employee], departments: ['العمليات'] });
+    }
     if (url.pathname === '/dashboard/api/employees/216') {
       return json(200, {
         range,
@@ -299,6 +387,10 @@ describe('attendance routes and MCP tools', () => {
     assert.equal(body.employee.adjusted_expected_days, 2);
     assert.equal(body.employee.adjusted_attendance_rate, 1);
     assert.equal(body.today.effective, 'excused');
+    assert.equal(body.policy.plan, 'rotating');
+    assert.equal(body.days[0].policy.reason, 'rest_days_required');
+    assert.equal(body.days[1].policy.state, 'leave');
+    assert.equal(body.compliance.review, 2);
     const sent = fingerprintCalls.find((item) => item.path === '/dashboard/api/employees/216');
     assert.equal(sent.auth, `Bearer ${ATTENDANCE_TOKEN}`);
     assert.match(sent.query, /from=2026-11-23/);
@@ -307,6 +399,18 @@ describe('attendance routes and MCP tools', () => {
   test('a code the devices never saw is found: false, a bad range is refused', async () => {
     assert.equal((await get('/api/hr/employees/999/attendance')).body.found, false);
     assert.equal((await get('/api/hr/employees/216/attendance?from=26-11-01')).status, 400);
+  });
+
+  test('the employee list and department members expose the same plan and preview', async () => {
+    const employees = await get('/api/hr/attendance/employees');
+    const departments = await get('/api/hr/attendance/departments');
+    assert.equal(employees.status, 200);
+    assert.equal(departments.status, 200);
+    const [employee] = employees.body.employees;
+    const [department] = departments.body.departments;
+    assert.equal(department.policy.plan, 'rotating');
+    assert.equal(employee.todayPolicy.reason, 'rest_days_required');
+    assert.deepEqual(employee.todayPolicy, department.members[0].todayPolicy);
   });
 
   test('the overview moves absent people on leave into their own list', async () => {
@@ -337,6 +441,15 @@ describe('attendance routes and MCP tools', () => {
   test('people search finds by name and by code', async () => {
     assert.equal((await get('/api/hr/people/search?q=mahmoud')).body.matches[0].employeeCode, '216');
     assert.equal((await get('/api/hr/people/search?q=0216')).body.matches[0].score, 100);
+  });
+
+  test('people search forgives spelling and finds an English-only name typed in Arabic', async () => {
+    for (const q of ['محمود حسن', 'Mahmud Hasan', 'MAHMOUD  hassan', 'mahmoud@test.local']) {
+      const { body } = await get(`/api/hr/people/search?q=${encodeURIComponent(q)}`);
+      assert.equal(body.matches[0]?.employeeCode, '216', q);
+    }
+    const byName = await mcpCall('hr_employee_profile', { employee: 'محمود حسن' });
+    assert.equal(byName.json.employeeCode, '216', byName.text);
   });
 
   test('hr_employee_profile answers by code and by name over MCP', async () => {

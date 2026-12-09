@@ -49,3 +49,29 @@ test('English to Arabic too, and e-mail exactly', () => {
   assert.deepEqual(ids('eyad@engosoft.com'), ['eyad']);
   assert.deepEqual(ids('nobody'), []);
 });
+
+test('«عبد الله» with a space is «عبدالله», in Arabic and in English', () => {
+  const staff = [
+    { id: 'zaki', names: ['Abdullah Mohamed Fathy Zaki'] },
+    { id: 'zaki-ar', names: ['عبدالله محمد فتحي زكى'] },
+    { id: 'rahman', names: ['Abdelrahman Hassan'] },
+    { id: 'sayed', names: ['El-Sayed Ali'] },
+  ];
+  const found = (query) => matchPeople(query, staff).matches.map((m) => m.id);
+  assert.deepEqual(found('عبد الله زكي').sort(), ['zaki', 'zaki-ar'].sort());
+  assert.deepEqual(found('Abdallah Zaky').sort(), ['zaki', 'zaki-ar'].sort());
+  assert.deepEqual(found('abd el rahman'), ['rahman']);
+  assert.deepEqual(found('Sayed'), ['sayed']);
+});
+
+test('ة/ه and spelling variants match; محمد is not محمود', () => {
+  const staff = [
+    { id: 'attia', names: ['محمد أحمد عطية', 'Mohamed Ahmed Attia'] },
+    { id: 'mahmoud', names: ['محمود عطية', 'Mahmoud Atia'] },
+  ];
+  const found = (query) => matchPeople(query, staff).matches.map((m) => m.id);
+  assert.deepEqual(found('محمد عطيه'), ['attia']);
+  assert.deepEqual(found('Mohammed Atia'), ['attia']);
+  assert.deepEqual(found('محمود عطيه'), ['mahmoud']);
+  assert.equal(matchPeople('محمد عطيه', staff).ambiguous, false);
+});

@@ -28,7 +28,7 @@
 
 import { can, PERMISSIONS } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
-import { localDay } from '../../shared/recruitment/sla.js';
+import { addCalendarDays, isIsoDate, localDay } from '../../shared/recruitment/sla.js';
 import { organizationState } from '../hrModule.js';
 import { HRError, forbidden } from './errors.js';
 import { comparableCode, knownPhoto, odooEmployeeByKey, odooEmployeeIndex } from './odooPeople.js';
@@ -37,6 +37,8 @@ import { odooResolver } from './odooHR.js';
 import { teamReach } from './teamReach.js';
 import { photoUrlFor } from './recruitment/team.js';
 import { peopleOrganization } from '../../shared/hrPeopleOrganization.js';
+import { evaluateAttendance, policyFor } from './attendancePolicy.js';
+import { matchPeople, normalizePersonName } from '../../shared/personMatch.js';
 
 const TTL_MS = 60 * 1000;
 const TIMEOUT_MS = 20 * 1000;
@@ -195,11 +197,15 @@ async function directory(user) {
   const byComparable = new Map();
   for (const profile of profiles) byComparable.set(comparableCode(profile.employeeCode), profile);
   const cacheByCode = new Map();
+  const records = (code) => {
+    const profile = byComparable.get(comparableCode(code)) ?? null;
+    const odoo = profile ? resolver.odooFor(profile.employeeCode) : index ? odooEmployeeByKey(String(code), index) : null;
+    return { profile, odoo };
+  };
   const person = (code) => {
     const key = comparableCode(code);
     if (cacheByCode.has(key)) return cacheByCode.get(key);
-    const profile = byComparable.get(key) ?? null;
-    const odoo = profile ? resolver.odooFor(profile.employeeCode) : index ? odooEmployeeByKey(String(code), index) : null;
+    const { profile, odoo } = records(code);
     const hrCode = profile?.employeeCode ?? (odoo ? resolver.codeFor(odoo.id) : null);
     const place = profile || odoo ? peopleOrganization(profile ?? {}, odoo, index) : null;
     const result = {
@@ -218,7 +224,11 @@ async function directory(user) {
     cacheByCode.set(key, result);
     return result;
   };
-  return { profiles, resolver, index, timeOff, person };
+  const policy = (row) => {
+    const { profile, odoo } = records(row.code);
+    return policyFor(row.department, profile ?? {}, row, odoo ?? {});
+  };
+  return { profiles, resolver, index, timeOff, person, policy };
 }
 
 function rights(user) {
@@ -349,6 +359,22 @@ function stripWithLeave(strip, odooId, timeOff) {
   return { strip: days.map((day) => [day.date, day.effective]), counts: reconciledCounts(days) };
 }
 
+/** The list can preview arrivals, rest and approved leave. Complete workday
+ * assessments use the individual punch history from the profile endpoint. */
+function policyPreview(row, range, people, hr) {
+  const policy = people.policy(row);
+  const date = range?.today;
+  if (!isIsoDate(date) || !row.today) return { policy };
+  const preview = evaluateAttendance({
+    days: [{ date, status: row.today, type: row.today, first: row.today_first }],
+    range: { today: date, to: date },
+    policy,
+    timeOff: people.timeOff,
+    odooId: hr?.odooId,
+  });
+  return { policy, todayPolicy: preview.days[0].policy };
+}
+
 /* ── readers ──────────────────────────────────────────────────────── */
 
 const off = () => ({ connected: false });
@@ -366,7 +392,10 @@ export async function attendanceOverview(user, range = {}) {
     groups[status] = (rows ?? []).map((row) => {
       const enriched = withPerson(row, person);
       const leave = enriched.hr?.odooId !== null ? onLeave.get(enriched.hr?.odooId) ?? null : null;
-      return { ...enriched, timeOff: leave, effective: effectiveStatus(status, leave ? { ...leave, approved: true } : null) };
+      const preview = snapshotDay === data?.range?.today
+        ? policyPreview({ ...row, today: status, today_first: row.first }, data.range, people, enriched.hr)
+        : {};
+      return { ...enriched, ...preview, timeOff: leave, effective: effectiveStatus(status, leave ? { ...leave, approved: true } : null) };
     });
   }
   // The service calls a one-punch day "in" whatever the time; someone who is in
@@ -456,7 +485,7 @@ export async function attendanceEmployees(user, range = {}) {
   const employees = (data?.employees ?? []).map((row) => {
     const enriched = withPerson(row, person);
     const { strip, counts } = stripWithLeave(row.strip, enriched.hr?.odooId ?? null, timeOff);
-    return { ...enriched, strip, ...counts };
+    return { ...enriched, strip, ...counts, ...policyPreview(row, data?.range, people, enriched.hr) };
   });
   const departments = [...new Set(employees.map((row) => row.department).filter(Boolean))].sort((left, right) => left.localeCompare(right));
   return { connected: true, ...data, employees, departments, excluded: (data?.excluded ?? []).map((row) => withPerson(row, person)), timeOff: { connected: Boolean(timeOff) } };
@@ -472,10 +501,11 @@ export async function attendanceDepartments(user, range = {}) {
   const placed = (data?.departments ?? []).map((department) => ({ ...department, members: (department.members ?? []).map((row) => withPerson(row, person)) }));
   const departments = regroupDepartments(placed, data?.settings).map((department) => ({
     ...department,
+    policy: policyFor(department.name),
     // …then each member's own strip reconciled against Odoo time off, as everywhere else.
     members: department.members.map((row) => {
       const { strip, counts } = stripWithLeave(row.strip, row.hr?.odooId ?? null, timeOff);
-      return { ...row, strip, ...counts };
+      return { ...row, strip, ...counts, ...policyPreview(row, data?.range, people, row.hr) };
     }),
   }));
   return { connected: true, ...data, departments };
@@ -515,9 +545,9 @@ export async function employeeAttendance(user, code, range = {}) {
   if (!mayRead(user, code, people)) throw forbidden(PERMISSIONS.HR_VIEW);
   if (!attendanceConfigured()) return off();
   const fingerprint = fingerprintCode(code, people);
-  if (!fingerprint || !CODE.test(fingerprint)) return { connected: true, found: false, fingerprintCode: null };
+  if (!fingerprint || !CODE.test(fingerprint)) return { connected: true, found: false, fingerprintCode: null, policy: people.policy({ code }) };
   const data = await upstream(`/dashboard/api/employees/${encodeURIComponent(fingerprint)}`, range, { refresh: range.refresh });
-  if (!data) return { connected: true, found: false, fingerprintCode: fingerprint };
+  if (!data) return { connected: true, found: false, fingerprintCode: fingerprint, policy: people.policy({ code }) };
   const who = people.person(fingerprint);
   const rangeFrom = data.range?.from ?? range.from ?? localDay();
   const rangeTo = data.range?.to ?? range.to ?? localDay();
@@ -529,6 +559,27 @@ export async function employeeAttendance(user, code, range = {}) {
   const counts = reconciledCounts(days);
   // Attendance rate with approved leave and away days taken out of the expected days.
   const summary = data.employee ?? {};
+  const policy = people.policy({ ...summary, code: fingerprint });
+  const policyRange = {
+    to: rangeTo,
+    today: data.range?.today ?? localDay(),
+    syncedThrough: String(data.range?.data_until ?? '').replace(' ', 'T'),
+  };
+  let boundaryDay;
+  let boundaryMissing = false;
+  // A checkout between midnight and 04:00 belongs to the preceding workday,
+  // even when the user ended the report on that day.
+  if (policy.plan && !policy.exempt && isIsoDate(rangeTo) && rangeTo < policyRange.today && days.at(-1)?.date === rangeTo) {
+    const next = addCalendarDays(rangeTo, 1);
+    boundaryMissing = true;
+    if (policyRange.syncedThrough >= `${next}T04:00`) {
+      const continuation = await upstream(`/dashboard/api/employees/${encodeURIComponent(fingerprint)}`, { from: next, to: next, site: range.site }, { refresh: range.refresh })
+        .catch(() => null);
+      boundaryDay = continuation?.days?.find((day) => day.date === next);
+      boundaryMissing = !boundaryDay;
+    }
+  }
+  const compliance = evaluateAttendance({ days, policy, boundaryDay, boundaryMissing, range: policyRange, timeOff: people.timeOff, odooId: who.odooId });
   const expected = Math.max(0, Number(summary.expected_days ?? 0) - counts.leaveDays - counts.awayDays);
   const today = days.find((day) => day.date === data.range?.today) ?? null;
   return {
@@ -539,14 +590,16 @@ export async function employeeAttendance(user, code, range = {}) {
     range: data.range,
     settings: data.settings,
     shift: data.shift,
+    policy,
+    compliance: compliance.counts,
     employee: {
       ...summary,
       ...counts,
       adjusted_expected_days: expected,
       adjusted_attendance_rate: expected ? Math.min(1, Number(summary.present_days ?? 0) / expected) : null,
     },
-    today: today ? { date: today.date, status: today.status, effective: today.effective, first: today.first, last: today.last, worked: today.worked, late: today.late, punches: today.punches, timeOff: today.timeOff, inOffice: Boolean(summary.in_office) } : null,
-    days,
+    today: today ? { date: today.date, status: today.status, effective: today.effective, first: today.first, last: today.last, worked: today.worked, late: today.late, punches: today.punches, timeOff: today.timeOff, inOffice: Boolean(summary.in_office), policy: compliance.days.find((day) => day.date === today.date)?.policy } : null,
+    days: compliance.days,
     devices: data.devices ?? [],
     weekdayArrival: data.weekday_arrival ?? [],
     timeOff: { connected: Boolean(people.timeOff) },
@@ -618,6 +671,8 @@ export async function employeeSnapshot(user, code, range = {}) {
           shift: summary.shift,
           schedule: summary.effective_schedule,
           today: attendance.today,
+          policy: attendance.policy,
+          compliance: attendance.compliance,
           lastPunch: summary.last_seen,
           inOfficeNow: Boolean(summary.in_office),
           expectedDays: summary.expected_days,
@@ -661,40 +716,92 @@ export async function employeeSnapshot(user, code, range = {}) {
   };
 }
 
-/** Find people by code, Arabic or English name, or e-mail — for chat lookups. */
+/**
+ * Find people by code, Arabic or English name, or e-mail — for chat lookups.
+ *
+ * Every name a person is known by is gathered under their code first — the HR
+ * file's Arabic and English names, Odoo's name and work e-mail, and the name on
+ * the fingerprint devices — then matched with shared/personMatch.js, which
+ * forgives spacing («عبد الله»/«عبدالله»), ة/ه and ى/ي, Latin spellings
+ * (Mohamed/Mohammed, Atia/Attia) and Arabic typed for an English-only name.
+ */
 export async function searchPeople(user, query, limit = 8) {
-  const people = await directory(user);
-  const r = rights(user);
-  const text = String(query ?? '').trim().toLowerCase();
+  const text = String(query ?? '').trim();
   if (!text) return { matches: [] };
-  const team = r.people || r.personnel || !people.index ? null : teamReach(user, people.profiles, people.resolver, people.index);
-  const allowed = (code, profile) => r.people || r.personnel || (profile && profile.linkedUserId === user.id) || Boolean(team?.codes.has(code));
-  const normal = (value) => String(value ?? '').toLowerCase().normalize('NFKD').replace(/[ً-ٰٟ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
-  const needle = normal(text);
-  const scored = [];
-  const consider = (code, profile, names, extra) => {
-    if (!code || !allowed(code, profile)) return;
-    const values = names.map(normal).filter(Boolean);
-    let score = 0;
-    if (comparableCode(code) === comparableCode(text)) score = 100;
-    else if (values.some((value) => value === needle)) score = 90;
-    else if (values.some((value) => value.startsWith(needle))) score = 70;
-    else if (values.some((value) => value.includes(needle))) score = 50;
-    else if (needle.split(' ').length > 1 && needle.split(' ').every((part) => values.some((value) => value.includes(part)))) score = 40;
-    if (score) scored.push({ score, employeeCode: code, ...extra });
+  const r = rights(user);
+  const wide = r.people || r.personnel;
+  const [people, roster] = await Promise.all([directory(user), wide ? fingerprintRoster() : []]);
+  const team = wide || !people.index ? null : teamReach(user, people.profiles, people.resolver, people.index);
+  const allowed = (code, profile) => wide || (profile && profile.linkedUserId === user.id) || Boolean(team?.codes.has(code));
+
+  const byKey = new Map(); // comparableCode -> { code, profile, names, extra }
+  const add = (code, profile, names, extra) => {
+    if (!code) return;
+    const key = comparableCode(code);
+    const entry = byKey.get(key);
+    if (entry) entry.names.push(...names);
+    else byKey.set(key, { code, profile, names: [...names], extra });
   };
   for (const profile of people.profiles) {
-    consider(profile.employeeCode, profile, [profile.nameArabic, profile.nameEnglish, profile.companyEmail], {
-      nameArabic: profile.nameArabic, nameEnglish: profile.nameEnglish, title: profile.title, department: profile.department, status: profile.status, source: 'hr',
+    const odoo = people.resolver.odooFor(profile.employeeCode);
+    add(profile.employeeCode, profile, [profile.nameArabic, profile.nameEnglish, profile.companyEmail, odoo?.name, odoo?.work_email], {
+      nameArabic: profile.nameArabic, nameEnglish: profile.nameEnglish || odoo?.name || '', title: profile.title, department: profile.department, status: profile.status, source: 'hr',
     });
   }
   for (const row of people.resolver.odooOnly ?? []) {
-    const code = people.resolver.codeFor(row.id);
     const odoo = people.resolver.publicFor(row);
-    consider(code, null, [odoo.name, odoo.workEmail], { nameArabic: '', nameEnglish: odoo.name, title: odoo.jobTitle, department: odoo.department, status: 'active', source: 'odoo' });
+    add(people.resolver.codeFor(row.id), null, [odoo.name, odoo.workEmail], { nameArabic: '', nameEnglish: odoo.name, title: odoo.jobTitle, department: odoo.department, status: 'active', source: 'odoo' });
   }
+  // The fingerprint devices know some people by a name HR spells differently, and a few only by theirs.
+  for (const row of roster) {
+    if (row?.code === undefined || !row.name) continue;
+    const key = comparableCode(row.code);
+    if (byKey.has(key)) byKey.get(key).names.push(row.name);
+    else {
+      const hrCode = people.person(row.code).hrCode;
+      if (hrCode && byKey.has(comparableCode(hrCode))) byKey.get(comparableCode(hrCode)).names.push(row.name);
+      else add(String(row.code), null, [row.name], { ...(/[\u0600-\u06ff]/.test(row.name) ? { nameArabic: row.name, nameEnglish: '' } : { nameArabic: '', nameEnglish: row.name }), title: '', department: row.department ?? '', status: 'active', source: 'fingerprint' });
+    }
+  }
+
+  const candidates = [...byKey.values()].filter(({ code, profile }) => allowed(code, profile));
+  const exactCode = candidates.filter(({ code }) => comparableCode(code) === comparableCode(text));
+  const scored = exactCode.length
+    ? exactCode.map(({ code, extra }) => ({ score: 100, employeeCode: code, ...extra }))
+    : matchPeople(text, candidates.map((entry) => ({ id: entry.code, names: entry.names.filter(Boolean), entry }))).matches
+        .map((match) => ({ score: searchScore(match, text), employeeCode: match.entry.code, ...match.entry.extra }));
   scored.sort((left, right) => right.score - left.score || String(left.nameEnglish).localeCompare(String(right.nameEnglish)));
   return { matches: scored.slice(0, Math.max(1, Math.min(25, Number(limit) || 8))) };
+}
+
+/**
+ * matchPeople's ranking on the 0–100 scale callers read: 100 a code or
+ * e-mail, 90–95 every word exact, 80–89 every word a spelling of the name,
+ * under 70 only prefixes (a suggestion, never taken as the person).
+ */
+function searchScore(match, text) {
+  if (match.score >= 100) return 100;
+  const typed = Math.max(1, normalizePersonName(text).split(' ').filter(Boolean).length);
+  const perWord = Math.min(3, (match.score - (match.firstNameHit ? 0.5 : 0)) / typed);
+  if (!match.strong) return Math.round(50 + 6 * perWord);
+  return Math.round(74 + 5 * perWord + (match.firstNameHit ? 5 : 0));
+}
+
+/** The fingerprint service's people (code, name, department); empty when it is off or slow. */
+async function fingerprintRoster() {
+  if (!attendanceConfigured()) return [];
+  let timer;
+  try {
+    const data = await Promise.race([
+      upstream('/dashboard/api/employees', {}),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(null), 5000); }),
+    ]);
+    return [...(data?.employees ?? []), ...(data?.excluded ?? [])];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const __test = { reset: () => { cache.clear(); inflight.clear(); }, fingerprintCode, rangeQuery };

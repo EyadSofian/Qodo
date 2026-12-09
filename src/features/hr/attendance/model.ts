@@ -50,6 +50,45 @@ export interface AttendanceRange {
   now?: string;
 }
 
+export interface AttendancePolicy {
+  department: string;
+  plan: 'fixed' | 'rotating' | 'it' | null;
+  exempt: boolean;
+  exemptFromLateness: boolean;
+  requiredMinutes: number;
+  graceMinutes: number;
+  start: number | null;
+  latestStart: number | null;
+  restDays: number[] | null;
+  issues: Array<'unknown_department' | 'shift_required' | 'rest_days_required'>;
+}
+
+export interface PolicyDay {
+  state: 'compliant' | 'late' | 'early' | 'short_hours' | 'absent' | 'missing_punch' | 'leave' | 'remote' | 'off' | 'pending' | 'review' | 'out_of_scope';
+  reason: string | null;
+  punches: Array<{ at: string; calendarDate: string; device: string; state: string | null }>;
+  workedMinutes: number | null;
+  requiredMinutes: number;
+  permissionMinutes: number | null;
+  lateMinutes: number | null;
+  earlyMinutes: number | null;
+  shortMinutes: number | null;
+  extraMinutes: number | null;
+  deductionDays: number | null;
+}
+
+export interface PolicyCounts {
+  compliant: number;
+  issues: number;
+  review: number;
+  pending: number;
+  workedMinutes: number;
+  requiredMinutes: number;
+  permissionMinutes: number;
+  shortMinutes: number;
+  extraMinutes: number;
+}
+
 export interface EmployeeSummary {
   code: string;
   name: string;
@@ -88,6 +127,8 @@ export interface EmployeeSummary {
   today_last: string | null;
   in_office: boolean;
   hr?: PersonRef;
+  policy?: AttendancePolicy;
+  todayPolicy?: PolicyDay;
   strip?: Array<[string, DayStatus]>;
   leaveDays?: number;
   awayDays?: number;
@@ -110,6 +151,7 @@ export interface SnapshotRow {
   worked: number | null;
   in_office: boolean;
   hr?: PersonRef;
+  todayPolicy?: PolicyDay;
   timeOff?: { type: string; away: boolean; to: string } | null;
 }
 
@@ -229,6 +271,7 @@ export interface DepartmentReport {
   /** An Odoo department: members are regrouped by where Odoo puts them. */
   name: string;
   sector?: string;
+  policy?: AttendancePolicy;
   employees: number;
   schedule: 'fixed' | 'flexible';
   late_after: number | null;
@@ -271,6 +314,7 @@ export interface AttendanceDay {
   break: number | null;
   punches: Array<{ at: string; device: string; state: string | null }>;
   timeOff: LeaveOnDay | null;
+  policy?: PolicyDay;
 }
 
 export interface EmployeeAttendanceData {
@@ -282,7 +326,9 @@ export interface EmployeeAttendanceData {
   settings?: AttendanceSettings;
   shift?: { start: number; end: number };
   employee?: EmployeeSummary;
-  today?: { date: string; status: DayStatus; effective: DayStatus; first: string | null; last: string | null; worked: number | null; late: number; punches: AttendanceDay['punches']; timeOff: LeaveOnDay | null; inOffice: boolean } | null;
+  policy?: AttendancePolicy;
+  compliance?: PolicyCounts;
+  today?: { date: string; status: DayStatus; effective: DayStatus; first: string | null; last: string | null; worked: number | null; late: number; punches: AttendanceDay['punches']; timeOff: LeaveOnDay | null; inOffice: boolean; policy?: PolicyDay } | null;
   days?: AttendanceDay[];
   devices?: Array<[string, number]>;
   weekdayArrival?: Array<number | null>;
@@ -317,6 +363,21 @@ export const STATUS: Record<DayStatus, StatusMeta> = {
   none: { label: { ar: '—', en: '—' }, color: '242 245 250' },
   future: { label: { ar: 'لم يأتِ بعد', en: 'Future' }, color: '242 245 250' },
   nodata: { label: { ar: 'لم تُزامن بعد', en: 'Not synced yet' }, color: '230 230 230' },
+};
+
+export const POLICY_STATUS: Record<PolicyDay['state'], StatusMeta> = {
+  compliant: { label: { ar: 'ملتزم', en: 'Compliant' }, color: '21 128 61' },
+  late: STATUS.late,
+  early: { label: { ar: 'خروج مبكر', en: 'Early departure' }, color: '180 83 9' },
+  short_hours: { label: { ar: 'ساعات ناقصة', en: 'Short hours' }, color: '180 83 9' },
+  absent: STATUS.absent,
+  missing_punch: STATUS.incomplete,
+  leave: STATUS.leave,
+  remote: { label: { ar: 'عمل من المنزل معتمد', en: 'Approved remote work' }, color: '52 96 150' },
+  off: { ...STATUS.off, color: '100 116 139' },
+  pending: { label: { ar: 'بانتظار اكتمال اليوم', en: 'Awaiting day close' }, color: '100 116 139' },
+  review: { label: { ar: 'تحتاج مراجعة', en: 'Needs review' }, color: '180 83 9' },
+  out_of_scope: { label: { ar: 'خارج نطاق التقييم', en: 'Outside assessment' }, color: '100 116 139' },
 };
 
 /** The order status groups are listed in on "today". */
@@ -366,7 +427,7 @@ export function minutesText(minutes: number | null | undefined, lang: Lang) {
 
 /* ── ranges ────────────────────────────────────────────────────────── */
 
-export type RangePreset = 'today' | 'week' | 'month' | 'last30' | 'lastMonth' | 'custom';
+export type RangePreset = 'today' | 'week' | 'month' | 'last30' | 'lastMonth' | 'cycle' | 'lastCycle' | 'custom';
 
 export interface DateRange {
   preset: RangePreset;
@@ -385,6 +446,12 @@ export function cairoToday() {
 export function presetRange(preset: RangePreset, today = cairoToday()): DateRange {
   const day = new Date(`${today}T12:00:00`);
   if (preset === 'today') return { preset, from: today, to: today };
+  if (preset === 'cycle' || preset === 'lastCycle') {
+    const month = day.getMonth() - Number(day.getDate() < 20) - Number(preset === 'lastCycle');
+    const from = new Date(day.getFullYear(), month, 20, 12);
+    const to = new Date(day.getFullYear(), month + 1, 19, 12);
+    return { preset, from: iso(from), to: preset === 'cycle' ? today : iso(to) };
+  }
   if (preset === 'week') {
     // The Egyptian week starts on Saturday.
     const back = (day.getDay() + 1) % 7;
@@ -405,6 +472,8 @@ export function presetRange(preset: RangePreset, today = cairoToday()): DateRang
 
 export const PRESET_LABEL: Record<Exclude<RangePreset, 'custom'>, Localised> = {
   today: { ar: 'اليوم', en: 'Today' },
+  cycle: { ar: 'دورة الإقفال الحالية', en: 'Current closing cycle' },
+  lastCycle: { ar: 'دورة الإقفال السابقة', en: 'Previous closing cycle' },
   week: { ar: 'هذا الأسبوع', en: 'This week' },
   month: { ar: 'هذا الشهر', en: 'This month' },
   last30: { ar: 'آخر 30 يوم', en: 'Last 30 days' },

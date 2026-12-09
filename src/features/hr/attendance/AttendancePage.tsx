@@ -19,6 +19,7 @@ import { Card, HeroStat, Metric, PageHeader, PersonAvatar, SectionTitle } from '
 import { PillTabs } from '../ui/PillTabs';
 import { EmptyBlock, ErrorBlock, PageSkeleton } from '../ui/states';
 import { DayStrip, FigureTile, Legend, RangePicker, RateBar, StatusPill } from './components';
+import { PlanLabel, PlanRules, PolicyDayBadge } from './PolicyDetails';
 import {
   STATUS,
   TODAY_ORDER,
@@ -51,7 +52,7 @@ export function AttendancePage() {
   const { access } = useHR();
   const [params, setParams] = useSearchParams();
   const tab = (TABS as string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'today';
-  const [range, setRange] = useState<DateRange>(() => presetRange('last30'));
+  const [range, setRange] = useState<DateRange>(() => presetRange('cycle'));
   const query = rangeQuery(range);
   const overview = useHRQuery<AttendanceOverview>(access?.attendance ? `${hrApi.attendance.overview}?${query}` : null, { refreshMs: 60_000 });
   const setTab = (next: Tab) => {
@@ -132,7 +133,7 @@ export function AttendancePage() {
             { id: 'devices', label: t('الأجهزة', 'Devices'), icon: <Server size={15} aria-hidden="true" /> },
           ]}
         />
-        {tab !== 'today' && tab !== 'devices' && <RangePicker value={range} onChange={setRange} presets={['week', 'month', 'last30', 'lastMonth']} />}
+        {tab !== 'today' && tab !== 'devices' && <RangePicker value={range} onChange={setRange} presets={['cycle', 'lastCycle', 'week', 'month', 'last30']} />}
       </div>
 
       {tab === 'today' && <TodayView data={data} />}
@@ -201,9 +202,9 @@ function TodayView({ data }: { data: AttendanceOverview }) {
                   {rows.map((row) => (
                     <li key={row.code} className="flex min-w-0 items-center justify-between gap-2 rounded-xl px-1">
                       <PersonCell row={row} />
-                      <span className="shrink-0 text-end text-[11.5px] font-semibold tabular-nums text-neutral-600">
+                      <span className="flex shrink-0 flex-col items-end gap-1 text-end text-[11.5px] font-semibold tabular-nums text-neutral-600">
                         {row.timeOff ? <span className="text-[rgb(63_116_255)]">{row.timeOff.type}</span> : row.first ? <>{clockText(row.first, lang)}{row.last ? ` ← ${clockText(row.last, lang)}` : ''}</> : '—'}
-                        {row.late > 0 && <span className="block text-warning-700">+{minutesText(row.late, lang)}</span>}
+                        {row.todayPolicy ? <PolicyDayBadge day={row.todayPolicy} preview /> : row.late > 0 && <span className="block text-warning-700">+{minutesText(row.late, lang)}</span>}
                       </span>
                     </li>
                   ))}
@@ -256,16 +257,17 @@ function EmployeesView({ query }: { query: string }) {
   const { data, error, loading, reload } = useHRQuery<AttendanceEmployees>(`${hrApi.attendance.employees}?${query}`);
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('');
-  const [status, setStatus] = useState<'all' | 'active' | 'late' | 'absent' | 'in'>('active');
+  const [status, setStatus] = useState<'all' | 'active' | 'late' | 'absent' | 'in' | 'review'>('active');
   const [sort, setSort] = useState<Sort>('rate');
   const rows = useMemo(() => {
     const needle = normaliseSearch(search);
     const list = (data?.employees ?? []).filter((row) => {
       if (department && row.department !== department) return false;
       if (status === 'active' && !row.active) return false;
-      if (status === 'late' && row.today !== 'late') return false;
+      if (status === 'late' && !(row.todayPolicy ? row.todayPolicy.lateMinutes : row.today === 'late')) return false;
       if (status === 'absent' && row.today !== 'absent') return false;
       if (status === 'in' && !row.in_office) return false;
+      if (status === 'review' && (row.policy?.exempt || (!row.policy?.issues.length && row.todayPolicy?.state !== 'review'))) return false;
       if (!needle) return true;
       return [row.code, row.name, row.hr?.nameArabic, row.hr?.nameEnglish, row.department, row.sector, row.deviceDepartment, row.title].some((value) => normaliseSearch(String(value ?? '')).includes(needle));
     });
@@ -304,7 +306,7 @@ function EmployeesView({ query }: { query: string }) {
     <Card padded={false} className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b border-neutral-100 p-4">
         <label className="relative min-w-[12rem] flex-1">
-          <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
+          <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -tranneutral-y-1/2 text-neutral-400" aria-hidden="true" />
           <input className="field !ps-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('اسم أو كود أو قسم', 'Name, code or department')} aria-label={t('بحث', 'Search')} />
         </label>
         <select className="field !w-auto" value={department} onChange={(event) => setDepartment(event.target.value)} aria-label={t('القسم', 'Department')}>
@@ -319,8 +321,9 @@ function EmployeesView({ query }: { query: string }) {
           <option value="active">{t('النشطون', 'Active')}</option>
           <option value="all">{t('الكل', 'Everyone')}</option>
           <option value="in">{t('داخل الآن', 'In now')}</option>
-          <option value="late">{t('متأخر اليوم', 'Late today')}</option>
-          <option value="absent">{t('غائب اليوم', 'Absent today')}</option>
+          <option value="late">{t('وصول متأخر مبدئيًا', 'Preliminary late arrivals')}</option>
+          <option value="absent">{t('غائب حسب البصمة', 'Absent by fingerprint')}</option>
+          <option value="review">{t('تحتاج مراجعة', 'Needs review')}</option>
         </select>
         <select className="field !w-auto" value={sort} onChange={(event) => setSort(event.target.value as Sort)} aria-label={t('الترتيب', 'Sort')}>
           <option value="rate">{t('الأعلى حضوراً', 'Best attendance')}</option>
@@ -338,7 +341,7 @@ function EmployeesView({ query }: { query: string }) {
           <thead>
             <tr className="text-start text-[11.5px] font-bold text-neutral-500">
               <th className="px-4 py-3 text-start">{t('الموظف', 'Employee')}</th>
-              <th className="px-2 py-3 text-start">{t('اليوم', 'Today')}</th>
+              <th className="px-2 py-3 text-start">{t('خطة الحضور وآخر يوم مزامن', 'Plan and last synced day')}</th>
               <th className="px-2 py-3 text-start">{t('الحضور', 'Attendance')}</th>
               <th className="px-2 py-3 text-start">{t('الالتزام بالموعد', 'Punctuality')}</th>
               <th className="px-2 py-3 text-start">{t('تأخير', 'Late')}</th>
@@ -354,8 +357,9 @@ function EmployeesView({ query }: { query: string }) {
               <tr key={row.code} className="transition-colors hover:bg-neutral-50/80">
                 <td className="max-w-[16rem] px-3 py-2"><PersonCell row={row} sub={[row.department, `#${row.hr?.hrCode ?? row.code}`].filter(Boolean).join(' · ')} /></td>
                 <td className="px-2 py-2">
-                  <div className="flex flex-col items-start gap-0.5">
-                    <StatusPill status={row.today} />
+                  <div className="flex flex-col items-start gap-1">
+                    {row.policy && <span className="text-[11.5px] font-semibold text-ink"><PlanLabel policy={row.policy} /></span>}
+                    {row.todayPolicy ? <PolicyDayBadge day={row.todayPolicy} preview /> : row.today && <StatusPill status={row.today} />}
                     {row.today_first && <span className="text-[11px] tabular-nums text-neutral-500">{clockText(row.today_first, lang)}{row.today_last ? ` ← ${clockText(row.today_last, lang)}` : ''}</span>}
                   </div>
                 </td>
@@ -374,7 +378,7 @@ function EmployeesView({ query }: { query: string }) {
         {!rows.length && <div className="p-6"><EmptyBlock title={t('لا يوجد موظفون بهذه التصفية', 'Nobody matches these filters')} /></div>}
       </div>
       <p className="border-t border-neutral-100 px-4 py-2.5 text-[11.5px] text-neutral-500">
-        {t('الغياب بدون إذن = أيام بلا بصمة ولا إجازة معتمدة في Odoo. الفترة:', 'Unexcused = days with no punch and no approved Odoo leave. Period:')} {formatDate(data.range.from, lang)} – {formatDate(data.range.to, lang)} · {pick(STATUS.leave.label)} {data.timeOff.connected ? t('من Odoo', 'from Odoo') : t('(Odoo غير متصل)', '(Odoo not connected)')}
+        {t('إحصائيات الفترة من نظام البصمة. افتح ملف الموظف لعرض التقييم اليومي حسب خطة القسم.', 'Period figures come from the fingerprint system. Open a profile for the daily assessment against the department plan.')} {formatDate(data.range.from, lang)} – {formatDate(data.range.to, lang)} · {pick(STATUS.leave.label)} {data.timeOff.connected ? t('من Odoo', 'from Odoo') : t('(Odoo غير متصل)', '(Odoo not connected)')}
       </p>
     </Card>
   );
@@ -401,7 +405,7 @@ function DepartmentsView({ query }: { query: string }) {
                 {department.sector && <p className="hr-bidi truncate text-[11.5px] font-semibold text-neutral-500">{department.sector}</p>}
                 <h3 className="hr-bidi truncate text-[16px] font-bold text-ink">{department.name || t('بدون قسم', 'No department')}</h3>
                 <p className="mt-0.5 text-[12px] text-neutral-500">
-                  {t(`${num(department.employees, lang)} موظف`, `${num(department.employees, lang)} people`)} · {department.schedule === 'flexible' ? t('مواعيد مرنة', 'Flexible hours') : department.late_after !== null ? t(`متأخر بعد ${clock(department.late_after, lang)}`, `Late after ${clock(department.late_after, lang)}`) : t('مواعيد مختلفة', 'Mixed shifts')}
+                  {t(`${num(department.employees, lang)} موظف`, `${num(department.employees, lang)} people`)} {department.policy && <>· <PlanLabel policy={department.policy} /></>}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5 text-[11.5px] font-bold">
@@ -410,7 +414,9 @@ function DepartmentsView({ query }: { query: string }) {
                 {department.today.missing > 0 && <span className="rounded-full bg-danger-50 px-2.5 py-0.5 text-danger-800 ring-1 ring-danger-200">{t('غير موجود', 'Missing')} {num(department.today.missing, lang)}</span>}
               </div>
             </div>
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+            {department.policy?.plan && <div className="mt-4 rounded-xl bg-neutral-50 p-3"><PlanRules policy={department.policy} department /></div>}
+            <p className="mt-4 text-[11.5px] font-bold text-neutral-500">{t('مؤشرات نظام البصمة', 'Fingerprint system metrics')}</p>
+            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
               <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('الحضور', 'Attendance')}</dt><dd className="mt-1"><RateBar value={department.attendance_rate} /></dd></div>
               <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('الالتزام', 'Punctuality')}</dt><dd className="mt-1"><RateBar value={department.schedule === 'flexible' ? null : department.punctuality} /></dd></div>
               <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('متوسط الوصول', 'Avg. in')}</dt><dd className="mt-0.5 text-[14px] font-bold tabular-nums text-ink">{clock(department.avg_arrival, lang)}</dd></div>
@@ -432,6 +438,7 @@ function DepartmentsView({ query }: { query: string }) {
                   <li key={member.code} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-neutral-50 px-2 py-1.5 ring-1 ring-neutral-200/70">
                     <PersonCell row={member} sub={member.title || `#${member.code}`} />
                     <span className="flex shrink-0 flex-col items-end gap-1">
+                      {member.todayPolicy && <PolicyDayBadge day={member.todayPolicy} preview />}
                       <span className="text-[12px] font-bold tabular-nums text-ink">{member.attendance_rate === null ? '—' : pct(Math.round(member.attendance_rate * 100), lang)}</span>
                       <DayStrip days={member.strip ?? []} max={14} size={6} />
                     </span>

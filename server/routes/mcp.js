@@ -216,7 +216,10 @@ const employeeProfile = {
     const matches = search.body?.matches ?? [];
     if (!matches.length) throw new McpToolError(`No employee matches "${wanted}".`);
     const best = matches[0];
-    const clear = matches.length === 1 || best.score >= 90 && (matches[1]?.score ?? 0) < best.score;
+    // One person, or one clearly ahead: the only one whose every word matched
+    // exactly (80+), or the rest only sounding alike well behind.
+    const second = matches[1]?.score ?? 0;
+    const clear = matches.length === 1 || (best.score >= 80 && second < 80) || (best.score >= 90 && second < best.score) || best.score - second >= 15;
     if (!clear) {
       return { ambiguous: true, note: 'Several employees match; call again with one employeeCode.', matches };
     }

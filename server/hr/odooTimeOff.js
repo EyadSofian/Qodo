@@ -24,17 +24,18 @@ const many2one = (value) => (Array.isArray(value) ? { id: value[0], name: String
 async function load() {
   const today = localDay();
   const year = Number(today.slice(0, 4));
-  const from = `${year}-01-01`;
+  const from = `${year - 1}-12-20`;
+  const leaveViewFrom = `${year}-01-01`;
   const to = `${year + 1}-03-31`;
   const [typeFields, leaveFields, allocationFields] = await Promise.all([
     existingFields('hr.leave.type', ['name', 'color', 'time_type', 'request_unit', 'requires_allocation', 'active', 'unpaid', 'sequence']),
-    existingFields('hr.leave', ['employee_id', 'holiday_status_id', 'request_date_from', 'request_date_to', 'number_of_days', 'duration_display', 'state', 'create_date', 'request_unit_hours', 'request_unit_half', 'department_id']),
+    existingFields('hr.leave', ['employee_id', 'holiday_status_id', 'request_date_from', 'request_date_to', 'number_of_days', 'number_of_hours', 'date_from', 'date_to', 'duration_display', 'state', 'create_date', 'request_unit_hours', 'request_unit_half', 'department_id']),
     existingFields('hr.leave.allocation', ['employee_id', 'holiday_status_id', 'number_of_days', 'leaves_taken', 'state', 'date_from', 'date_to']),
   ]);
   const [types, leaves, allocations] = await Promise.all([
     searchRead('hr.leave.type', [], typeFields, { limit: 500, context: { active_test: false } }),
     searchRead('hr.leave', [['request_date_to', '>=', from], ['request_date_from', '<=', to]], leaveFields, { limit: 5000, order: 'request_date_from desc' }),
-    searchRead('hr.leave.allocation', [['state', 'in', ['confirm', 'validate']], '|', ['date_to', '=', false], ['date_to', '>=', from]], allocationFields, { limit: 5000 }),
+    searchRead('hr.leave.allocation', [['state', 'in', ['confirm', 'validate']], '|', ['date_to', '=', false], ['date_to', '>=', leaveViewFrom]], allocationFields, { limit: 5000 }),
   ]);
   const typeById = new Map(types.map((type) => [type.id, type]));
   const typeOf = (value) => {
@@ -42,28 +43,36 @@ async function load() {
     const type = ref ? typeById.get(ref.id) : null;
     return { id: ref?.id ?? null, name: ref?.name ?? '', color: Number(type?.color) || 0, away: type?.time_type === 'other' };
   };
+  const attendanceLeaves = leaves
+    .filter((row) => Array.isArray(row.employee_id))
+    .map((row) => ({
+      id: row.id,
+      odooEmployeeId: row.employee_id[0],
+      employeeName: String(row.employee_id[1] ?? ''),
+      type: typeOf(row.holiday_status_id),
+      from: row.request_date_from || null,
+      to: row.request_date_to || row.request_date_from || null,
+      days: Number(row.number_of_days) || 0,
+      duration: String(row.duration_display || ''),
+      hours: Boolean(row.request_unit_hours),
+      half: Boolean(row.request_unit_half),
+      durationHours: Number(row.number_of_hours) || null,
+      startsAt: row.date_from ? `${row.date_from.replace(' ', 'T')}Z` : null,
+      endsAt: row.date_to ? `${row.date_to.replace(' ', 'T')}Z` : null,
+      state: String(row.state || ''),
+      createdAt: row.create_date || null,
+    }));
   return {
     at: Date.now(),
     year,
+    from,
+    to,
+    attendanceLeaves,
+    attendanceTruncated: leaves.length >= 5000,
     types: types
       .map((type) => ({ id: type.id, name: String(type.name ?? ''), color: Number(type.color) || 0, away: type.time_type === 'other', unit: type.request_unit ?? 'day', requiresAllocation: type.requires_allocation === 'yes', active: type.active !== false, unpaid: Boolean(type.unpaid) }))
       .sort((left, right) => Number(right.active) - Number(left.active) || left.name.localeCompare(right.name)),
-    leaves: leaves
-      .filter((row) => Array.isArray(row.employee_id))
-      .map((row) => ({
-        id: row.id,
-        odooEmployeeId: row.employee_id[0],
-        employeeName: String(row.employee_id[1] ?? ''),
-        type: typeOf(row.holiday_status_id),
-        from: row.request_date_from || null,
-        to: row.request_date_to || row.request_date_from || null,
-        days: Number(row.number_of_days) || 0,
-        duration: String(row.duration_display || ''),
-        hours: Boolean(row.request_unit_hours),
-        half: Boolean(row.request_unit_half),
-        state: String(row.state || ''),
-        createdAt: row.create_date || null,
-      })),
+    leaves: attendanceLeaves.filter((leave) => leave.to >= leaveViewFrom),
     allocations: allocations
       .filter((row) => Array.isArray(row.employee_id))
       .map((row) => {

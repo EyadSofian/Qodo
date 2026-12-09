@@ -74,21 +74,81 @@ export function nameSkeleton(word) {
   return raw.replace(/(.)\1+/g, '$1');
 }
 
-const words = (value) => normalizeName(value).split(' ').filter(Boolean);
-// Arabic name particles that are not names on their own.
-const PARTICLES = new Set(['ال', 'عبد', 'abd', 'abdel', 'el', 'al', 'bin', 'ben', 'بن']);
+// Half a name that belongs with the next word: «عبد الله» is «عبدالله», "Abd El
+// Rahman" is "Abdelrahman", "El Sayed" is "Elsayed". Dropping «عبد» instead
+// left «الله», which matched nobody called «عبدالله».
+const JOIN_ARABIC = new Set(['عبد', 'عبدال', 'ابو', 'ال', 'بو']);
+const JOIN_LATIN = new Set(['abd', 'abdel', 'abdul', 'abdal', 'abdil', 'abdol', 'abu', 'abou', 'abo', 'el', 'al']);
+const ARABIC_SCRIPT = /[\u0600-\u06ff]/;
+// Words that are no name at all, and titles.
+const PARTICLES = new Set(['bin', 'ben', 'بن', 'eng', 'mr', 'mrs', 'miss', 'ms', 'dr', 'م', 'د', 'مهندس', 'المهندس', 'دكتور', 'الدكتور']);
+
+function words(value) {
+  const out = [];
+  let pending = '';
+  for (const word of normalizeName(value).split(' ').filter(Boolean)) {
+    const joined = pending + word;
+    if ((ARABIC_SCRIPT.test(joined) ? JOIN_ARABIC : JOIN_LATIN).has(joined)) {
+      pending = joined;
+      continue;
+    }
+    out.push(joined);
+    pending = '';
+  }
+  if (pending) out.push(pending);
+  return out;
+}
+
+/** The normalised name with compound names joined, for exact-name keys. */
+export function normalizePersonName(value) {
+  return words(value).join(' ');
+}
 
 // "th" may be ث or ت+ح, "Fathy" is «فتحي»: a second, looser key without h.
 const loose = (skeleton) => skeleton.replace(/h/g, '');
 
+/** The word, and the word without a leading article: «السيد» is also «سيد», "Elsayed" "sayed". */
+const withoutArticle = (word) => {
+  const bare = word.replace(/^(ال|el|al)(?=.{2,})/, '');
+  return bare === word ? [word] : [word, bare];
+};
+
+/**
+ * Latin vowels kept as places: "Mohamed", "Mohammed", "Muhammad" → "mVhVmVd",
+ * but "Mahmoud" → "mVhmVd". Two spellings of one name differ in which vowels
+ * they use, not in where the vowels fall.
+ */
+function latinShape(word) {
+  let out = String(word).replace(/[^a-z]/g, '').replace(/[aeiouyw]+/g, 'V').replace(/(.)\1+/g, '$1');
+  if (out.length > 2) out = out.replace(/hV?$/, '').replace(/V$/, '');
+  return out;
+}
+
+/**
+ * Same sound, and within one script not two different names: «محمد» and
+ * «محمود» share their consonants but are written differently, so are
+ * "Mohamed" and "Mahmoud". Across scripts the consonants are all there is.
+ */
+function sameName(a, b) {
+  const one = nameSkeleton(a);
+  const other = nameSkeleton(b);
+  if (!one || !(one === other || (loose(one) && loose(one) === loose(other)))) return false;
+  const arabicA = ARABIC_SCRIPT.test(a);
+  if (arabicA !== ARABIC_SCRIPT.test(b)) return true;
+  return arabicA ? [...a].length === [...b].length : latinShape(a) === latinShape(b);
+}
+
 function wordScore(queryWord, nameWords) {
-  const skeleton = nameSkeleton(queryWord);
   let best = 0;
   for (const word of nameWords) {
     if (word === queryWord) return 3;
-    const other = nameSkeleton(word);
-    if (skeleton && (skeleton === other || (loose(skeleton) && loose(skeleton) === loose(other)))) best = Math.max(best, 2);
-    else if (queryWord.length >= 3 && word.startsWith(queryWord)) best = Math.max(best, 1);
+    for (const asked of withoutArticle(queryWord)) {
+      for (const known of withoutArticle(word)) {
+        if (asked === known) best = Math.max(best, 3);
+        else if (sameName(asked, known)) best = Math.max(best, 2);
+        else if (asked.length >= 3 && known.startsWith(asked)) best = Math.max(best, 1);
+      }
+    }
   }
   return best;
 }
@@ -103,13 +163,18 @@ export function matchPeople(query, people) {
   const raw = String(query ?? '').trim().toLowerCase();
   const email = /^[^\s@]+@[^\s@]+$/.test(raw) ? raw : null;
   const queryWords = words(query).filter((word) => !PARTICLES.has(word));
+  const queryArabic = ARABIC_SCRIPT.test(queryWords.join(''));
   const scored = [];
   for (const person of people) {
     if (email) {
       if (person.names.some((name) => String(name).trim().toLowerCase() === email)) scored.push({ ...person, score: 100, strong: true });
       continue;
     }
-    const nameWords = [...new Set(person.names.flatMap((name) => words(String(name).replace(/@.*$/, '').replace(/[._-]+/g, ' '))))];
+    const allWords = [...new Set(person.names.flatMap((name) => words(String(name).replace(/@.*$/, '').replace(/[._-]+/g, ' '))))];
+    // Across scripts only for someone with no name in the script typed: an
+    // Arabic «محمد» is compared with «محمود», not with the sound of "Mahmoud".
+    const sameScript = allWords.filter((word) => ARABIC_SCRIPT.test(word) === queryArabic);
+    const nameWords = sameScript.length ? sameScript : allWords;
     let total = 0;
     let strong = true;
     let all = true;

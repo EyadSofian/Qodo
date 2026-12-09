@@ -16,6 +16,7 @@
  * for the same reason (and because an SVG can carry script).
  */
 
+import { normalizePersonName } from '../../shared/personMatch.js';
 import { existingFields, odooConfigured, odooRecordUrl, searchRead } from '../odoo.js';
 
 const INDEX_TTL_MS = 30 * 60 * 1000;
@@ -85,6 +86,8 @@ async function loadIndex() {
     byCode: uniqueMap(rows, (row) => (row.registration_number ? comparableCode(row.registration_number) : '')),
     byEmail: uniqueMap(rows, (row) => comparableEmail(row.work_email)),
     byName: uniqueMap(rows, (row) => comparableName(row.name)),
+    // Arabic names too, and spacing forgiven: «عبد الله» is «عبدالله», "Abd El Rahman" is "Abdelrahman".
+    byPersonName: uniqueMap(rows, (row) => normalizePersonName(row.name)),
     departments: new Map((departments ?? []).map((row) => [row.id, row])),
     departmentsLoaded: departments !== null,
   };
@@ -138,7 +141,14 @@ export function odooEmployeeFor(profile, currentIndex = index) {
   const viaEmail = email ? currentIndex.byEmail.get(email) : null;
   if (viaEmail) return viaEmail;
   const name = comparableName(profile.nameEnglish);
-  return name ? currentIndex.byName.get(name) ?? null : null;
+  const viaName = name ? currentIndex.byName.get(name) : null;
+  if (viaName) return viaName;
+  for (const written of [profile.nameEnglish, profile.nameArabic]) {
+    const key = normalizePersonName(written);
+    const row = key && key.includes(' ') ? currentIndex.byPersonName?.get(key) : null;
+    if (row) return row;
+  }
+  return null;
 }
 
 /**
