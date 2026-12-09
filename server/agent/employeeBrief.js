@@ -21,6 +21,9 @@ import { organizationOf } from '../../shared/organization.js';
 import { employeeSnapshot, searchPeople } from '../hr/attendance.js';
 import { biboAiConfig, biboDay, biboPersonFor, biboScreenshots, biboTeam } from '../biboAi.js';
 import { matchPeople } from '../../shared/personMatch.js';
+import { closingAmounts } from '../../shared/payrollClosing.js';
+import { PERMISSIONS, can } from '../../shared/permissions.js';
+import { find } from '../store.js';
 import { wallClock } from './checkins.js';
 
 const norm = (text) =>
@@ -32,9 +35,16 @@ const norm = (text) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const LEAD = /^(?:ممكن |عايز |عاوز |هات |هاتلي |اديني |وريني |قولي |قلي )?(?:تفاصيل|ملخص|سمري|سامري|summary|تقرير|اخبار|ايه اخبار|يوم|بيانات|نشاط|شغل)\s+(.+)$/i;
-const TAIL = /^(.+?)\s+(?:بيعمل|بتعمل|عمل|عملت|عامل|عامله|بيشتغل|بتشتغل|اشتغل|اشتغلت|كان بيعمل|كانت بتعمل)\s+(?:ايه|اي|على ايه|علي ايه|ازاي)(?:\s+(?:النهارده|انهارده|امبارح|دلوقتي))?$/i;
+// «تفاصيل X», «اي اخبار X», «ايه الاخبار مع X», «عايز اعرف اخبار X», «طمني على X».
+const LEAD = /^(?:(?:ممكن|عايز|عاوز|هات|هاتلي|اديني|وريني|قولي|قلي|شوف|شوفلي)\s+)?(?:(?:اعرف|تقولي|تشوف|تجيب|تجيبلي)\s+)?(?:(?:اي|ايه)\s+)?(?:ال)?(?:تفاصيل|ملخص|سمري|سامري|summary|تقرير|اخبار|يوم|بيانات|نشاط|شغل|موقف)\s+(.+)$/i;
+const CHECK_ON = /^(?:(?:ممكن|عايز|عاوز)\s+)?(?:طمني|طمنى|تطمني|طمنا|اسال|اسأل|سؤال)\s+(?:على|علي|عن)\s+(.+)$/i;
+const TAIL = /^(.+?)\s+(?:بيعمل|بتعمل|عمل|عملت|عامل|عامله|بيشتغل|بتشتغل|اشتغل|اشتغلت|كان بيعمل|كانت بتعمل)\s+(?:ايه|اي|على ايه|علي ايه|ازاي)(?:\s+(?:النهارده|انهارده|امبارح|دلوقتي|اليوم))?$/i;
+// «X اخباره ايه», «X ايه اخباره النهارده».
+const NEWS_TAIL = /^(.+?)\s+(?:(?:ايه|اي)\s+)?(?:اخباره|اخبارها|اخبارهم|موقفه|موقفها)(?:\s+(?:ايه|اي))?(?:\s+(?:النهارده|انهارده|امبارح|دلوقتي|اليوم))?$/i;
 const WHEN = /\s*(?:النهارده|انهارده|امبارح|دلوقتي|اليوم|today|yesterday)\s*$/i;
+// Words around the name that are not part of it: «اخبار محمد ايه», «تفاصيل عن محمد».
+const TRAIL = /\s+(?:ايه|اي|كده|بقى|بقي|لو سمحت|من فضلك|please)$/i;
+const ABOUT = /^(?:عن|مع|بتاع|بتاعة|بتاعت|على|علي)\s+/;
 const FILLER_NAME = /^(?:ال)?(?:موظف|زميل|استاذ|أستاذ|بشمهندس|م)\s+/;
 
 /**
@@ -56,17 +66,16 @@ export function briefIntent(text) {
   const value = norm(text);
   if (!value || value.length > 80) return null;
   const day = /امبارح|yesterday/i.test(value) ? 'yesterday' : 'today';
-  let name = null;
-  const lead = value.match(LEAD);
-  if (lead) name = lead[1];
-  else {
-    const tail = value.match(TAIL);
-    if (tail) name = tail[1];
-  }
+  const found = value.match(LEAD) ?? value.match(CHECK_ON) ?? value.match(TAIL) ?? value.match(NEWS_TAIL);
+  let name = found?.[1] ?? null;
   if (!name) return null;
-  name = name.replace(WHEN, '').replace(/^(?:عن|بتاع|بتاعة)\s+/, '').replace(FILLER_NAME, '').trim();
+  // Peel what sits around the name, in any order: «اخبار محمد عطيه النهارده ايه».
+  for (let before = ''; before !== name; ) {
+    before = name;
+    name = name.replace(WHEN, '').replace(TRAIL, '').replace(ABOUT, '').replace(FILLER_NAME, '').trim();
+  }
   // A name is one to four words, not a sentence or a thing («تفاصيل المشروع الجديد بتاع الحملات»).
-  if (!name || name.split(' ').length > 4 || /مشروع|حمل|تاسك|مهم|كورس|فريق|قسم|شركه|شركة|مبيعات|الشهر|السنه/.test(name)) return null;
+  if (!name || name.split(' ').length > 4 || /مشروع|حمل|تاسك|مهم|كورس|فريق|قسم|شركه|شركة|مبيعات|الشهر|السنه|شغل|الدنيا|الموضوع|السيستم|العملا|التارجت|البيع|الاداره|الادارة/.test(name)) return null;
   // The same words as typed: normalising keeps the word count, so the name sits at the same place.
   const words = value.split(' ');
   const typed = original.replace(/[ـ]/g, '').split(' ');
@@ -228,6 +237,49 @@ function hrPart(snapshot) {
   return { lines, blocks: [] };
 }
 
+const money = (value) => (Number.isFinite(Number(value)) ? `${Math.round(Number(value)).toLocaleString('en-US')} ج.م` : '—');
+
+/**
+ * The salary, for those who may see payroll: the payroll sheet's base, KPI
+ * part and total, then the latest monthly closing that holds this person —
+ * its net and what was taken off or added.
+ */
+export async function payrollPart(viewer, code, { deps = {} } = {}) {
+  if (!code || !can(viewer, PERMISSIONS.HR_PAYROLL)) return null;
+  const organizationId = organizationOf(viewer);
+  const [state, runs] = await Promise.all([
+    (deps.organizationState ?? organizationState)(organizationId).catch(() => null),
+    (deps.find ?? find)('payrollClosings', (run) => run.organizationId === organizationId && run.rows?.some((row) => String(row.employeeCode) === String(code))).catch(() => []),
+  ]);
+  const sheet = state?.profiles?.get?.(String(code))?.payroll ?? null;
+  const run = [...runs].sort((a, b) => String(b.period).localeCompare(String(a.period)))[0] ?? null;
+  const row = run?.rows.find((item) => String(item.employeeCode) === String(code)) ?? null;
+  if (!sheet && !row) return { lines: ['• مفيش بيانات مرتب ليه في شيت المرتبات ولا في تقفيل الشهر.'], blocks: [] };
+  const lines = [];
+  const items = [];
+  if (sheet && Number.isFinite(Number(sheet.totalSalary))) {
+    const parts = [Number(sheet.baseSalary) ? `أساسي ${money(sheet.baseSalary)}` : null, Number(sheet.kpiAmount) ? `KPI ${money(sheet.kpiAmount)}` : null].filter(Boolean);
+    lines.push(`• المرتب في الشيت: **${money(sheet.totalSalary)}**${parts.length ? ` (${parts.join(' + ')})` : ''}${sheet.kpiContract ? ' · عقده بـ KPI' : ''}.`);
+    if (Number(sheet.baseSalary)) items.push({ label: 'الأساسي', value: money(sheet.baseSalary) });
+    items.push({ label: 'إجمالي المرتب', value: money(sheet.totalSalary) });
+  }
+  if (row) {
+    const label = `تقفيل ${run.period} (${run.status === 'approved' ? 'معتمد' : 'مسودة'})`;
+    if (row.excluded) lines.push(`• ${label}: مستبعد${row.reason ? ` — ${clip(row.reason, 80)}` : ''}.`);
+    else {
+      const amounts = run.status === 'approved' && row.lockedAmounts ? row.lockedAmounts : closingAmounts(row);
+      const off = [
+        ['غياب', amounts.absence], ['تأخير', amounts.lateness], ['بصمة ناقصة', amounts.missingPunch], ['ساعات ناقصة', amounts.shortHours],
+        ['خصم إداري', amounts.administrative], ['تأمين طبي', amounts.medical], ['تأمينات', amounts.social],
+      ].filter(([, value]) => Number(value) > 0);
+      const plus = [['إضافي', amounts.overtime], ['إضافة', amounts.addition]].filter(([, value]) => Number(value) > 0);
+      lines.push(`• ${label}: صافي **${money(amounts.net)}**${off.length ? ` — خصومات: ${off.map(([what, value]) => `${what} ${money(value)}`).join('، ')}` : ''}${plus.length ? ` — إضافات: ${plus.map(([what, value]) => `${what} ${money(value)}`).join('، ')}` : ''}.`);
+      if (amounts.net !== null && amounts.net !== undefined) items.push({ label: `صافي ${run.period}`, value: money(amounts.net) });
+    }
+  }
+  return { lines, blocks: items.length ? [{ type: 'stats', items }] : [] };
+}
+
 /* ── who ───────────────────────────────────────────────────────────── */
 
 async function hrCodeFor(viewer, person, name) {
@@ -302,10 +354,23 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
     };
   }
 
+  // HR could not tell which one from the name typed, but BiBo found the person: their full name or e-mail settles it.
+  let hrSnapshot = snapshot;
+  if (!hrSnapshot && biboResult.who) {
+    const who = biboResult.who;
+    for (const name of [who.email, who.name_ar, who.name].filter(Boolean)) {
+      const code = await (deps.hrCodeFor ?? hrCodeFor)(viewer, null, name).catch(() => null);
+      if (!code) continue;
+      hrSnapshot = await (deps.employeeSnapshot ?? employeeSnapshot)(viewer, code).catch(() => null);
+      if (hrSnapshot) break;
+    }
+  }
+  const salary = hrSnapshot ? await (deps.payrollPart ?? payrollPart)(viewer, hrSnapshot.employeeCode).catch(() => null) : null;
+
   const employee = biboResult.day?.employee ?? biboResult.who ?? null;
-  const name = person?.name || employee?.name_ar || employee?.name || snapshot?.name?.arabic || snapshot?.name?.english || intent.name;
-  const role = [employee?.job || person?.title || snapshot?.job?.title, employee?.department || snapshot?.job?.department].filter(Boolean).join(' · ');
-  const manager = employee?.manager || snapshot?.job?.manager;
+  const name = person?.name || employee?.name_ar || employee?.name || hrSnapshot?.name?.arabic || hrSnapshot?.name?.english || intent.name;
+  const role = [employee?.job || person?.title || hrSnapshot?.job?.title, employee?.department || hrSnapshot?.job?.department].filter(Boolean).join(' · ');
+  const manager = employee?.manager || hrSnapshot?.job?.manager;
   const head = `**${name}**${role ? ` — ${role}` : ''}`;
 
   const biboHalf = biboResult.off
@@ -313,11 +378,16 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
     : biboResult.error
       ? { lines: ['• BiBo مش بيرد دلوقتي — جرّب كمان شوية.'], blocks: [] }
       : biboPart(biboResult.day, biboResult.shots ?? []);
-  const hrHalf = hrPart(snapshot);
+  const hrHalf = hrPart(hrSnapshot);
   // Paragraph 1 (name, BiBo headline) → the cards and the chart → the summary and points → attendance and leave.
   const first = [head, biboHalf.headline ?? biboHalf.lines.shift()].filter(Boolean).join('\n');
-  const textOut = [first, biboHalf.lines.join('\n'), ['**الحضور والإجازات:**', ...hrHalf.lines, ...(manager ? [`• المدير المباشر: ${manager}`] : [])].join('\n')].filter(Boolean).join('\n\n');
-  return { text: textOut, blocks: [...biboHalf.blocks, ...hrHalf.blocks].slice(0, 6) };
+  const textOut = [
+    first,
+    biboHalf.lines.join('\n'),
+    ['**الحضور والإجازات:**', ...hrHalf.lines, ...(manager ? [`• المدير المباشر: ${manager}`] : [])].join('\n'),
+    salary ? ['**المرتب:**', ...salary.lines].join('\n') : '',
+  ].filter(Boolean).join('\n\n');
+  return { text: textOut, blocks: [...biboHalf.blocks, ...hrHalf.blocks, ...(salary?.blocks ?? [])].slice(0, 6) };
 }
 
 /** Up to four real names close to one nobody has: by each word of it, in Qodo and in BiBo. */
