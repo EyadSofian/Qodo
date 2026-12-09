@@ -37,6 +37,19 @@ const TAIL = /^(.+?)\s+(?:بيعمل|بتعمل|عمل|عملت|عامل|عام�
 const WHEN = /\s*(?:النهارده|انهارده|امبارح|دلوقتي|اليوم|today|yesterday)\s*$/i;
 const FILLER_NAME = /^(?:ال)?(?:موظف|زميل|استاذ|أستاذ|بشمهندس|م)\s+/;
 
+/**
+ * Just a name («Abdel-Rahman Tarek», «سلاف علي»): one to four words, letters
+ * only. Answered as a brief only when Qodo's directory knows exactly one such
+ * person (see employeeBrief) — so «تمام» or «مهامي» never become one.
+ */
+export function bareName(text) {
+  const value = String(text || '').replace(/[؟?!.،,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!value || value.length > 60 || !/^[\p{L}\-' ]+$/u.test(value)) return null;
+  const words = value.split(' ');
+  if (words.length > 4) return null;
+  return { name: norm(value), raw: value, day: 'today', bare: true };
+}
+
 /** `{ name, raw, day: 'today' | 'yesterday' }` when the message asks for one person's brief, else null. `raw` keeps the spelling typed (BiBo's search tells «إياد» from «اياد»). */
 export function briefIntent(text) {
   const original = String(text || '').replace(/[؟?!.،,]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -76,6 +89,25 @@ const pct = (value) => (Number.isFinite(Number(value)) ? `${Math.round(Number(va
 const clock = (value) => (value ? String(value).slice(0, 5) : null);
 const clip = (value, max) => (String(value).length > max ? `${String(value).slice(0, max - 1)}…` : String(value));
 
+const RELATION = { core: 'شغل أساسي', supporting: 'بيساعد في شغله', non_work: 'مش شغل', unclear: 'مش واضح' };
+
+/** What opens under a bar: BiBo's description, when, how it relates to the job, and the pages behind it. */
+export function taskDetails(task) {
+  const evidence = Array.isArray(task.evidence) ? task.evidence : [];
+  const apps = [...new Set(evidence.filter((item) => !item.url && item.kind === 'app').map((item) => item.source || item.title).filter(Boolean))].slice(0, 3);
+  const meta = [
+    task.first ? `من ${clock(task.first)} لـ ${clock(task.last) ?? clock(task.first)}` : null,
+    RELATION[task.relation] ?? null,
+    apps.length ? `برامج: ${apps.join('، ')}` : null,
+  ].filter(Boolean).join(' · ');
+  const links = evidence
+    .filter((item) => typeof item.url === 'string' && item.url.startsWith('https://'))
+    .sort((a, b) => Number(b.minutes || 0) - Number(a.minutes || 0))
+    .slice(0, 5)
+    .map((item) => ({ title: clip([item.title, item.source].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index).join(' — '), 78), url: item.url, ...(Number(item.minutes) ? { caption: `${Math.round(Number(item.minutes))}د` } : {}) }));
+  return task.detail || meta || links.length ? { ...(task.detail ? { text: clip(task.detail, 300) } : {}), ...(meta ? { meta } : {}), ...(links.length ? { links } : {}) } : undefined;
+}
+
 /* ── the two halves ───────────────────────────────────────────────── */
 
 function biboPart(day) {
@@ -106,7 +138,7 @@ function biboPart(day) {
   });
   const tasks = (work?.tasks ?? []).filter((task) => Number(task.minutes) > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 7);
   if (tasks.length >= 2) {
-    blocks.push({ type: 'bars', title: 'اشتغل على إيه (بالدقيقة)', items: tasks.map((task) => ({ label: clip(task.title, 34), value: Math.round(task.minutes), display: `${Math.round(task.minutes)}د` })) });
+    blocks.push({ type: 'bars', title: 'اشتغل على إيه (بالدقيقة) — اضغط على أي سطر للتفاصيل', items: tasks.map((task) => ({ label: clip(task.title, 34), value: Math.round(task.minutes), display: `${Math.round(task.minutes)}د`, details: taskDetails(task) })) });
   } else if (tasks.length === 1) {
     lines.push(`• اشتغل على: ${tasks[0].title} (${Math.round(tasks[0].minutes)} دقيقة)`);
   }
@@ -166,10 +198,12 @@ async function hrCodeFor(viewer, person, name) {
  */
 export async function employeeBrief(viewer, text, { deps = {}, log = console } = {}) {
   if (viewer?.role !== 'admin') return null;
-  const intent = briefIntent(text);
+  const intent = briefIntent(text) ?? bareName(text);
   if (!intent) return null;
   const bibo = deps.bibo ?? { config: biboAiConfig(), personFor: biboPersonFor, day: biboDay, team: () => biboTeam() };
   const { matches, ambiguous } = await (deps.findPeople ?? findPeople)(viewer, intent.raw);
+  // A bare name is a brief only when it is plainly one person Qodo knows.
+  if (intent.bare && (ambiguous || matches.length !== 1)) return null;
   if (ambiguous && matches.length > 1) {
     return { text: `عندك أكتر من حد بالاسم ده — تقصد مين؟\n${matches.slice(0, 6).map((match) => `• ${match.user.name}${match.user.title ? ` — ${match.user.title}` : ''}`).join('\n')}` };
   }

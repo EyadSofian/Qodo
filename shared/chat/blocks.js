@@ -28,6 +28,27 @@ const number = (value) => {
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
 };
 
+/** A bar's "more": a line or two, a meta line, and up to five links (https only). Tapping the bar opens it. */
+function cleanDetails(details) {
+  if (!details || typeof details !== 'object') return null;
+  const body = text(details.text, 320);
+  const meta = text(details.meta, 90);
+  const links = (Array.isArray(details.links) ? details.links : [])
+    .slice(0, 5)
+    .map((link) => {
+      const url = typeof link?.url === 'string' ? link.url.trim().slice(0, 500) : '';
+      try {
+        if (!url || new URL(url).protocol !== 'https:') return null;
+      } catch {
+        return null;
+      }
+      const title = text(link?.title, 80) || new URL(url).hostname;
+      return { title, url, ...(text(link?.caption, 40) ? { caption: text(link.caption, 40) } : {}) };
+    })
+    .filter(Boolean);
+  return body || meta || links.length ? { ...(body ? { text: body } : {}), ...(meta ? { meta } : {}), ...(links.length ? { links } : {}) } : null;
+}
+
 function cleanBlock(block) {
   if (!block || typeof block !== 'object') return null;
   const title = text(block.title, 80) || undefined;
@@ -63,7 +84,8 @@ function cleanBlock(block) {
         const label = text(item?.label, 40);
         const value = number(item?.value);
         if (!label || value === null || value < 0) return null;
-        return { label, value, ...(text(item?.display, 24) ? { display: text(item.display, 24) } : {}) };
+        const details = cleanDetails(item?.details);
+        return { label, value, ...(text(item?.display, 24) ? { display: text(item.display, 24) } : {}), ...(details ? { details } : {}) };
       })
       .filter(Boolean);
     const unit = text(block.unit, 12) || undefined;

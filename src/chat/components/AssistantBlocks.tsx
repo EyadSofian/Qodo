@@ -5,13 +5,15 @@
  * stored block from an older build can never break a message.
  */
 
-import { AlertTriangle, CheckCircle2, Info, TrendingDown, TrendingUp, XCircle } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ExternalLink, Info, TrendingDown, TrendingUp, XCircle } from 'lucide-react';
 import { cleanBlocks } from '@shared/chat/blocks';
 import { cx } from './ui';
 
 type StatsBlock = { type: 'stats'; title?: string; items: { label: string; value: string; change?: number; hint?: string }[] };
 type ProgressBlock = { type: 'progress'; title?: string; items: { label: string; value: number; caption?: string }[] };
-type BarsBlock = { type: 'bars'; title?: string; unit?: string; items: { label: string; value: number; display?: string }[] };
+type BarDetails = { text?: string; meta?: string; links?: { title: string; url: string; caption?: string }[] };
+type BarsBlock = { type: 'bars'; title?: string; unit?: string; items: { label: string; value: number; display?: string; details?: BarDetails }[] };
 type NoteBlock = { type: 'note'; title?: string; tone: 'info' | 'good' | 'warning' | 'bad'; text: string };
 type Block = StatsBlock | ProgressBlock | BarsBlock | NoteBlock;
 
@@ -66,19 +68,59 @@ function Progress({ block }: { block: ProgressBlock }) {
 
 function Bars({ block }: { block: BarsBlock }) {
   const max = Math.max(...block.items.map((item) => item.value), 1);
+  // A bar with details opens under itself: what it was, when, and the links behind it.
+  const [open, setOpen] = useState<number | null>(null);
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-qc-line bg-qc-sunken/40 px-3 py-2.5">
-      {block.items.map((item, index) => (
-        <div key={index} className="grid grid-cols-[minmax(0,7.5rem)_1fr_auto] items-center gap-2 text-[12.5px]">
-          <span className="truncate text-qc-text" dir="auto" title={item.label}>{item.label}</span>
-          <span className="h-3 overflow-hidden rounded-md bg-qc-line/60">
-            <span className={cx('block h-full rounded-md', index === 0 ? 'bg-qc-primary' : 'bg-qc-primary/55')} style={{ width: `${Math.max((item.value / max) * 100, 2)}%` }} />
-          </span>
-          <span className="shrink-0 font-semibold tabular-nums text-qc-text" dir="ltr">
-            {item.display ?? `${numberFormat(item.value)}${block.unit ? ` ${block.unit}` : ''}`}
-          </span>
-        </div>
-      ))}
+      {block.items.map((item, index) => {
+        const row = (
+          <>
+            <span className="flex min-w-0 items-center gap-1 text-qc-text">
+              {item.details && <ChevronDown size={13} className={cx('shrink-0 text-qc-faint transition-transform', open === index && 'rotate-180')} />}
+              <span className="truncate" dir="auto" title={item.label}>{item.label}</span>
+            </span>
+            <span className="h-3 overflow-hidden rounded-md bg-qc-line/60">
+              <span className={cx('block h-full rounded-md', index === 0 ? 'bg-qc-primary' : 'bg-qc-primary/55')} style={{ width: `${Math.max((item.value / max) * 100, 2)}%` }} />
+            </span>
+            <span className="shrink-0 font-semibold tabular-nums text-qc-text" dir="ltr">
+              {item.display ?? `${numberFormat(item.value)}${block.unit ? ` ${block.unit}` : ''}`}
+            </span>
+          </>
+        );
+        const grid = 'grid w-full grid-cols-[minmax(0,7.5rem)_1fr_auto] items-center gap-2 text-[12.5px]';
+        if (!item.details) return <div key={index} className={grid}>{row}</div>;
+        return (
+          <div key={index}>
+            <button
+              type="button"
+              onClick={() => setOpen(open === index ? null : index)}
+              aria-expanded={open === index}
+              className={cx(grid, 'rounded-md text-start transition-colors hover:bg-qc-hover/70')}
+            >
+              {row}
+            </button>
+            {open === index && (
+              <div className="mb-1 mt-1.5 rounded-lg border border-qc-line bg-qc-panel px-3 py-2 text-[12.5px] leading-relaxed">
+                {item.details.text && <p className="text-qc-text" dir="auto">{item.details.text}</p>}
+                {item.details.meta && <p className="mt-0.5 text-[11.5px] text-qc-faint" dir="auto">{item.details.meta}</p>}
+                {item.details.links?.length ? (
+                  <ul className="mt-1.5 space-y-1">
+                    {item.details.links.map((link) => (
+                      <li key={link.url}>
+                        <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1.5 text-qc-primary hover:underline">
+                          <ExternalLink size={12} className="shrink-0" />
+                          <span className="truncate" dir="auto">{link.title}</span>
+                          {link.caption && <span className="shrink-0 text-[11px] text-qc-faint">· {link.caption}</span>}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
