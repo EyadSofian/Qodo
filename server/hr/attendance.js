@@ -745,7 +745,7 @@ export async function searchPeople(user, query, limit = 8) {
   for (const profile of people.profiles) {
     const odoo = people.resolver.odooFor(profile.employeeCode);
     add(profile.employeeCode, profile, [profile.nameArabic, profile.nameEnglish, profile.companyEmail, odoo?.name, odoo?.work_email], {
-      nameArabic: profile.nameArabic, nameEnglish: profile.nameEnglish || odoo?.name || '', title: profile.title, department: profile.department, status: profile.status, source: 'hr',
+      nameArabic: profile.nameArabic, nameEnglish: profile.nameEnglish || odoo?.name || '', title: profile.title, department: profile.department, status: profile.status, source: 'hr', linkedUserId: profile.linkedUserId ?? null,
     });
   }
   for (const row of people.resolver.odooOnly ?? []) {
@@ -782,9 +782,10 @@ export async function searchPeople(user, query, limit = 8) {
 function searchScore(match, text) {
   if (match.score >= 100) return 100;
   const typed = Math.max(1, normalizePersonName(text).split(' ').filter(Boolean).length);
-  const perWord = Math.min(3, (match.score - (match.firstNameHit ? 0.5 : 0)) / typed);
+  const perWord = Math.min(3, (match.score - (match.firstNameHit ? 0.5 : 0) - (match.leadingHit ? 0.25 : 0)) / typed);
   if (!match.strong) return Math.round(50 + 6 * perWord);
-  return Math.round(74 + 5 * perWord + (match.firstNameHit ? 5 : 0));
+  // The name typed opens theirs (first and father's name, in order): above someone who only has both words somewhere.
+  return Math.round(74 + 5 * perWord + (match.firstNameHit ? 5 : 0) + (match.leadingHit ? 3 : 0));
 }
 
 /** The fingerprint service's people (code, name, department); empty when it is off or slow. */

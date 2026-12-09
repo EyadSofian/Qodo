@@ -6,6 +6,10 @@
  * Only people the asking person may see in the team directory are searched
  * (the same rule as list_team), and e-mails are shown only to those who may
  * view users. Several matches come back as a question to ask, not a guess.
+ *
+ * Many employees have no Qodo account at all: for those who may read HR, the
+ * HR files (HR sheet, Odoo, fingerprint devices) are searched as well, so
+ * «محمد عطيه» is found as "Mohamed Attya" with his employee code.
  */
 
 import { find } from '../store.js';
@@ -15,6 +19,7 @@ import { PERMISSIONS, can, isActiveUser } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
 import { DEFAULT_DEPARTMENT, getDepartment } from '../../shared/departments.js';
 import { matchPeople } from '../../shared/personMatch.js';
+import { searchPeople } from '../hr/attendance.js';
 
 /** Everyone the viewer may see, each with every name they go by. */
 export async function peopleDirectory(viewer) {
@@ -61,15 +66,37 @@ export function peopleTools() {
           ...(showEmail ? { email: match.user.email } : {}),
           isYou: match.user.id === user.id,
         }));
+        // Employees without a Qodo account live only in HR: look there too, when Qodo has no clear answer.
+        let files = [];
+        if (!people.length || ambiguous) {
+          const linked = new Set(matches.map((match) => match.user.id));
+          const found = await searchPeople(user, String(args?.name ?? '').slice(0, 120), 6).catch(() => ({ matches: [] }));
+          const strong = (found.matches ?? []).filter((row) => row.score >= 70);
+          const top = strong[0]?.score ?? 0;
+          files = strong
+            .filter((row) => row.score >= top - 2 && !(row.linkedUserId && linked.has(row.linkedUserId)))
+            .map((row) => ({
+              name: row.nameArabic || row.nameEnglish,
+              otherNames: [row.nameEnglish, row.nameArabic].filter((name) => name && name !== (row.nameArabic || row.nameEnglish)),
+              department: row.department ?? '',
+              title: row.title ?? '',
+              employeeCode: row.employeeCode,
+              hrFileOnly: true,
+            }));
+        }
+        const all = [...people, ...files];
+        const unsure = all.length > 1 && (ambiguous || !people.length);
         return {
           query: args?.name,
-          matches: people,
-          ambiguous,
-          note: people.length === 0
-            ? 'Nobody you can see goes by this name. Say so, and offer to look by department or show the team.'
-            : ambiguous
+          matches: all,
+          ambiguous: unsure,
+          note: all.length === 0
+            ? 'Nobody you can see goes by this name, in Qodo or in the HR files. Say so, and offer to look by department or show the team.'
+            : unsure
               ? 'More than one person: ask which one they mean before going on.'
-              : 'One person: go on with this exact name.',
+              : files.length
+                ? 'One employee, found in the HR files (no Qodo account): use hr_employee_profile with this employeeCode for attendance, leave and the profile. They cannot be assigned Qodo tasks.'
+                : 'One person: go on with this exact name.',
         };
       },
     },

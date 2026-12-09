@@ -75,3 +75,17 @@ test('ة/ه and spelling variants match; محمد is not محمود', () => {
   assert.deepEqual(found('محمود عطيه'), ['mahmoud']);
   assert.equal(matchPeople('محمد عطيه', staff).ambiguous, false);
 });
+
+test('a name typed as first and father’s name picks the one whose name opens with it', () => {
+  // Production, 2026-12-09: «محمد عطيه» matched both, and the HR half of the brief went blank.
+  const staff = [
+    { id: '545', names: ['محمد عطية محمد عثمان', 'Mohamed Attya Mohamed Osaman'] },
+    { id: '324', names: ['محمد الشبراوي عطيه محمد', 'Muhammad Al-Shabrawi Attia Muhammad'] },
+  ];
+  const result = matchPeople('محمد عطيه', staff);
+  assert.deepEqual(result.matches.map((m) => m.id), ['545']);
+  assert.equal(result.ambiguous, false);
+  assert.deepEqual(matchPeople('Mohamed Attia', staff).matches.map((m) => m.id), ['545']);
+  // Both words somewhere in both names, neither opening with them: still a question.
+  assert.equal(matchPeople('محمد محمد', staff).ambiguous, true);
+});

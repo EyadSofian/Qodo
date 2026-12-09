@@ -13,7 +13,7 @@ import path from 'node:path';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qodo-brief-'));
 delete process.env.DATABASE_URL;
 
-const { bareName, briefIntent, employeeBrief, taskDetails } = await import('./agent/employeeBrief.js');
+const { bareName, briefIntent, employeeBrief, payrollPart, taskDetails } = await import('./agent/employeeBrief.js');
 const { biboPersonFor, __test } = await import('./biboAi.js');
 
 test('asking about one person is recognised, with the spelling typed; other questions are not', () => {
@@ -21,6 +21,11 @@ test('asking about one person is recognised, with the spelling typed; other ques
   assert.deepEqual(briefIntent('سلاف بتعمل إيه النهارده؟'), { name: 'سلاف', raw: 'سلاف', day: 'today' });
   assert.equal(briefIntent('ملخص مي امبارح').day, 'yesterday');
   assert.equal(briefIntent('ايه اخبار عمر حسن').raw, 'عمر حسن');
+  // However the owner asks for someone's news (production, 2026-12-09: «اي اخبار محمد عطيه اليوم» reached the agent).
+  for (const text of ['اي اخبار محمد عطيه اليوم', 'إيه الأخبار مع محمد عطيه؟', 'محمد عطيه اخباره ايه', 'محمد عطيه ايه اخباره النهارده', 'اخبار محمد عطيه ايه', 'طمني على محمد عطيه', 'عايز اعرف اخبار محمد عطيه']) {
+    assert.equal(briefIntent(text)?.raw, 'محمد عطيه', text);
+  }
+  for (const text of ['ايه اخبار الشغل', 'اخبارك ايه', 'ايه الاخبار', 'اي اخبار الفريق النهارده']) assert.equal(briefIntent(text), null, text);
   for (const text of ['تفاصيل المشروع الجديد', 'مهامي', 'المبيعات عاملة ايه', 'تفاصيل الحملة دي', 'اعمل مهمة لعمر']) assert.equal(briefIntent(text), null, text);
 });
 
@@ -182,4 +187,32 @@ test('screens are spread over the activity — first, last and between — not i
   const shots = Array.from({ length: 30 }, (_, index) => ({ ts: cairoUnix('2026-12-09', '08:00') + index * 600, trigger: 'page', page_url: 'https://web.whatsapp.com/', page_title: 'WhatsApp', image_url: `https://bibo.test/s/${index}` }));
   const picked = shotsFor({ first: '08:00', last: '13:00', evidence: [{ url: 'https://web.whatsapp.com/' }] }, shots, '2026-12-09');
   assert.deepEqual(picked.map((image) => image.caption.slice(0, 5)), ['08:00', '09:40', '11:10', '12:50']);
+});
+
+test('no Qodo account and the name fits two HR files: BiBo’s full name settles which HR file it is', async () => {
+  const asked = [];
+  const out = await employeeBrief(owner, 'اي اخبار محمد عطيه اليوم', { deps: deps({
+    findPeople: async () => ({ matches: [], ambiguous: false }),
+    hrCodeFor: async (_viewer, _person, name) => { asked.push(name); return name === 'محمد عطية محمد عثمان' ? '545' : null; },
+    employeeSnapshot: async (_viewer, code) => ({ ...snapshot, employeeCode: code, name: { arabic: 'محمد عطية محمد عثمان' } }),
+    payrollPart: async () => ({ lines: ['• المرتب في الشيت: **12,000 ج.م**.'], blocks: [] }),
+    bibo: { config: { enabled: true }, personFor: async () => ({ user_id: 'b-9', name: 'Mohamed Attya Mohamed Osaman', name_ar: 'محمد عطية محمد عثمان' }), day: async () => null },
+  }) });
+  assert.deepEqual(asked, ['محمد عطيه', 'محمد عطية محمد عثمان']);
+  assert.match(out.text, /حاضر ومتأخر/);
+  assert.match(out.text, /\*\*المرتب:\*\*\n• المرتب في الشيت: \*\*12,000 ج\.م\*\*/);
+});
+
+test('salary: the payroll sheet and the latest closing, only for those who may see payroll', async () => {
+  const profiles = new Map([['545', { employeeCode: '545', payroll: { baseSalary: 10000, kpiAmount: 2000, totalSalary: 12000, kpiContract: true } }]]);
+  const runs = [
+    { organizationId: 'org', period: '2026-11', status: 'approved', rows: [{ employeeCode: '545', lockedAmounts: { net: 11000, absence: 0, lateness: 500, overtime: 0, medical: 367, social: 297 } }] },
+    { organizationId: 'org', period: '2026-12', status: 'draft', rows: [{ employeeCode: '545', baseSalary: 10000, payableDays: 30, absenceDays: 1, latePenaltyDays: 0, missingPunchDays: 0, shortMinutes: 0, medicalInsurance: 367, socialInsurance: 297 }] },
+  ];
+  const fakes = { organizationState: async () => ({ profiles }), find: async (_collection, keep) => runs.filter(keep) };
+  const out = await payrollPart({ ...owner, organizationId: 'org' }, '545', { deps: fakes });
+  assert.equal(out.lines[0], '• المرتب في الشيت: **12,000 ج.م** (أساسي 10,000 ج.م + KPI 2,000 ج.م) · عقده بـ KPI.');
+  assert.match(out.lines[1], /^• تقفيل 2026-12 \(مسودة\): صافي \*\*9,003 ج\.م\*\* — خصومات: غياب 333 ج\.م، تأمين طبي 367 ج\.م، تأمينات 297 ج\.م\.$/);
+  assert.deepEqual(out.blocks[0].items.map((item) => item.label), ['الأساسي', 'إجمالي المرتب', 'صافي 2026-12']);
+  assert.equal(await payrollPart({ id: 'v', role: 'viewer', organizationId: 'org' }, '545', { deps: fakes }), null);
 });

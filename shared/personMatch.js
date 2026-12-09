@@ -190,13 +190,20 @@ export function matchPeople(query, people) {
     // Did the first word typed match someone's first name? «أحمد» means Ahmed, not Mai Ahmed.
     const firstNames = person.names.map((name) => words(String(name).replace(/@.*$/, '').replace(/[._-]+/g, ' ')).find((word) => !PARTICLES.has(word))).filter(Boolean);
     const firstNameHit = all && queryWords.length > 0 && wordScore(queryWords[0], firstNames) >= 2;
-    if (all && queryWords.length) scored.push({ ...person, score: total + (firstNameHit ? 0.5 : 0), strong, firstNameHit });
+    // Did the words typed open one of their names, in order? «محمد عطية» is
+    // Mohamed son of Atia («محمد عطية محمد عثمان»), not «محمد الشبراوي عطيه».
+    const leadingHit = all && firstNameHit && queryWords.length > 1 && person.names.some((name) => {
+      const nameWords = words(String(name).replace(/@.*$/, '').replace(/[._-]+/g, ' ')).filter((word) => !PARTICLES.has(word));
+      return queryWords.every((word, index) => nameWords[index] && wordScore(word, [nameWords[index]]) >= 2);
+    });
+    if (all && queryWords.length) scored.push({ ...person, score: total + (firstNameHit ? 0.5 : 0) + (leadingHit ? 0.25 : 0), strong, firstNameHit, leadingHit });
   }
   scored.sort((a, b) => b.score - a.score);
   // Everyone whose every word matches (exactly or by sound) is a real candidate:
   // «مي» with three Mais is a question, whichever spelling ranks first.
   let strongMatches = scored.filter((person) => person.strong || person.score >= 100);
   if (strongMatches.some((person) => person.firstNameHit)) strongMatches = strongMatches.filter((person) => person.firstNameHit || person.score >= 100);
+  if (strongMatches.some((person) => person.leadingHit)) strongMatches = strongMatches.filter((person) => person.leadingHit || person.score >= 100);
   const ambiguous = strongMatches.length > 1 || (strongMatches.length === 0 && scored.length > 0);
   return { matches: (strongMatches.length ? strongMatches : scored).slice(0, 10), ambiguous };
 }
