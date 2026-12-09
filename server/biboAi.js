@@ -111,6 +111,35 @@ export async function biboPersonFor({ email, names = [] }, options) {
   return null;
 }
 
+/**
+ * The screenshots BiBo's backend took of one person between two moments
+ * (unix seconds), each with a signed image link that expires (72 h). Served
+ * by the BiBo backend — not the AI service — for the same agent key:
+ *
+ *   BIBO_WEB_URL   https://web-production-….up.railway.app   (the BiBo backend)
+ *
+ * Without BIBO_WEB_URL, or when the backend has no such route yet, the
+ * answer is an empty list: the brief simply shows no images.
+ */
+export async function biboScreenshots(userId, { from, to }, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const base = String(env.BIBO_WEB_URL || '').trim().replace(/\/+$/, '');
+  const key = String(env.BIBO_AI_KEY || env.BIBO_MCP_TOKEN || '').trim();
+  if (!base.startsWith('https://') || !key) return [];
+  const url = `${base}/v1/agent/screenshots?${new URLSearchParams({ user_id: userId, from: String(Math.floor(from)), to: String(Math.floor(to)), limit: '300' })}`;
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.at < DAY_TTL_MS) return hit.value;
+  try {
+    const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${key}`, accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
+    if (!response.ok) return [];
+    const body = await response.json().catch(() => ({}));
+    const shots = (Array.isArray(body.screenshots) ? body.screenshots : []).filter((shot) => typeof shot.image_url === 'string' && shot.image_url.startsWith('https://') && Number.isFinite(Number(shot.ts)));
+    cache.set(url, { at: Date.now(), value: shots });
+    return shots;
+  } catch {
+    return [];
+  }
+}
+
 /** BiBo's people (today's team list), for name matching across scripts. */
 export async function biboTeam(options) {
   const out = await get('/api/v1/team/day', { ttl: TEAM_TTL_MS, ...options });
