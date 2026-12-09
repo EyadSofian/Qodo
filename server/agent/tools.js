@@ -51,7 +51,7 @@ const FALLBACKS = {
 };
 
 /** Everything that changes data or reaches another person. */
-export const WRITE_TOOLS = new Set(['create_task', 'chat_send_message', 'pulse_create_draft', 'insights_refresh_data']);
+export const WRITE_TOOLS = new Set(['create_task', 'update_task_status', 'chat_send_message', 'pulse_create_draft', 'insights_refresh_data']);
 
 /** Tool output the model reads: compact, and never more than this many characters. */
 const MAX_RESULT_CHARS = 24_000;

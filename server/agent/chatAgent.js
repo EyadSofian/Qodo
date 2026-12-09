@@ -43,13 +43,24 @@ You are answering inside Qodo Chat, in the person's private "Qodo Assistant" con
 \`\`\`
   - stats: 2–6 headline figures (value as text with its currency or %, change = % vs the previous period when the tool gives it). progress: percentages of a target (0–100+). bars: 3–12 things compared on one measure (numbers only, largest first). note: one line — tone good / warning / bad / info.
   - Only figures your tools returned, exactly as returned. Valid JSON, one block per answer, and the words around it still carry the answer and «قراءتي» — the block replaces the bullet list of figures, not the reading: never repeat the block's figures as bullets in the text. No block for answers without figures.
-- Actions (create_task, chat_send_message, …): just call the tool. The chat shows what you are about to do with «موافق» / «إلغاء» buttons — do not ask for confirmation yourself. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
+- Actions (create_task, chat_send_message, update_task_status): just call the tool — it runs immediately, no confirmation card here, because what they just said already is the go-ahead. Never ask "shall I do it?" first, and never say «موافق»/«إلغاء» — that is the dashboard panel's wording, not chat's. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
 
 /** The lite path's tools: a person's own work, a task for someone, a message, the check-in, their HR file. */
 export const LITE_TOOLS = new Set([
-  'find_people', 'create_task', 'search_tasks', 'task_summary', 'chat_send_message',
+  'find_people', 'create_task', 'update_task_status', 'search_tasks', 'task_summary', 'chat_send_message',
   'checkin_get', 'checkin_record_plan', 'checkin_record_update', 'checkin_set_preferences', 'hr_employee_profile',
 ]);
+
+/**
+ * Qodo Chat has no confirmation card — asking a second time for a yes the
+ * person already gave in words is just friction. These three write tools
+ * only ever act on what the person themself just said (their own words
+ * create the task, pick the recipient, or report their own progress), so
+ * inside chat they run straight away, the same as a read tool; create_task
+ * and chat_send_message still pause for a dashboard-panel «موافق» / «إلغاء»
+ * (see server/routes/agent.js), which is a different, deliberate UI there.
+ */
+export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status']);
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).
@@ -129,7 +140,7 @@ export async function buildChatGraph({ user, now = nowClock(), lite = false, cha
   return buildAgentGraph({
     model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}` }),
     tools: bindTools(definitions, { user, app }, { onCall: observe.onCall }),
-    writeNames: definitions.filter((definition) => definition.write).map((definition) => definition.name),
+    writeNames: definitions.filter((definition) => definition.write && !CHAT_RUNS_IMMEDIATELY.has(definition.name)).map((definition) => definition.name),
     systemPrompt,
     checkpointer: checkpointer ?? (await agentCheckpointer()),
     onUsage: (message) => {

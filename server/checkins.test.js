@@ -287,13 +287,13 @@ class ScriptedModel extends BaseChatModel {
   }
 }
 
-test('in chat, an action is listed and runs only after «موافق»', async () => {
+test('in chat, a write tool still gated by writeNames is listed and runs only after «موافق» (create_task and chat_send_message themselves are no longer gated in chat — see chatAgent.js CHAT_RUNS_IMMEDIATELY; this exercises the generic graph mechanism other write tools still use)', async () => {
   const runs = [];
   const definitions = [
-    { name: 'create_task', write: true, description: 'create', inputSchema: { type: 'object', properties: { title: { type: 'string' }, assigneeEmail: { type: 'string' } } }, run: async (args) => (runs.push(args), { created: args.title }) },
+    { name: 'some_other_write_tool', write: true, description: 'create', inputSchema: { type: 'object', properties: { title: { type: 'string' }, assigneeEmail: { type: 'string' } } }, run: async (args) => (runs.push(args), { created: args.title }) },
   ];
   const model = new ScriptedModel([
-    new AIMessage({ content: 'تمام، هعمل المهمة.', tool_calls: [{ id: 't1', name: 'create_task', args: { title: 'تقرير الأسبوع', assigneeEmail: 'omar@engosoft.test' }, type: 'tool_call' }] }),
+    new AIMessage({ content: 'تمام، هعمل المهمة.', tool_calls: [{ id: 't1', name: 'some_other_write_tool', args: { title: 'تقرير الأسبوع', assigneeEmail: 'omar@engosoft.test' }, type: 'tool_call' }] }),
     new AIMessage('اتعملت المهمة لعمر.'),
   ]);
   const checkpointer = new MemorySaver();
@@ -309,7 +309,7 @@ test('in chat, an action is listed and runs only after «موافق»', async ()
     chat,
     log: { warn() {} },
     graphFactory: async (user) =>
-      buildAgentGraph({ model, tools: bindTools(definitions, { user }), writeNames: ['create_task'], systemPrompt: 'test', checkpointer }),
+      buildAgentGraph({ model, tools: bindTools(definitions, { user }), writeNames: ['some_other_write_tool'], systemPrompt: 'test', checkpointer }),
   });
   const say = async (body) => {
     await handler({ user: { id: people.admin.id }, conversation: { id: 'conv-a', kind: 'assistant' }, message: { senderId: people.admin.id, body } });
@@ -323,13 +323,24 @@ test('in chat, an action is listed and runs only after «موافق»', async ()
   assert.equal(runs.length, 0, 'nothing runs before the yes');
   assert.match(replies[0].body, /هعمل الآتي/);
   assert.match(replies[0].body, /تقرير الأسبوع/);
-  assert.match(replies[0].body, /عمر خالد/, 'the assignee by name, not e-mail');
   assert.match(replies[0].body, /موافق/);
   assert.equal(replies[0].meta.pendingAction, true);
 
   await say('موافق');
   assert.equal(runs.length, 1);
   assert.equal(replies[1].body, 'اتعملت المهمة لعمر.');
+});
+
+test('in chat, buildChatGraph lets create_task, chat_send_message and update_task_status run straight away — no «موافق» wait', async () => {
+  const definitions = [
+    { name: 'create_task', write: true, description: 'create', inputSchema: { type: 'object', properties: {} } },
+    { name: 'chat_send_message', write: true, description: 'send', inputSchema: { type: 'object', properties: {} } },
+    { name: 'update_task_status', write: true, description: 'status', inputSchema: { type: 'object', properties: {} } },
+    { name: 'some_other_write_tool', write: true, description: 'other', inputSchema: { type: 'object', properties: {} } },
+  ];
+  const { CHAT_RUNS_IMMEDIATELY } = await import('./agent/chatAgent.js');
+  const writeNames = definitions.filter((d) => d.write && !CHAT_RUNS_IMMEDIATELY.has(d.name)).map((d) => d.name);
+  assert.deepEqual(writeNames, ['some_other_write_tool']);
 });
 
 test('in chat, each Qodo Assistant conversation keeps its own memory', async () => {

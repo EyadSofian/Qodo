@@ -45,7 +45,8 @@ import {
 } from '../taskAccess.js';
 import { APP_DATA_EXECUTORS, APP_DATA_LABELS, APP_DATA_TOOLS } from './appData.js';
 import { organizationOf } from '../../shared/organization.js';
-import { assigneesOf } from '../../shared/workflow.js';
+import { assigneesOf, assignmentFor } from '../../shared/workflow.js';
+import { internalHeaders, selfOrigin } from '../internalCaller.js';
 
 const PRIORITY_LABELS = {
   urgent: { ar: 'عاجلة', en: 'Urgent' },
@@ -267,6 +268,25 @@ export const TOOL_DEFINITIONS = [
         appId: { type: 'string', description: 'Id of a related app from list_apps.' },
       },
       required: ['title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_task_status',
+    description:
+      'Reports progress on a task assigned to the signed-in person, the way they would say it in chat: ' +
+      '"started" picks it up ("لسه، بدأت فيها"), "done" hands it in for review ("خلصت"). Only works on the ' +
+      'person\'s own tasks, never someone else\'s. Identify the task with taskId (from search_tasks) or a few ' +
+      'words of its title. "done" needs a short note of what was actually done.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        taskId: { type: 'string', description: 'Exact task id, from search_tasks.' },
+        title: { type: 'string', description: 'A few words from the task title, when taskId is not known.' },
+        status: { type: 'string', enum: ['started', 'done'], description: '"started" = picked up / still working. "done" = finished, hand in for review.' },
+        note: { type: 'string', description: 'What was done, for "done" — in the person\'s own words.' },
+      },
+      required: ['status'],
       additionalProperties: false,
     },
   },
@@ -755,6 +775,93 @@ const EXECUTORS = {
     return { created: true, task: await shapeTask(task, lang) };
   },
 
+  /**
+   * "خلصت" / "لسه بدأت": goes through the real task routes (`/start`,
+   * `/submit`) as this person, so the board's own gates, review audience and
+   * activity log apply exactly as they do from the task board itself.
+   */
+  async update_task_status(input, user, lang) {
+    if (!can(user, PERMISSIONS.TASKS_VIEW)) return { error: DENIED.tasks[lang] };
+    const status = input.status === 'done' ? 'done' : input.status === 'started' ? 'started' : null;
+    if (!status) {
+      return { error: lang === 'en' ? 'status must be "started" or "done".' : 'الحالة لازم تكون "started" أو "done".' };
+    }
+
+    const taskId = typeof input.taskId === 'string' ? input.taskId.trim() : '';
+    let task = taskId ? await findOne('tasks', (t) => t.id === taskId && organizationOf(t) === organizationOf(user)) : null;
+    if (!task) {
+      const title = String(input.title || '').trim().toLowerCase();
+      if (!title) {
+        return { error: lang === 'en' ? 'Give the task id, or a few words of its title.' : 'محتاج رقم المهمة أو جزء من عنوانها.' };
+      }
+      const mine = (await visibleTasks(user)).filter(
+        (t) => assigneesOf(t).includes(user.id) && !isSettledStage(dept(t), t.stage)
+      );
+      const matches = mine.filter((t) => t.title.toLowerCase().includes(title));
+      if (matches.length === 0) {
+        return {
+          error:
+            lang === 'en'
+              ? `No open task of yours matches "${input.title}".`
+              : `مفيش مهمة مفتوحة عليك باسم «${input.title}».`,
+        };
+      }
+      if (matches.length > 1) {
+        return {
+          ambiguous: true,
+          candidates: await Promise.all(matches.slice(0, 6).map((t) => shapeTask(t, lang))),
+          note: lang === 'en' ? 'More than one task matches — ask which one.' : 'أكتر من مهمة متطابقة — اسأل يقصد مين.',
+        };
+      }
+      task = matches[0];
+    }
+    if (!task) return { error: lang === 'en' ? 'Task not found.' : 'المهمة غير موجودة.' };
+    if (!assigneesOf(task).includes(user.id)) {
+      return {
+        error:
+          lang === 'en'
+            ? "Only the person it is assigned to can update this task's status through chat."
+            : 'بس الشخص المُسندة إليه المهمة يقدر يحدّث حالتها من الشات.',
+      };
+    }
+
+    // Saying "خلصت" / "بدأت" to the assistant already answers the assignment
+    // question a manager would otherwise have to wait on — accept it first if
+    // it is still pending, so the start/submit gate below does not block them
+    // on a step they just did in words.
+    const assignment = assignmentFor(task, user.id);
+    if (assignment && assignment.status !== 'accepted') {
+      await fetch(`${selfOrigin()}/api/tasks/${task.id}/assignment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...internalHeaders(user) },
+        body: JSON.stringify({ action: 'accept' }),
+      }).catch(() => {});
+    }
+
+    const path = status === 'done' ? 'submit' : 'start';
+    const body = status === 'done' ? { note: String(input.note || '').trim().slice(0, 2000) } : {};
+    const response = await fetch(`${selfOrigin()}/api/tasks/${task.id}/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...internalHeaders(user) },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const code = typeof payload?.error === 'string' ? payload.error : 'task_failed';
+      const messages = {
+        forbidden: { ar: 'غير مسموح تغيّر المهمة دي دلوقتي.', en: 'Not allowed to change this task right now.' },
+        submission_empty: {
+          ar: 'قول باختصار عملت فيها إيه — «خلصت» لوحدها ما تكفي للتسليم.',
+          en: 'Say in a few words what was done — "done" alone is not enough to hand it in.',
+        },
+        task_archived: { ar: 'المهمة دي مؤرشَفة.', en: 'This task is archived.' },
+        not_found: { ar: 'المهمة غير موجودة.', en: 'Task not found.' },
+      };
+      return { error: messages[code]?.[lang] ?? (lang === 'en' ? 'Could not update the task.' : 'مقدرش أحدّث المهمة.') };
+    }
+    return { updated: true, status, task: await shapeTask(payload.task, lang) };
+  },
+
   async recent_activity(input, user, lang) {
     if (!can(user, PERMISSIONS.USERS_VIEW)) return { error: DENIED.activity[lang] };
 
@@ -812,6 +919,7 @@ export const TOOL_LABELS = {
   decision_brief: { ar: 'يربط مؤشرات الشركة ويحلّل الأولويات', en: 'Connecting company signals' },
   list_team: { ar: 'يراجع أسماء الفريق', en: 'Checking the team directory' },
   create_task: { ar: 'يضيف المهمة', en: 'Creating the task' },
+  update_task_status: { ar: 'يحدّث حالة المهمة', en: 'Updating the task status' },
   recent_activity: { ar: 'يقرأ سجل الحركة', en: 'Reading the activity log' },
   ...APP_DATA_LABELS,
 };

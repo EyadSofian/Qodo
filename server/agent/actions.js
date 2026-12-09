@@ -28,6 +28,17 @@ export async function describeActions(actions, lang) {
         ],
       };
     }
+    if (action.name === 'update_task_status') {
+      return {
+        name: action.name,
+        title: ar ? 'تحديث حالة مهمة' : 'Update a task status',
+        details: [
+          [ar ? 'المهمة' : 'Task', args.title ?? args.taskId ?? ''],
+          [ar ? 'الحالة' : 'Status', ar ? (args.status === 'done' ? 'خلصت' : 'بدأت') : args.status],
+          ...(args.note ? [[ar ? 'ملاحظة' : 'Note', String(args.note).slice(0, 400)]] : []),
+        ],
+      };
+    }
     if (action.name === 'chat_send_message') {
       return {
         name: action.name,

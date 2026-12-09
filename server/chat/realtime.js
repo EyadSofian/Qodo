@@ -8,11 +8,13 @@
  * already been written to the database: an event is a courtesy that saves a
  * refetch, and a client that missed one catches up from the API on reconnect.
  *
- * One process is the default. With `CHAT_REALTIME_FANOUT=postgres`, every
- * instance LISTENs on one PostgreSQL channel and NOTIFY carries each event to
- * the instance that holds the recipient's connection — no Redis to run. A
- * payload too big for NOTIFY (8 KB) travels as a reference that the receiving
- * instance resolves from the database.
+ * PostgreSQL fan-out is on by default whenever a database is configured:
+ * every instance LISTENs on one channel and NOTIFY carries each event to
+ * whichever instance holds the recipient's connection — no Redis to run, and
+ * one idle LISTEN connection costs nothing when there is only one instance.
+ * `CHAT_REALTIME_FANOUT=local` turns it off (e.g. a database that cannot run
+ * LISTEN/NOTIFY). A payload too big for NOTIFY (8 KB) travels as a reference
+ * that the receiving instance resolves from the database.
  *
  * Presence is derived from open streams, never declared by the client:
  * somebody is online exactly while a tab of theirs holds a stream open. Across

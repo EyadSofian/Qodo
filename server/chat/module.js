@@ -25,7 +25,12 @@ import { fail } from './policy.js';
 export function createChatModule({
   adapter,
   databaseUrl = chatDatabaseUrl(),
-  fanout = process.env.CHAT_REALTIME_FANOUT || 'local',
+  // Postgres LISTEN/NOTIFY whenever there is a database to carry it — a second
+  // process (another replica, or a second deployment sharing this database)
+  // only ever reaches a live tab through this channel, and one idle LISTEN
+  // connection costs nothing on a single instance. CHAT_REALTIME_FANOUT=local
+  // opts back out, for a database that cannot run LISTEN/NOTIFY.
+  fanout = process.env.CHAT_REALTIME_FANOUT || 'postgres',
   aiProvider = createProvider(),
   log = console,
 } = {}) {
