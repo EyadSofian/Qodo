@@ -320,6 +320,8 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
         canCreateTasks: Boolean(user.canCreateTasks ?? true),
         ai: hooks.ai?.status?.() ?? { enabled: false },
         voice: Boolean(hooks.voiceEnabled?.()),
+        // Mosaed in the background: «اسأل مساعد» on messages and @مساعد in rooms.
+        watch: Boolean(hooks.watchEnabled?.()),
         push: adapter.pushInfo?.() ?? { configured: false, publicKey: null },
         taskSystem: adapter.taskSystemName ?? 'chat',
         limits: CHAT_LIMITS,
@@ -661,6 +663,25 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     });
     await announceSystem(user, conversation.id);
     return conversationFor(user, conversation.id);
+  }
+
+  /**
+   * A system line said by the assistant (someone is on leave today), once per
+   * conversation and `onceKey`: never counted as unread, never rung.
+   */
+  async function postNotice(user, conversationId, meta, onceKey) {
+    const row = await db.transaction(async (tx) => {
+      const conversation = await loadConversation(user, conversationId, tx, { forUpdate: true });
+      if (onceKey) {
+        const seen = await tx.row(`SELECT id FROM ${S}.messages WHERE conversation_id = $1 AND kind = 'system' AND meta->>'once' = $2 LIMIT 1`, [conversation.id, onceKey]);
+        if (seen) return null;
+      }
+      return systemMessage(tx, conversation, ASSISTANT_ID, { ...meta, ...(onceKey ? { once: onceKey } : {}) });
+    });
+    if (!row) return null;
+    const [message] = await hydrate([row], user);
+    realtime.publish(await activeMemberIds(conversationId), 'message.created', { conversationId, message }, { ref: { messageId: row.id } });
+    return message;
   }
 
   /** After a membership change: everybody inside sees the system line and the new roster. */
@@ -1439,6 +1460,7 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     listMessages,
     sendMessage,
     patchMessageMeta,
+    postNotice,
     editMessage,
     deleteMessage,
     toggleReaction,

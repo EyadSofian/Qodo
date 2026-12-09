@@ -20,6 +20,7 @@ import { createFileService } from './files.js';
 import { createTaskService } from './tasks.js';
 import { createAi, createProvider } from './ai.js';
 import { createChatRouter } from './router.js';
+import { createWatcher } from './watcher.js';
 import { fail } from './policy.js';
 
 export function createChatModule({
@@ -51,9 +52,18 @@ export function createChatModule({
   // workspace's Qodo agent); it returns false for messages it leaves to us.
   let assistantHandler = null;
   hooks.ai = ai;
+  // Mosaed in the background of every chat (watcher.js): asked with @مساعد or
+  // «اسأل مساعد», work said in a group, and «X is on leave today» in a DM.
+  const watcher = createWatcher({ db, service, log });
+  hooks.afterTranscript = (event) => watcher.afterTranscript(event);
+  hooks.watchEnabled = () => watcher.enabled;
   hooks.afterMessage = async (event) => {
     await notifier.afterMessage(event);
-    if (event.conversation.kind !== 'assistant' || event.asAssistant) return;
+    if (event.conversation.kind !== 'assistant') {
+      if (!event.asAssistant) await watcher.afterMessage(event);
+      return;
+    }
+    if (event.asAssistant) return;
     const handled = assistantHandler ? await assistantHandler(event) : false;
     if (!handled) await ai.onAssistantMessage(event);
   };
@@ -127,7 +137,7 @@ export function createChatModule({
     return { message };
   }
 
-  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation, voiceMessage, roomVoice });
+  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation, voiceMessage, roomVoice, watcher });
   let sweeper = null;
 
   async function start() {
@@ -162,5 +172,10 @@ export function createChatModule({
     transcriber = typeof fn === 'function' ? fn : null;
   }
 
-  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter, setAssistantHandler, setTranscriber };
+  /** The host's eyes for Mosaed in the background (see watcher.js): detectTask, awayOf, allowed. */
+  function setWatch(host) {
+    watcher.setHost(host);
+  }
+
+  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter, watcher, setAssistantHandler, setTranscriber, setWatch };
 }

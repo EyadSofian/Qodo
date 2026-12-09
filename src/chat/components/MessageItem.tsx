@@ -26,6 +26,7 @@ import {
   Pin,
   PinOff,
   SmilePlus,
+  Sparkles,
   Trash2,
   EyeOff,
   Eye,
@@ -242,7 +243,7 @@ function VoiceNote({ file, seconds, transcript, mine }: { file: ChatFile; second
           aria-label={state === 'playing' ? t('pauseVoice') : t('playVoice')}
           className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-qc-primary text-qc-on-primary transition-colors hover:bg-qc-primary-strong"
         >
-          {state === 'loading' ? <Spinner size={15} /> : state === 'playing' ? <Pause size={16} /> : <Play size={16} className="ms-0.5 rtl:-scale-x-100" />}
+          {state === 'loading' ? <Spinner size={15} /> : state === 'playing' ? <Pause size={16} /> : <Play size={16} className="translate-x-px" />}
         </button>
         <div className="min-w-0 flex-1">
           <div className="relative h-6 cursor-pointer" onClick={seek} role="slider" aria-label={t('voiceMessage')} aria-valuemin={0} aria-valuemax={length} aria-valuenow={Math.round(position)}>
@@ -365,7 +366,8 @@ function TaskCard({ message, mine }: { message: Message; mine: boolean }) {
 /* ── assistant templates ───────────────────────────────────────────── */
 
 function AssistantTemplate({ message, mine }: { message: Message; mine: boolean }) {
-  const { t, lang, openDialog } = useChatContext();
+  const { t, lang, openDialog, openConversation } = useChatContext();
+  const canSpeakAsAssistant = useChat((state) => Boolean(state.capabilities?.canSpeakAsAssistant));
   const people = useChat((state) => state.people);
   const template = message.meta.template;
   if (template === 'proposal' && message.meta.proposal) {
@@ -381,7 +383,7 @@ function AssistantTemplate({ message, mine }: { message: Message; mine: boolean 
               dueDate: proposal.dueDate,
               priority: proposal.priority,
               note: proposal.note,
-              asAssistant: true,
+              asAssistant: canSpeakAsAssistant,
             },
           })
         : openDialog({ type: 'dispatch', prefill: { recipientIds: proposal.assigneeIds, body: proposal.note || proposal.details } });
@@ -390,6 +392,29 @@ function AssistantTemplate({ message, mine }: { message: Message; mine: boolean 
       ...(proposal.dueDate ? [{ label: t('dueDate'), value: dateOnly(proposal.dueDate, lang) }] : []),
       ...(proposal.action === 'task' && proposal.priority ? [{ label: t('priority'), value: t(`priority_${proposal.priority}` as const) }] : []),
     ];
+    const alert = message.meta.groupAlert as { conversationId?: string; messageId?: string } | undefined;
+    if (alert?.conversationId) {
+      // Work Mosaed spotted in a group: where it came from first, then the task it would make.
+      return (
+        <div className="w-[min(360px,72vw)]">
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold text-qc-primary">
+            <Sparkles size={13} />
+            {t('groupAlertTitle')}
+          </p>
+          {proposal.note && <p className="qc-body mt-1 whitespace-pre-line text-[13.5px] leading-relaxed" dir="auto">{proposal.note}</p>}
+          <p className="mt-2.5 text-[14.5px] font-semibold leading-snug text-qc-text" dir="auto">{proposal.title}</p>
+          <Facts rows={rows} mine={mine} />
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <Button pill size="sm" variant="primary" icon={<ListTodo size={13} />} onClick={open}>
+              {t('groupAlertMake')}
+            </Button>
+            <Button pill size="sm" icon={<ExternalLink size={13} />} onClick={() => openConversation(alert.conversationId!, { messageId: alert.messageId ?? null })}>
+              {t('groupAlertOpen')}
+            </Button>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="w-[min(340px,68vw)]">
         <p className="qc-body text-[14px] leading-relaxed">{t('tpl_proposal')}</p>
@@ -411,7 +436,7 @@ function AssistantTemplate({ message, mine }: { message: Message; mine: boolean 
 /* ── system line ───────────────────────────────────────────────────── */
 
 export function SystemLine({ message }: { message: Message }) {
-  const { t } = useChatContext();
+  const { t, lang } = useChatContext();
   const people = useChat((state) => state.people);
   const meId = useChat((state) => state.me?.id ?? '');
   const assistantId = useChat((state) => state.assistantId);
@@ -422,6 +447,16 @@ export function SystemLine({ message }: { message: Message }) {
         <span className="h-px flex-1 bg-qc-line" />
         <span className="text-[11.5px] font-medium text-qc-muted">{t('newConversationDivider')}</span>
         <span className="h-px flex-1 bg-qc-line" />
+      </div>
+    );
+  }
+  if (message.meta.event === 'away') {
+    const away = (message.meta.away ?? {}) as { until?: string | null; half?: boolean };
+    const targets = (message.meta.targetIds ?? []).map(name).join('، ');
+    const text = away.half ? t('sys_away_half', { targets }) : t('sys_away', { targets, until: away.until ? t('awayUntil', { date: dateOnly(away.until, lang) }) : '' });
+    return (
+      <div className="flex justify-center px-6 py-1.5" data-seq={message.seq}>
+        <span className="max-w-[85%] rounded-full border border-qc-warn/30 bg-qc-warn/10 px-3 py-1 text-center text-[12px] font-medium leading-relaxed text-qc-text">{text}</span>
       </div>
     );
   }
@@ -457,7 +492,7 @@ interface Props {
 }
 
 export const MessageItem = memo(function MessageItem({ message, conversation, members, grouped, tail, flash, onReply, onEdit, onJump, actionable }: Props) {
-  const { t, lang, openDialog } = useChatContext();
+  const { t, lang, openDialog, openConversation } = useChatContext();
   const me = useChat((state) => state.me);
   const people = useChat((state) => state.people);
   const assistantId = useChat((state) => state.assistantId);
@@ -477,6 +512,15 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
   const isRoom = conversation.kind === 'group' || conversation.kind === 'channel';
   const canPin = !deleted && !message.pending && (!isRoom || moderator);
   const canDelete = !deleted && !message.pending && (mine || (isRoom && moderator));
+  const askAssistant = async () => {
+    try {
+      const asked = await chatApi.post<{ conversationId: string }>(`/conversations/${conversation.id}/messages/${message.id}/ask`, {});
+      toast({ title: t('askedAssistant'), tone: 'ok' });
+      openConversation(asked.conversationId);
+    } catch (error) {
+      toast({ title: errorText(t, (error as ChatApiError).code), tone: 'error' });
+    }
+  };
   const editable =
     mine && !deleted && !message.pending && message.kind === 'text' && Date.now() - new Date(message.createdAt).getTime() < (capabilities?.limits.editWindowMs ?? 86_400_000);
   const sender = fromAssistant ? null : people[message.senderId];
@@ -541,6 +585,9 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
             onSelect: () => openDialog({ type: 'task', conversationId: conversation.id, message }),
           },
         ]
+      : []),
+    ...(!deleted && !message.pending && conversation.kind !== 'assistant' && message.kind !== 'system' && capabilities?.watch && !fromAssistant
+      ? [{ label: t('askAssistant'), icon: <Sparkles size={14} />, onSelect: () => void askAssistant() }]
       : []),
     ...((mine || ((capabilities?.isAdmin || moderator) && isRoom)) && !message.pending && conversation.kind !== 'assistant'
       ? [{ label: t('messageInfo'), icon: <Info size={14} />, onSelect: () => openDialog({ type: 'messageInfo', conversationId: conversation.id, message }) }]

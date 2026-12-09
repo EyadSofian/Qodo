@@ -13,7 +13,7 @@ import { ChatError } from './policy.js';
 import { sendFile } from './files.js';
 import { rateLimiter } from './service.js';
 
-export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage, roomVoice }) {
+export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage, roomVoice, watcher }) {
   const router = Router();
   const dispatchLimiter = rateLimiter({ limit: 12, windowMs: 60_000 });
   // Transcription costs money and time: a person talks, they do not stream.
@@ -144,6 +144,13 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
   router.post('/conversations/:id/messages/:messageId/reactions', handle(async (req) => ({ message: await service.toggleReaction(me(req), req.params.id, req.params.messageId, req.body?.emoji) })));
   router.post('/conversations/:id/messages/:messageId/pin', handle(async (req) => ({ message: await service.setPinned(me(req), req.params.id, req.params.messageId, req.body?.pinned !== false) })));
   router.post('/conversations/:id/messages/:messageId/forward', handle((req) => service.forwardMessage(me(req), req.params.id, req.params.messageId, req.body?.conversationIds)));
+  // «اسأل مساعد» on a message: it goes to the asker's own Mosaed chat, which answers there.
+  router.post('/conversations/:id/messages/:messageId/ask', handle(async (req) => {
+    if (!watcher?.enabled) throw new ChatError('assistant_unavailable', 503);
+    const asked = await watcher.ask(me(req), req.params.id, req.params.messageId);
+    if (!asked) throw new ChatError('nothing_to_ask', 400);
+    return asked;
+  }));
   router.get('/conversations/:id/messages/:messageId/info', handle((req) => service.messageInfo(me(req), req.params.id, req.params.messageId)));
 
   /* ── files ──────────────────────────────────────────────────────── */
