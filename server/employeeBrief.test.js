@@ -13,7 +13,7 @@ import path from 'node:path';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qodo-brief-'));
 delete process.env.DATABASE_URL;
 
-const { bareName, briefIntent, employeeBrief, payrollPart, taskDetails } = await import('./agent/employeeBrief.js');
+const { bareName, briefIntent, employeeBrief, payrollPart } = await import('./agent/employeeBrief.js');
 const { biboPersonFor, __test } = await import('./biboAi.js');
 
 test('asking about one person is recognised, with the spelling typed; other questions are not', () => {
@@ -52,23 +52,35 @@ const deps = (over = {}) => ({
   ...over,
 });
 
-test('the brief puts BiBo first — summary, cards, a chart of the work, the concern — then attendance and leave', async () => {
+test('the brief puts BiBo first — cards, then what they worked on, coloured by kind, then the concern — then attendance and leave', async () => {
   const out = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps() });
-  const [first, summary, hr] = out.text.split('\n\n');
+  const [first, hr] = out.text.split('\n\n');
   // The first paragraph is short — the chat draws the cards right under it.
   assert.equal(first, '**عمر حسن** — Backend Developer · IT\nBiBo النهارده (لحد دلوقتي) · من 09:10 لـ 14:02 — **ماشي كويس**');
-  assert.match(summary, /^شغال على الـAPI أغلب اليوم\.\n• شغل أساسي 3.1 س · شغله مطابق لوظيفته · نمط اليوم: تركيز عميق\n• خلّص endpoint الدفع\./);
   assert.match(hr, /^\*\*الحضور والإجازات:\*\*/);
   assert.match(hr, /• المدير المباشر: Hany$/);
   assert.match(hr, /النهارده: \*\*حاضر ومتأخر\*\* — أول بصمة 10:12، آخر بصمة 14:00 \(متأخر 42 د\)/);
   assert.match(hr, /حضر 6 يوم، اتأخر 2، غياب من غير إذن 1/);
   assert.match(hr, /رصيد الإجازات: Paid Time Off 12.5/);
   assert.match(hr, /إجازات جاية: Paid Time Off 2026-12-24 → 2026-12-25/);
-  assert.deepEqual(out.blocks.map((block) => block.type), ['stats', 'bars', 'note']);
+  assert.deepEqual(out.blocks.map((block) => block.type), ['stats', 'work', 'note']);
   assert.equal(out.blocks[0].items[0].value, '82/100');
   assert.equal(out.blocks[0].items.length, 4, 'four cards: two rows on a phone');
-  assert.deepEqual(out.blocks[1].items.map((item) => [item.value, item.display]), [[150, '150د'], [40, '40د'], [20, '20د']]);
+  const work = out.blocks[1];
+  assert.equal(work.title, 'اشتغل على إيه النهارده');
+  assert.equal(work.summary, 'شغال على الـAPI أغلب اليوم.');
+  assert.deepEqual(work.tags, ['شغله مطابق لوظيفته', 'نمط اليوم: تركيز عميق', 'شغل أساسي 3.1 س']);
+  assert.deepEqual(work.highlights, ['خلّص endpoint الدفع.']);
+  assert.deepEqual(work.items[0], { title: 'تطوير API الدفع', minutes: 150, kind: 'core', from: '09:20', to: '13:40', detail: 'بنى endpoint الدفع واختبره.', apps: ['VS Code'] });
+  assert.deepEqual(work.items.map((item) => item.minutes), [150, 40, 20]);
+  // What they worked on only: no page, link or screenshot anywhere in the brief.
+  assert.doesNotMatch(JSON.stringify(out), /https?:|github\.com|PR #12|javascript:/);
   assert.equal(out.blocks[2].tone, 'warning');
+  // And the chat keeps it as it is: the block survives the chat's own check, kinds and all.
+  const { cleanBlocks, blocksAsText } = await import('../shared/chat/blocks.js');
+  const [kept] = cleanBlocks([work]);
+  assert.deepEqual(kept.mix, [{ kind: 'core', minutes: 150 }, { kind: 'unclear', minutes: 60 }]);
+  assert.match(blocksAsText([work]), /• تطوير API الدفع: 2 س 30 د \(09:20–13:40\) — بنى endpoint الدفع واختبره\./);
 });
 
 test('no BiBo activity, on leave today, or BiBo down — each said plainly; and only the owner gets it', async () => {
@@ -117,21 +129,6 @@ test('BiBo person: exact e-mail first, then the name in each alef spelling', asy
   assert.ok((await biboPersonFor({ email: 'nobody@engosoft.test', names: ['محمد'] }, { ...options, fetchImpl: many })).ambiguous);
 });
 
-test('each bar opens its details: what, when, core or not, the apps, and the pages behind it (https only)', async () => {
-  const out = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps() });
-  const first = out.blocks[1].items[0];
-  assert.deepEqual(first.details, {
-    text: 'بنى endpoint الدفع واختبره.',
-    meta: 'من 09:20 لـ 13:40 · شغل أساسي · برامج: VS Code',
-    links: [{ title: 'PR #12 — github.com', url: 'https://github.com/x/pull/12', caption: '40د' }],
-  });
-  assert.equal(out.blocks[1].items[1].details, undefined, 'nothing to open: a plain bar');
-  const { cleanBlocks } = await import('../shared/chat/blocks.js');
-  const kept = cleanBlocks([{ type: 'bars', items: [{ label: 'a', value: 2, details: { links: [{ title: 't', url: 'http://plain.test' }, { title: 'ok', url: 'https://ok.test/p' }] } }, { label: 'b', value: 1 }] }]);
-  assert.deepEqual(kept[0].items[0].details, { links: [{ title: 'ok', url: 'https://ok.test/p' }] }, 'the chat keeps https links only');
-  assert.equal(taskDetails({}), undefined);
-});
-
 test('a bare name is a brief only when Qodo knows exactly one such person', async () => {
   assert.deepEqual(bareName('Abdel-Rahman Tarek'), { name: 'Abdel-Rahman Tarek', raw: 'Abdel-Rahman Tarek', day: 'today', bare: true });
   assert.equal(bareName('عايز أعرف المبيعات عاملة إيه النهارده'), null);
@@ -140,27 +137,6 @@ test('a bare name is a brief only when Qodo knows exactly one such person', asyn
   assert.match(one.text, /^\*\*عمر حسن\*\*/);
   assert.equal(await employeeBrief(owner, 'تمام', { deps: deps({ findPeople: async () => ({ matches: [], ambiguous: false }) }) }), null);
   assert.equal(await employeeBrief(owner, 'مي', { deps: deps({ findPeople: async () => ({ matches: [{ user: { name: 'مي أحمد' } }, { user: { name: 'مي حسن' } }], ambiguous: true }) }) }), null, 'a bare shared name goes to the agent, not a question');
-});
-
-test('screens behind an activity: the page shots of its sites first, periodic shots of its window only when there are none', async () => {
-  const { shotsFor, cairoUnix } = await import('./agent/employeeBrief.js');
-  assert.equal(cairoUnix('2026-12-09', '09:00'), Date.UTC(2026, 11, 9, 7, 0) / 1000, 'Cairo is UTC+2 in December');
-  assert.equal(cairoUnix('2026-07-09', '09:00'), Date.UTC(2026, 6, 9, 6, 0) / 1000, 'and UTC+3 in Egyptian summer time');
-  const at = (clock) => cairoUnix('2026-12-09', clock);
-  const shots = [
-    { id: 'p1', ts: at('09:40'), trigger: 'page', page_url: 'https://chat.engosoft.com/app/c/1', page_title: 'Chatwoot', image_url: 'https://bibo.test/v1/agent/shots/p1?sig=a' },
-    { id: 'p2', ts: at('09:45'), trigger: 'page', page_url: 'https://www.youtube.com/watch', page_title: 'YouTube', image_url: 'https://bibo.test/v1/agent/shots/p2?sig=b' },
-    { id: 'i1', ts: at('10:00'), trigger: 'interval', image_url: 'https://bibo.test/v1/agent/shots/i1?sig=c' },
-    { id: 'i2', ts: at('15:00'), trigger: 'interval', image_url: 'https://bibo.test/v1/agent/shots/i2?sig=d' },
-  ];
-  const chatwoot = { first: '09:36', last: '13:57', evidence: [{ url: 'https://chat.engosoft.com/app/c/9', source: 'chat.engosoft.com' }] };
-  assert.deepEqual(shotsFor(chatwoot, shots, '2026-12-09'), [{ url: 'https://bibo.test/v1/agent/shots/p1?sig=a', caption: '09:40 · Chatwoot' }], 'its own site only — not the YouTube page in the same window');
-  const excel = { first: '09:50', last: '10:30', evidence: [{ kind: 'app', source: 'Excel' }] };
-  assert.deepEqual(shotsFor(excel, shots, '2026-12-09'), [{ url: 'https://bibo.test/v1/agent/shots/i1?sig=c', caption: '10:00 · لقطة دورية' }], 'no page shots: periodic ones from its window, said so');
-  assert.deepEqual(shotsFor({ first: '18:00', last: '18:30' }, shots, '2026-12-09'), []);
-  const { cleanBlocks } = await import('../shared/chat/blocks.js');
-  const kept = cleanBlocks([{ type: 'bars', items: [{ label: 'a', value: 2, details: { images: [{ url: 'http://x.test/a.webp' }, { url: 'https://bibo.test/s?sig=1', caption: '09:40' }] } }, { label: 'b', value: 1 }] }]);
-  assert.deepEqual(kept[0].items[0].details.images, [{ url: 'https://bibo.test/s?sig=1', caption: '09:40' }]);
 });
 
 test('screenshots come from the BiBo backend with the same key; without it, none', async () => {
@@ -178,15 +154,6 @@ test('screenshots come from the BiBo backend with the same key; without it, none
   assert.equal(asked[0].auth, 'Bearer k');
   const missing = await biboScreenshots('u2', { from: 1, to: 2 }, { env: { BIBO_WEB_URL: 'https://bibo.test', BIBO_AI_KEY: 'k' }, fetchImpl: async () => new Response('{"error":"not found"}', { status: 404 }) });
   assert.deepEqual(missing, [], 'a backend without the route yet: no images');
-});
-
-test('screens are spread over the activity — first, last and between — not its first few minutes', async () => {
-  const { spread, shotsFor, cairoUnix } = await import('./agent/employeeBrief.js');
-  assert.deepEqual(spread([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4), [1, 4, 7, 10]);
-  assert.deepEqual(spread([1, 2], 4), [1, 2]);
-  const shots = Array.from({ length: 30 }, (_, index) => ({ ts: cairoUnix('2026-12-09', '08:00') + index * 600, trigger: 'page', page_url: 'https://web.whatsapp.com/', page_title: 'WhatsApp', image_url: `https://bibo.test/s/${index}` }));
-  const picked = shotsFor({ first: '08:00', last: '13:00', evidence: [{ url: 'https://web.whatsapp.com/' }] }, shots, '2026-12-09');
-  assert.deepEqual(picked.map((image) => image.caption.slice(0, 5)), ['08:00', '09:40', '11:10', '12:50']);
 });
 
 test('no Qodo account and the name fits two HR files: BiBo’s full name settles which HR file it is', async () => {

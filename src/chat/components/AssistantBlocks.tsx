@@ -1,13 +1,14 @@
 /**
- * Qodo Assistant's visual blocks: stat cards, progress bars, a bar chart and a
- * coloured note (see shared/chat/blocks.js for what the agent may send).
+ * Qodo Assistant's visual blocks: stat cards, progress bars, a bar chart, a
+ * coloured note and one person's day of work (see shared/chat/blocks.js for
+ * what the agent may send).
  * Drawn under the answer's first line; everything is re-checked here too, so a
  * stored block from an older build can never break a message.
  */
 
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ExternalLink, Info, TrendingDown, TrendingUp, XCircle } from 'lucide-react';
-import { cleanBlocks } from '@shared/chat/blocks';
+import { AlertTriangle, Briefcase, CheckCircle2, ChevronDown, CircleHelp, Clock, Coffee, ExternalLink, Info, Sparkles, TrendingDown, TrendingUp, Wrench, XCircle } from 'lucide-react';
+import { cleanBlocks, durationText } from '@shared/chat/blocks';
 import { cx } from './ui';
 
 type StatsBlock = { type: 'stats'; title?: string; items: { label: string; value: string; change?: number; hint?: string }[] };
@@ -15,7 +16,10 @@ type ProgressBlock = { type: 'progress'; title?: string; items: { label: string;
 type BarDetails = { text?: string; meta?: string; links?: { title: string; url: string; caption?: string }[]; images?: { url: string; caption?: string }[] };
 type BarsBlock = { type: 'bars'; title?: string; unit?: string; items: { label: string; value: number; display?: string; details?: BarDetails }[] };
 type NoteBlock = { type: 'note'; title?: string; tone: 'info' | 'good' | 'warning' | 'bad'; text: string };
-type Block = StatsBlock | ProgressBlock | BarsBlock | NoteBlock;
+type WorkKind = 'core' | 'supporting' | 'non_work' | 'unclear';
+type WorkItem = { title: string; minutes: number; kind: WorkKind; from?: string; to?: string; detail?: string; apps?: string[] };
+type WorkBlock = { type: 'work'; title?: string; summary?: string; tags?: string[]; mix: { kind: WorkKind; minutes: number }[]; items: WorkItem[]; highlights?: string[] };
+type Block = StatsBlock | ProgressBlock | BarsBlock | NoteBlock | WorkBlock;
 
 const numberFormat = (value: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value);
 
@@ -155,6 +159,105 @@ function Shots({ images }: { images: { url: string; caption?: string }[] }) {
   );
 }
 
+/** Each kind of work keeps one colour everywhere: the split bar, its legend, the activity's edge, icon and minutes. */
+const KIND_STYLE = {
+  core: { label: 'شغل أساسي', icon: Briefcase, fill: 'bg-qc-primary', edge: 'border-s-qc-primary', chip: 'bg-qc-primary/10 text-qc-primary' },
+  supporting: { label: 'بيساعد في شغله', icon: Wrench, fill: 'bg-qc-ok', edge: 'border-s-qc-ok', chip: 'bg-qc-ok/10 text-qc-ok' },
+  non_work: { label: 'مش شغل', icon: Coffee, fill: 'bg-qc-warn', edge: 'border-s-qc-warn', chip: 'bg-qc-warn/15 text-qc-warn' },
+  unclear: { label: 'مش واضح', icon: CircleHelp, fill: 'bg-qc-faint', edge: 'border-s-qc-strong', chip: 'bg-qc-sunken text-qc-muted' },
+} as const;
+
+/** What one person worked on: BiBo's summary, the day's split by kind, then each activity — what, when, in which app. */
+function Work({ block }: { block: WorkBlock }) {
+  const total = Math.max(block.mix.reduce((sum, part) => sum + part.minutes, 0), 1);
+  const longest = Math.max(...block.items.map((item) => item.minutes), 1);
+  return (
+    <div className="overflow-hidden rounded-2xl border border-qc-line bg-qc-panel">
+      {block.summary && (
+        <div className="flex items-start gap-2.5 bg-qc-primary-soft px-3.5 py-3">
+          <Sparkles size={16} className="mt-1 shrink-0 text-qc-primary" />
+          <p className="text-[13.5px] leading-7 text-qc-text" dir="auto">{block.summary}</p>
+        </div>
+      )}
+      <div className="flex flex-col gap-3 px-3.5 py-3">
+        {block.tags?.length ? (
+          <div className="flex flex-wrap gap-1.5">
+            {block.tags.map((tag) => (
+              <span key={tag} className="rounded-full border border-qc-line bg-qc-sunken/70 px-2.5 py-1 text-[11.5px] font-medium text-qc-muted" dir="auto">{tag}</span>
+            ))}
+          </div>
+        ) : null}
+
+        <div>
+          <div className="flex h-2.5 gap-[2px] overflow-hidden rounded-full bg-qc-line" role="img" aria-label={block.mix.map((part) => `${KIND_STYLE[part.kind].label} ${durationText(part.minutes)}`).join('، ')}>
+            {block.mix.map((part) => (
+              <span key={part.kind} className={cx('h-full', KIND_STYLE[part.kind].fill)} style={{ width: `${(part.minutes / total) * 100}%` }} />
+            ))}
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[11.5px] text-qc-muted">
+            {block.mix.map((part) => (
+              <span key={part.kind} className="inline-flex items-center gap-1.5">
+                <span className={cx('h-2 w-2 rounded-full', KIND_STYLE[part.kind].fill)} />
+                {KIND_STYLE[part.kind].label}
+                <b className="font-semibold tabular-nums text-qc-text">{durationText(part.minutes)}</b>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <ol className="flex flex-col gap-2">
+          {block.items.map((item, index) => {
+            const style = KIND_STYLE[item.kind] ?? KIND_STYLE.unclear;
+            const Icon = style.icon;
+            return (
+              <li key={index} className={cx('rounded-xl border border-qc-line border-s-[3px] bg-qc-panel px-3 py-2.5', style.edge)}>
+                <div className="flex items-start gap-2.5">
+                  <span className={cx('mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg', style.chip)}>
+                    <Icon size={15} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-[13.5px] font-semibold leading-6 text-qc-text" dir="auto">{item.title}</p>
+                      <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold tabular-nums', style.chip)}>{durationText(item.minutes)}</span>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-qc-faint">
+                      {item.from && (
+                        <span className="inline-flex items-center gap-1 tabular-nums" dir="ltr">
+                          <Clock size={11} />
+                          {item.from}{item.to && item.to !== item.from ? ` – ${item.to}` : ''}
+                        </span>
+                      )}
+                      <span>{style.label}</span>
+                      {item.apps?.map((app) => (
+                        <span key={app} className="rounded-md bg-qc-sunken px-1.5 py-px text-qc-muted" dir="auto">{app}</span>
+                      ))}
+                    </div>
+                    {item.detail && <p className="mt-1.5 text-[12.5px] leading-6 text-qc-muted" dir="auto">{item.detail}</p>}
+                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-qc-line/70">
+                      <div className={cx('h-full rounded-full', style.fill)} style={{ width: `${Math.max((item.minutes / longest) * 100, 3)}%` }} />
+                    </div>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+
+        {block.highlights?.length ? (
+          <ul className="flex flex-col gap-1.5 rounded-xl border border-qc-ok/25 bg-qc-ok/10 px-3 py-2.5">
+            {block.highlights.map((line, index) => (
+              <li key={index} className="flex items-start gap-2 text-[12.5px] leading-6 text-qc-text">
+                <CheckCircle2 size={14} className="mt-[5px] shrink-0 text-qc-ok" />
+                <span dir="auto">{line}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 const NOTE_STYLE = {
   info: { icon: Info, box: 'border-qc-primary/30 bg-qc-primary-soft text-qc-text', iconClass: 'text-qc-primary' },
   good: { icon: CheckCircle2, box: 'border-qc-ok/30 bg-qc-ok/10 text-qc-text', iconClass: 'text-qc-ok' },
@@ -185,6 +288,7 @@ export function AssistantBlocks({ blocks }: { blocks: unknown }) {
           {block.type === 'progress' && <Progress block={block} />}
           {block.type === 'bars' && <Bars block={block} />}
           {block.type === 'note' && <Note block={block} />}
+          {block.type === 'work' && <Work block={block} />}
         </section>
       ))}
     </div>

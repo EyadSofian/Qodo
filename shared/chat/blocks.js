@@ -1,6 +1,7 @@
 /**
  * Rich blocks in Qodo Assistant replies: stat cards, progress bars, a simple
- * bar chart and a coloured note.
+ * bar chart, a coloured note, and one person's day of work (`work`, from the
+ * employee brief: what they worked on, coloured by how it relates to the job).
  *
  * The agent writes them as a fenced block in its answer:
  *
@@ -63,6 +64,41 @@ function cleanDetails(details) {
     : null;
 }
 
+const WORK_KINDS = ['core', 'supporting', 'non_work', 'unclear'];
+const clock = (value) => (/^\d{1,2}:\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 5) : undefined);
+const minutes = (value) => {
+  const n = number(value);
+  return n === null || n < 0 ? null : Math.round(Math.min(n, 24 * 60));
+};
+
+/** One person's day: a summary, chips, the time split by kind, the activities and the highlights. No links, no images. */
+function cleanWork(block, title) {
+  const items = (Array.isArray(block.items) ? block.items : [])
+    .slice(0, 8)
+    .map((item) => {
+      const name = text(item?.title, 70);
+      const spent = minutes(item?.minutes);
+      if (!name || !spent) return null;
+      const apps = (Array.isArray(item?.apps) ? item.apps : []).map((app) => text(app, 24)).filter(Boolean).slice(0, 3);
+      return {
+        title: name,
+        minutes: spent,
+        kind: WORK_KINDS.includes(item?.kind) ? item.kind : 'unclear',
+        ...(clock(item?.from) ? { from: clock(item.from) } : {}),
+        ...(clock(item?.to) ? { to: clock(item.to) } : {}),
+        ...(text(item?.detail, 260) ? { detail: text(item.detail, 260) } : {}),
+        ...(apps.length ? { apps } : {}),
+      };
+    })
+    .filter(Boolean);
+  if (!items.length) return null;
+  const mix = WORK_KINDS.map((kind) => ({ kind, minutes: items.filter((item) => item.kind === kind).reduce((sum, item) => sum + item.minutes, 0) })).filter((part) => part.minutes > 0);
+  const summary = text(block.summary, 480);
+  const tags = (Array.isArray(block.tags) ? block.tags : []).map((tag) => text(tag, 40)).filter(Boolean).slice(0, 4);
+  const highlights = (Array.isArray(block.highlights) ? block.highlights : []).map((line) => text(line, 200)).filter(Boolean).slice(0, 3);
+  return { type: 'work', ...(title ? { title } : {}), ...(summary ? { summary } : {}), ...(tags.length ? { tags } : {}), mix, items, ...(highlights.length ? { highlights } : {}) };
+}
+
 function cleanBlock(block) {
   if (!block || typeof block !== 'object') return null;
   const title = text(block.title, 80) || undefined;
@@ -105,6 +141,7 @@ function cleanBlock(block) {
     const unit = text(block.unit, 12) || undefined;
     return items.length >= 2 ? { type: 'bars', ...(title ? { title } : {}), ...(unit ? { unit } : {}), items } : null;
   }
+  if (block.type === 'work') return cleanWork(block, title);
   if (block.type === 'note') {
     const body = text(block.text, 400);
     if (!body) return null;
@@ -145,7 +182,22 @@ export function blocksAsText(blocks) {
     if (block.type === 'progress') for (const item of block.items) lines.push(`• ${item.label}: ${item.value}%${item.caption ? ` — ${item.caption}` : ''}`);
     if (block.type === 'bars') for (const item of block.items) lines.push(`• ${item.label}: ${item.display ?? item.value}${block.unit && !item.display ? ` ${block.unit}` : ''}`);
     if (block.type === 'note') lines.push(block.text);
+    if (block.type === 'work') {
+      if (block.summary) lines.push(block.summary);
+      if (block.tags) lines.push(block.tags.join(' · '));
+      for (const item of block.items) lines.push(`• ${item.title}: ${durationText(item.minutes)}${item.from ? ` (${item.from}${item.to && item.to !== item.from ? `–${item.to}` : ''})` : ''}${item.detail ? ` — ${item.detail}` : ''}`);
+      for (const line of block.highlights ?? []) lines.push(`✓ ${line}`);
+    }
     lines.push('');
   }
   return lines.join('\n').trim();
+}
+
+/** «2 س 30 د», «45 د»: spaced, so the numbers and letters read right in Arabic. */
+export function durationText(total) {
+  const value = Math.round(Number(total) || 0);
+  const hours = Math.floor(value / 60);
+  const rest = value % 60;
+  if (!hours) return `${rest} د`;
+  return rest ? `${hours} س ${rest} د` : `${hours} س`;
 }

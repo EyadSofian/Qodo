@@ -3,7 +3,8 @@
  * brief for the owner, instantly and with no model:
  *
  *   1. BiBo first (the priority): the day BiBo already analysed — summary,
- *      score, active / focus / idle, what they worked on (a bar chart),
+ *      score, active / focus / idle, what they worked on (a coloured
+ *      `work` block: activities by kind, no links or screenshots),
  *      highlights and concerns.
  *   2. Then HR: in today or not (first punch), on leave, the month's late days
  *      and absences, leave left, leave coming up or waiting for approval.
@@ -19,7 +20,7 @@ import { findPeople } from './people.js';
 import { organizationState } from '../hrModule.js';
 import { organizationOf } from '../../shared/organization.js';
 import { employeeSnapshot, searchPeople } from '../hr/attendance.js';
-import { biboAiConfig, biboDay, biboPersonFor, biboScreenshots, biboTeam } from '../biboAi.js';
+import { biboAiConfig, biboDay, biboPersonFor, biboTeam } from '../biboAi.js';
 import { matchPeople } from '../../shared/personMatch.js';
 import { closingAmounts } from '../../shared/payrollClosing.js';
 import { PERMISSIONS, can } from '../../shared/permissions.js';
@@ -98,77 +99,18 @@ const pct = (value) => (Number.isFinite(Number(value)) ? `${Math.round(Number(va
 const clock = (value) => (value ? String(value).slice(0, 5) : null);
 const clip = (value, max) => (String(value).length > max ? `${String(value).slice(0, max - 1)}…` : String(value));
 
-const RELATION = { core: 'شغل أساسي', supporting: 'بيساعد في شغله', non_work: 'مش شغل', unclear: 'مش واضح' };
-
-/** What opens under a bar: BiBo's description, when, how it relates to the job, and the pages behind it. */
-/** Unix seconds of HH:MM on a Cairo day (Egypt's offset, summer time included). */
-export function cairoUnix(day, clockText = '00:00') {
-  const [year, month, date] = day.split('-').map(Number);
-  const [hours, minutes] = String(clockText).slice(0, 5).split(':').map(Number);
-  const asUtc = Date.UTC(year, month - 1, date, hours || 0, minutes || 0) / 1000;
-  const zone = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', timeZoneName: 'shortOffset' }).formatToParts(new Date(asUtc * 1000)).find((part) => part.type === 'timeZoneName')?.value ?? 'GMT+2';
-  const match = zone.match(/GMT([+-]\d+)(?::(\d+))?/);
-  const offset = match ? Number(match[1]) * 60 + Math.sign(Number(match[1])) * Number(match[2] || 0) : 120;
-  return asUtc - offset * 60;
-}
-
-const cairoClock = (unix) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(unix * 1000));
-const hostOf = (url) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return '';
-  }
-};
-
-/**
- * The screenshots that belong to one activity: first the shots BiBo took as a
- * page of this activity opened (same site as its evidence), then — only when
- * there are none — periodic shots from inside its time window, labelled as
- * such (a periodic shot shows whatever was on screen at that minute).
- */
-export function shotsFor(task, shots, day) {
-  if (!task.first || !shots?.length) return [];
-  const from = cairoUnix(day, task.first) - 60;
-  const to = cairoUnix(day, task.last || task.first) + 120;
-  const inWindow = shots.filter((shot) => shot.ts >= from && shot.ts <= to);
-  const hosts = new Set((task.evidence ?? []).map((item) => hostOf(item.url) || String(item.source || '').replace(/^www\./, '')).filter(Boolean));
-  const pages = inWindow.filter((shot) => shot.trigger === 'page' && hosts.has(hostOf(shot.page_url)));
-  if (pages.length) {
-    return spread(pages, 4).map((shot) => ({ url: shot.image_url, caption: `${cairoClock(shot.ts)} · ${clip(shot.page_title || hostOf(shot.page_url), 40)}` }));
-  }
-  const periodic = inWindow.filter((shot) => shot.trigger !== 'page');
-  return spread(periodic, 3).map((shot) => ({ url: shot.image_url, caption: `${cairoClock(shot.ts)} · لقطة دورية` }));
-}
-
-/** `count` items spread evenly over a list in time order — first, last and between — not the first few. */
-export function spread(list, count) {
-  if (list.length <= count) return list;
-  return Array.from({ length: count }, (_, index) => list[Math.round((index * (list.length - 1)) / (count - 1))]);
-}
-
-export function taskDetails(task, shots = [], day = null) {
-  const evidence = Array.isArray(task.evidence) ? task.evidence : [];
-  const apps = [...new Set(evidence.filter((item) => !item.url && item.kind === 'app').map((item) => item.source || item.title).filter(Boolean))].slice(0, 3);
-  const meta = [
-    task.first ? `من ${clock(task.first)} لـ ${clock(task.last) ?? clock(task.first)}` : null,
-    RELATION[task.relation] ?? null,
-    apps.length ? `برامج: ${apps.join('، ')}` : null,
-  ].filter(Boolean).join(' · ');
-  const links = evidence
-    .filter((item) => typeof item.url === 'string' && item.url.startsWith('https://'))
-    .sort((a, b) => Number(b.minutes || 0) - Number(a.minutes || 0))
-    .slice(0, 5)
-    .map((item) => ({ title: clip([item.title, item.source].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index).join(' — '), 78), url: item.url, ...(Number(item.minutes) ? { caption: `${Math.round(Number(item.minutes))}د` } : {}) }));
-  const images = day ? shotsFor(task, shots, day) : [];
-  return task.detail || meta || links.length || images.length
-    ? { ...(task.detail ? { text: clip(task.detail, 300) } : {}), ...(meta ? { meta } : {}), ...(links.length ? { links } : {}), ...(images.length ? { images } : {}) }
-    : undefined;
-}
-
 /* ── the two halves ───────────────────────────────────────────────── */
 
-function biboPart(day, shots = []) {
+/** An app worked in, by name: never a page, a link or a screen. */
+const appsOf = (task) => [...new Set((Array.isArray(task.evidence) ? task.evidence : []).filter((item) => !item.url && item.kind === 'app').map((item) => item.source || item.title).filter(Boolean))].slice(0, 3);
+
+/**
+ * BiBo's half: the headline above the cards, then one `work` block — the
+ * summary, what kind of day it was, the time split by how it relates to the
+ * job, each activity (when, what, in which app) and the highlights. What they
+ * worked on only: no links and no screenshots (the owner's call, 2026-12-09).
+ */
+function biboPart(day) {
   const lines = [];
   const blocks = [];
   if (!day) return { lines: ['• BiBo: مش موجود في BiBo (مفيش جهاز متتبَّع بالاسم أو الإيميل ده).'], blocks };
@@ -182,9 +124,8 @@ function biboPart(day, shots = []) {
     return { lines, blocks };
   }
   const window = metrics.first_activity ? ` · من ${clock(metrics.first_activity)} لـ ${clock(metrics.last_activity)}` : '';
-  // The headline sits above the cards (the chat draws them under the first paragraph); the summary follows them.
+  // The headline sits above the cards (the chat draws them under the first paragraph).
   const headline = `BiBo ${label}${day.final ? '' : ' (لحد دلوقتي)'}${window} — **${VERDICT[verdict] ?? verdict ?? ''}**`;
-  if (analysis?.summary) lines.push(clip(analysis.summary, 420));
   blocks.push({
     type: 'stats',
     items: [
@@ -194,19 +135,35 @@ function biboPart(day, shots = []) {
       { label: 'خمول', value: pct(metrics.idle_pct) },
     ],
   });
-  const tasks = (work?.tasks ?? []).filter((task) => Number(task.minutes) > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 7);
-  if (tasks.length >= 2) {
-    blocks.push({ type: 'bars', title: 'اشتغل على إيه (بالدقيقة) — اضغط على أي سطر للتفاصيل', items: tasks.map((task) => ({ label: clip(task.title, 34), value: Math.round(task.minutes), display: `${Math.round(task.minutes)}د`, details: taskDetails(task, shots, day.day) })) });
-  } else if (tasks.length === 1) {
-    lines.push(`• اشتغل على: ${tasks[0].title} (${Math.round(tasks[0].minutes)} دقيقة)`);
+  const tasks = (work?.tasks ?? []).filter((task) => Number(task.minutes) > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 6);
+  const tags = [
+    work?.match && MATCH[work.match] ? MATCH[work.match] : null,
+    day.behavior?.pattern && PATTERN[day.behavior.pattern] ? `نمط اليوم: ${PATTERN[day.behavior.pattern]}` : null,
+    metrics.core_hours ? `شغل أساسي ${hours(metrics.core_hours)}` : null,
+    metrics.non_work_hours >= 0.25 ? `مش شغل ${hours(metrics.non_work_hours)}` : null,
+  ].filter(Boolean);
+  const highlights = (analysis?.highlights ?? []).slice(0, 3).map((item) => clip(item, 190));
+  if (tasks.length) {
+    blocks.push({
+      type: 'work',
+      title: label === 'النهارده' ? 'اشتغل على إيه النهارده' : `اشتغل على إيه يوم ${label}`,
+      ...(analysis?.summary ? { summary: clip(analysis.summary, 470) } : {}),
+      tags,
+      items: tasks.map((task) => ({
+        title: clip(task.title, 68),
+        minutes: Math.round(task.minutes),
+        kind: task.relation,
+        ...(task.first ? { from: clock(task.first), to: clock(task.last) ?? clock(task.first) } : {}),
+        ...(task.detail ? { detail: clip(task.detail, 250) } : {}),
+        apps: appsOf(task),
+      })),
+      highlights,
+    });
+  } else {
+    if (analysis?.summary) lines.push(clip(analysis.summary, 420));
+    if (tags.length) lines.push(`• ${tags.join(' · ')}`);
+    for (const item of highlights) lines.push(`• ${item}`);
   }
-  const facts = [];
-  if (metrics.core_hours) facts.push(`شغل أساسي ${hours(metrics.core_hours)}`);
-  if (metrics.non_work_hours >= 0.25) facts.push(`مش شغل ${hours(metrics.non_work_hours)}`);
-  if (work?.match && MATCH[work.match]) facts.push(MATCH[work.match]);
-  if (day.behavior?.pattern && PATTERN[day.behavior.pattern]) facts.push(`نمط اليوم: ${PATTERN[day.behavior.pattern]}`);
-  if (facts.length) lines.push(`• ${facts.join(' · ')}`);
-  for (const item of (analysis?.highlights ?? []).slice(0, 2)) lines.push(`• ${clip(item, 160)}`);
   const concerns = (analysis?.concerns ?? []).slice(0, 2);
   if (concerns.length) blocks.push({ type: 'note', tone: 'warning', text: clip(concerns.join(' — '), 380) });
   else if (VERDICT_TONE[verdict] === 'bad') blocks.push({ type: 'note', tone: 'bad', text: `درجة اليوم ${VERDICT[verdict]}.` });
@@ -318,13 +275,7 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
           const who = await bibo.personFor({ email: person?.email, names: person ? [person.name, intent.raw] : [intent.raw] });
           if (who?.ambiguous) return { who: null, day: null, ambiguous: who.ambiguous };
           if (!who) return { who: null, day: null };
-          // The day's analysis and its screenshots (BiBo backend, signed links) together.
-          const dayText = date ?? wallClock().day;
-          const [day, shots] = await Promise.all([
-            bibo.day(who.user_id, { date }),
-            (bibo.screenshots ?? biboScreenshots)(who.user_id, { from: cairoUnix(dayText, '00:00'), to: cairoUnix(dayText, '23:59') + 59 }).catch(() => []),
-          ]);
-          return { who, day, shots };
+          return { who, day: await bibo.day(who.user_id, { date }) };
         })().catch((error) => {
           log.warn?.('[agent] BiBo brief failed —', error?.message);
           return { error: true };
@@ -377,7 +328,7 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
     ? { lines: ['• BiBo مش متوصّل هنا.'], blocks: [] }
     : biboResult.error
       ? { lines: ['• BiBo مش بيرد دلوقتي — جرّب كمان شوية.'], blocks: [] }
-      : biboPart(biboResult.day, biboResult.shots ?? []);
+      : biboPart(biboResult.day);
   const hrHalf = hrPart(hrSnapshot);
   // Paragraph 1 (name, BiBo headline) → the cards and the chart → the summary and points → attendance and leave.
   const first = [head, biboHalf.headline ?? biboHalf.lines.shift()].filter(Boolean).join('\n');
