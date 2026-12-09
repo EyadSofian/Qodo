@@ -4,6 +4,7 @@ import { requireAuth } from '../auth.js';
 import { PERMISSIONS, can } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
 import { subscribeToNotifications } from '../notificationStream.js';
+import { notificationSettings, setNotificationPrefs } from '../notificationPrefs.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -32,6 +33,15 @@ router.get('/stream', (req, res) => {
     clearInterval(heartbeat);
     unsubscribe();
   });
+});
+
+/** The person's choices per kind of notification, and Qodo Assistant's switches. */
+router.get('/preferences', async (req, res) => {
+  res.json(await notificationSettings(req.user));
+});
+router.put('/preferences', async (req, res) => {
+  await setNotificationPrefs(req.user, req.body ?? {});
+  res.json(await notificationSettings(req.user));
 });
 
 router.get('/', async (req, res) => {

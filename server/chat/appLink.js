@@ -18,8 +18,8 @@ import express, { Router } from 'express';
 import { APP_BRIDGE_AUDIENCE, signBridgeRequest } from './bridge.js';
 import { agentLinkConfig } from './agentLink.js';
 
-const OPERATIONS = new Set(['leave', 'leave.request', 'attendance', 'tasks', 'task.action', 'reminders', 'reminders.set']);
-const WRITES = new Set(['leave.request', 'task.action', 'reminders.set']);
+const OPERATIONS = new Set(['leave', 'leave.request', 'attendance', 'tasks', 'task.action', 'reminders', 'reminders.set', 'notifications', 'notifications.set']);
+const WRITES = new Set(['leave.request', 'task.action', 'reminders.set', 'notifications.set']);
 
 export function createAppLink({ chat, config = agentLinkConfig(), fetchImpl = globalThis.fetch, log = console } = {}) {
   const router = Router();

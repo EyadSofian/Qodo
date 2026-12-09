@@ -175,6 +175,7 @@ export interface Capabilities {
   ai: { enabled: boolean; provider?: string; model?: string; features: string[] };
   /** Voice messages to Qodo Assistant (transcribed on the server). */
   voice?: boolean;
+  watch?: boolean;
   push: { configured: boolean; publicKey: string | null; managedByHost?: boolean };
   taskSystem: string;
   limits: {

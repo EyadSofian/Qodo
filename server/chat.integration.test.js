@@ -545,6 +545,54 @@ describe('Qodo Chat — tasks and the assistant', { skip: SKIP }, () => {
     chat.setTranscriber(null);
   });
 
+  test('a voice note in a group is the recording itself; its words follow when the host can transcribe', async () => {
+    const room = (await call(people.sara, 'POST', '/conversations', { kind: 'group', title: 'Voice', memberIds: [people.omar.id] })).body.conversation;
+    const note = (person, audio, headers = {}) =>
+      call(person, 'POST', `/conversations/${room.id}/voice`, undefined, { raw: audio, headers: { 'Content-Type': 'audio/webm;codecs=opus', 'X-Voice-Seconds': '12', ...headers } });
+    const audio = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(400, 7)]);
+
+    chat.setTranscriber(null);
+    const sent = await note(people.sara, audio);
+    assert.equal(sent.status, 201);
+    const message = sent.body.message;
+    assert.equal(message.body, '');
+    assert.deepEqual(message.meta.voice, { seconds: 12 });
+    assert.equal(message.files.length, 1);
+    assert.equal(message.files[0].mime, 'audio/webm');
+    // Omar plays the same bytes back.
+    const played = await call(people.omar, 'GET', `/files/${message.files[0].id}`);
+    assert.equal(played.status, 200);
+    assert.equal(Buffer.compare(played.body, audio), 0);
+    // Not a member, not a format, not a recording: refused.
+    assert.equal((await note(people.nour, audio)).status, 404);
+    assert.equal((await note(people.sara, audio, { 'Content-Type': 'text/html' })).body.error, 'unsupported_audio');
+    assert.equal((await note(people.sara, Buffer.from('x'))).body.error, 'empty_recording');
+
+    // With a transcriber, the words arrive on the same message a moment later.
+    chat.setTranscriber(async () => ({ text: 'يا عمر محتاجين التقرير النهارده' }));
+    const heard = await note(people.sara, audio, { 'X-Voice-Seconds': '4' });
+    await settle(300);
+    const page = await call(people.omar, 'GET', `/conversations/${room.id}/messages`);
+    const stored = page.body.messages.find((entry) => entry.id === heard.body.message.id);
+    assert.deepEqual(stored.meta.voice, { seconds: 4, transcript: 'يا عمر محتاجين التقرير النهارده' });
+    chat.setTranscriber(null);
+  });
+
+  test('«seen by»: the sender, and in a group its moderators and the admins, for any message', async () => {
+    const room = (await call(people.sara, 'POST', '/conversations', { kind: 'group', title: 'Seen', memberIds: [people.omar.id, people.nour.id, people.admin.id] })).body.conversation;
+    const sent = (await call(people.omar, 'POST', `/conversations/${room.id}/messages`, { body: 'hello' })).body.message;
+    await call(people.nour, 'POST', `/conversations/${room.id}/read`, { seq: sent.seq });
+    const info = (who) => call(who, 'GET', `/conversations/${room.id}/messages/${sent.id}/info`);
+    const own = await info(people.omar);
+    assert.deepEqual(own.body.readBy, [people.nour.id]);
+    const asOwner = await info(people.sara);
+    assert.equal(asOwner.status, 200, 'the group owner sees it');
+    assert.ok(!asOwner.body.readBy.includes(people.omar.id) && !asOwner.body.pending.includes(people.omar.id), 'the sender is not counted');
+    assert.equal((await info(people.admin)).status, 200, 'a workspace admin sees it');
+    // A plain member does not.
+    assert.equal((await info(people.nour)).status, 403);
+  });
+
   test('a chat-only task can be completed by its assignee from the card', async () => {
     const saved = adapter.createTask;
     adapter.createTask = async () => null;
@@ -559,6 +607,89 @@ describe('Qodo Chat — tasks and the assistant', { skip: SKIP }, () => {
     } finally {
       adapter.createTask = saved;
     }
+  });
+});
+
+describe('Qodo Chat — Mosaed in the background', { skip: SKIP }, () => {
+  const assistantThread = async (person) => {
+    const conversation = (await call(person, 'GET', '/bootstrap')).body.conversations.find((entry) => entry.kind === 'assistant');
+    return (await call(person, 'GET', `/conversations/${conversation.id}/messages`)).body.messages;
+  };
+  const detected = [];
+  const host = {
+    async detectTask(sender, input) {
+      detected.push({ sender: sender.id, text: input.text, members: input.members.map((member) => member.id) });
+      const omar = input.members.find((member) => member.name === 'Omar');
+      return /التقرير/.test(input.text) ? { task: true, title: 'تقرير المبيعات', assigneeIds: [omar.id], dueDate: '2026-12-10', priority: 'normal', why: 'فيها ميعاد تسليم' } : null;
+    },
+    async awayOf(_asker, peer) {
+      return peer.id === people.hana.id ? { until: '2026-12-12', half: false } : null;
+    },
+    async allowed(_sender, list) {
+      return new Set(list.filter((person) => person.id !== people.nour.id).map((person) => person.id));
+    },
+  };
+  let room;
+
+  before(async () => {
+    if (SKIP) return;
+    chat.setWatch(host);
+    room = (await call(people.sara, 'POST', '/conversations', { kind: 'group', title: 'Sales', memberIds: [people.omar.id, people.nour.id] })).body.conversation;
+    await call(people.sara, 'PATCH', `/conversations/${room.id}/members/${people.nour.id}`, { role: 'admin' });
+  });
+  after(() => chat?.setWatch(null));
+
+  test('work said in a group reaches the person it is for and the management, as a proposal; chit-chat and the sender do not', async () => {
+    await call(people.sara, 'POST', `/conversations/${room.id}/messages`, { body: 'صباح الخير يا جماعة' });
+    await call(people.sara, 'POST', `/conversations/${room.id}/messages`, { body: 'يا عمر محتاجين التقرير قبل بكرة الساعة ٢' });
+    await settle(400);
+    assert.equal(detected.length, 1, 'only the message with work words is read by the model');
+    assert.ok(detected[0].members.includes(people.omar.id));
+    const forOmar = (await assistantThread(people.omar)).find((entry) => entry.meta.groupAlert);
+    assert.equal(forOmar.meta.template, 'proposal');
+    assert.equal(forOmar.meta.proposal.title, 'تقرير المبيعات');
+    assert.deepEqual(forOmar.meta.proposal.assigneeIds, [people.omar.id]);
+    assert.match(forOmar.meta.proposal.note, /شكلها مهمة عليك/);
+    assert.equal(forOmar.meta.groupAlert.conversationId, room.id);
+    assert.ok((await assistantThread(people.admin)).some((entry) => entry.meta.groupAlert), 'a workspace admin hears of it');
+    assert.ok(!(await assistantThread(people.nour)).some((entry) => entry.meta.groupAlert), 'a moderator who turned group alerts off does not');
+    assert.ok(!(await assistantThread(people.sara)).some((entry) => entry.meta.groupAlert), 'the sender is not told about their own message');
+  });
+
+  test('@مساعد in a group: the message goes to the asker’s own Mosaed chat, and the group only hears it was taken', async () => {
+    const body = `<@qodo-chat-assistant> اعمل دي مهمة لعمر: تحديث شيت العملاء`;
+    await call(people.sara, 'POST', `/conversations/${room.id}/messages`, { body });
+    await settle(400);
+    const mine = (await assistantThread(people.sara)).find((entry) => entry.meta.about?.conversationId === room.id);
+    assert.ok(mine, 'the request is in Sara’s own Mosaed chat');
+    assert.equal(mine.senderId, people.sara.id);
+    assert.match(mine.body, /من «Sales» — أنا كتبت:/);
+    assert.match(mine.body, /اعمل دي مهمة لعمر: تحديث شيت العملاء/);
+    const groupPage = (await call(people.omar, 'GET', `/conversations/${room.id}/messages`)).body.messages;
+    assert.ok(groupPage.some((entry) => entry.senderId === ASSISTANT_ID && /بعتلك التفاصيل على الخاص/.test(entry.body)));
+  });
+
+  test('«اسأل مساعد» on any message sends it with what came before; outsiders cannot', async () => {
+    const target = (await call(people.omar, 'POST', `/conversations/${room.id}/messages`, { body: 'الحملة الجديدة محتاجة تصميمين' })).body.message;
+    const asked = await call(people.nour, 'POST', `/conversations/${room.id}/messages/${target.id}/ask`, {});
+    assert.equal(asked.status, 200);
+    const request = (await assistantThread(people.nour)).find((entry) => entry.id === asked.body.messageId);
+    assert.match(request.body, /Omar كتب:\n«الحملة الجديدة محتاجة تصميمين»/);
+    assert.match(request.body, /اللي قبلها:/);
+    assert.equal((await call(people.hana, 'POST', `/conversations/${room.id}/messages/${target.id}/ask`, {})).status, 404);
+  });
+
+  test('writing to someone on leave today: one line for both, once a day', async () => {
+    const direct = (await call(people.omar, 'POST', '/conversations/direct', { userId: people.hana.id })).body.conversation;
+    await call(people.omar, 'POST', `/conversations/${direct.id}/messages`, { body: 'يا هنا محتاج الملف' });
+    await call(people.omar, 'POST', `/conversations/${direct.id}/messages`, { body: 'لو فاضية' });
+    await settle(300);
+    const page = (await call(people.hana, 'GET', `/conversations/${direct.id}/messages`)).body.messages;
+    const notices = page.filter((entry) => entry.kind === 'system' && entry.meta.event === 'away');
+    assert.equal(notices.length, 1);
+    assert.deepEqual(notices[0].meta.targetIds, [people.hana.id]);
+    assert.deepEqual(notices[0].meta.away, { until: '2026-12-12', half: false });
+    assert.equal(detected.some((entry) => /الملف/.test(entry.text)), false, 'direct chats are never read for work');
   });
 });
 

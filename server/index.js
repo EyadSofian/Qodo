@@ -14,6 +14,7 @@ import { createChatAgentHandler } from './agent/chatAgent.js';
 import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
 import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
+import { chatWatchHost } from './agent/groupWatch.js';
 import { startDailyCheckins } from './agent/checkins.js';
 import { createAppBridgeRouter } from './routes/appBridge.js';
 import { odooTimeOff } from './hr/odooTimeOff.js';
@@ -251,6 +252,8 @@ chatAgent = createChatAgentHandler({ chat, app });
 chat.setAssistantHandler(chatAgent);
 // Voice messages to Qodo Assistant (here and, through the bridge, in the standalone chat).
 if (transcriptionConfig().enabled) chat.setTranscriber((_user, audio, mimeType) => transcribeAudio(audio, mimeType));
+// Mosaed in the background of chats here (@مساعد, group work, «on leave today»); CHAT_WATCH=off turns it off.
+if (process.env.CHAT_WATCH !== 'off') chat.setWatch(chatWatchHost());
 // AGENT_AUDIT=on: production calls every read tool and endpoint once and logs what fails.
 scheduleAgentAudit({ chat, app });
 startDailyCheckins({ chat });

@@ -43,6 +43,8 @@ import { chatUser } from '../chat/adapters/qodo.js';
 import { CHAT_BRIDGE_AUDIENCE, signBridgeRequest } from '../chat/bridge.js';
 import { agentConfig, createChatModel, liteConfig } from './model.js';
 import { playbookFor } from './playbooks.js';
+import { biboAiConfig, biboDay, biboPersonFor } from '../biboAi.js';
+import { assistantAllows } from '../notificationPrefs.js';
 
 export const COLLECTION = 'agentCheckins';
 const TIMEZONE = process.env.DIGEST_TIMEZONE || 'Africa/Cairo';
@@ -270,6 +272,58 @@ export async function openTasksFor(user, day, limit = 6) {
     }));
 }
 
+/** Tasks of theirs finished today (Cairo), newest first. */
+export async function doneTodayFor(user, day, limit = 5) {
+  const tasks = await find(
+    'tasks',
+    (task) =>
+      organizationOf(task) === organizationOf(user) &&
+      isAssignee(user, task) &&
+      !task.deletedAt &&
+      task.completedAt &&
+      wallClock(new Date(task.completedAt)).day === day
+  );
+  return tasks
+    .sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt)))
+    .slice(0, limit)
+    .map((task) => ({ id: task.id, number: task.number ?? null, title: task.title }));
+}
+
+/**
+ * Their own day in BiBo, for the end-of-day summary: a few facts for the
+ * message (top activities and their time) and the «what you worked on» card.
+ * Never the score's verdict or the concerns — those are the manager's.
+ */
+export async function biboDayFor(user, day, { deps = {} } = {}) {
+  if (!(deps.config ?? biboAiConfig)().enabled) return null;
+  const who = await (deps.personFor ?? biboPersonFor)({ email: user.email, names: [user.name] });
+  if (!who || who.ambiguous || !who.user_id) return null;
+  const today = await (deps.day ?? biboDay)(who.user_id, day === wallClock().day ? {} : { date: day });
+  const metrics = today?.metrics ?? {};
+  if (!today || !metrics.active_hours || metrics.verdict === 'insufficient_data') return null;
+  const tasks = (today.work?.tasks ?? []).filter((task) => Number(task.minutes) > 0).sort((a, b) => b.minutes - a.minutes);
+  if (!tasks.length) return null;
+  const facts = {
+    activeHours: Math.round(Number(metrics.active_hours) * 10) / 10,
+    top: tasks.slice(0, 3).map((task) => ({ title: task.title, minutes: Math.round(task.minutes) })),
+  };
+  const block = {
+    type: 'work',
+    title: 'يومك في BiBo',
+    ...(today.analysis?.summary ? { summary: String(today.analysis.summary).slice(0, 470) } : {}),
+    tags: [`ساعات نشاط ${facts.activeHours} س`],
+    items: tasks.slice(0, 6).map((task) => ({
+      title: String(task.title).slice(0, 68),
+      minutes: Math.round(task.minutes),
+      kind: task.relation,
+      ...(task.first ? { from: String(task.first).slice(0, 5), to: String(task.last || task.first).slice(0, 5) } : {}),
+      ...(task.detail ? { detail: String(task.detail).slice(0, 250) } : {}),
+    })),
+    highlights: (today.analysis?.highlights ?? []).slice(0, 2).map((line) => String(line).slice(0, 190)),
+  };
+  return { facts, blocks: [block] };
+}
+
 const itemForModel = (item) => ({
   id: item.id,
   title: item.title,
@@ -289,22 +343,25 @@ const COMPOSER_RULES = `You write ONE chat message from Qodo — Engosoft's inte
 
 Style
 - Egyptian Arabic, warm and natural, like a helpful colleague — not a bot, not a manager.
-- Plain text: no markdown, no asterisks, no headings. "•" for a short list. 2 to 6 short lines. At most one emoji.
+- Plain text: no markdown, no asterisks, no headings. "•" for a short list. Short lines. At most one emoji.
 - Use their first name.
-- Never mention arrival time, punctuality, lateness or attendance. Never invent tasks, names or numbers.
+- Never judge arrival time: never say late, early or on time, never mention punctuality or attendance records. Never invent tasks, names or numbers.
 
-Morning
-- Greet them and ask how they are.
-- Ask what they plan to work on today, phrased for their kind of work ("askFor").
+Morning (3 to 8 short lines)
+- Start with «أهلاً بيك يا <first name>» (or «أهلاً بيكي» for a woman when the name makes it obvious) and ask how they are.
+- If "punchTime" is given, say once, neutrally, that their fingerprint was recorded at that time («بصمتك اتسجّلت 9:05»).
+- If "openTasks" has items, list up to 4 by name as «النهارده عندك:» (overdue first, saying «متأخرة»; then due today, saying «النهارده»; then the rest with their date). If it is empty, say there is nothing open on them in Qodo.
 - If "carriedOver" has items, mention up to 3 by name and ask if they are continuing them today; for ongoing work mention where it reached.
-- Else if "openTasks" has items, remind them of up to 3 (overdue first, then due today) and ask whether they are on today's list.
+- Ask what they plan to work on today, phrased for their kind of work ("askFor").
 - Say you'll note their plan and check in with them at the end of the day.
-- If "firstTime" is true, add one light line: every working day you'll ask about the plan in the morning and how it went at the end of the day, to keep their work organised and easy to follow.
+- If "firstTime" is true, add one light line: every working day you'll greet them after they clock in and send a summary of their day at the end of it.
 
-Evening
-- Ask how their day went.
-- If "plan" has items, list them briefly ("•") and ask for a quick update on each: done, still in progress (and how far), or stuck. For ongoing / multi-day work ask how far it moved and what is next — never imply it should be finished.
-- If there is no plan, ask what they got done today and what is still in progress.
+Evening (the end-of-day summary, 4 to 10 short lines)
+- Open with «مساء الخير يا <first name>» and one line that this is their day's summary.
+- If "bibo" is given: one or two lines on what they worked on today from it — the top 2 or 3 activities by name with their time (e.g. «اشتغلت أكتر على تطوير صفحة الدفع (2 س) ومراجعة الكود (45 د)»). Never comment on scores, focus or idle time.
+- If "doneToday" has items: «خلّصت النهارده:» and list up to 3.
+- If "openTasks" has items: «لسه مفتوح عليك:» up to 3, overdue first (say «متأخرة»), as a gentle reminder.
+- If "plan" has items, ask for a quick update on each: done, still in progress (and how far), or stuck. For ongoing / multi-day work ask how far it moved and what is next — never imply it should be finished. If there is no plan, ask what they got done and what is still in progress.
 - Say they can answer in one message.
 
 Output only the message text.`;
@@ -333,9 +390,21 @@ export function toChatText(text, limit = 7800, { keepBold = false } = {}) {
 export function fallbackMessage(kind, context) {
   const name = context.person.firstName;
   if (kind === 'morning') {
-    return `صباح الخير يا ${name} ☀️\nأخبارك إيه النهارده؟\nقولّي ناوي تشتغل على إيه النهارده، وأنا هسجّلهولك وأسألك عليه آخر اليوم.`;
+    const tasks = (context.openTasks ?? []).slice(0, 4).map((task) => `• ${task.title}${task.overdue ? ' (متأخرة)' : task.dueToday ? ' (النهارده)' : ''}`).join('\n');
+    return [
+      `أهلاً بيك يا ${name} ☀️ أخبارك إيه؟`,
+      context.punchTime ? `بصمتك اتسجّلت ${context.punchTime}.` : '',
+      tasks ? `النهارده عندك:\n${tasks}` : '',
+      'قولّي ناوي تشتغل على إيه النهارده، وأنا هسجّلهولك وأسألك عليه آخر اليوم.',
+    ].filter(Boolean).join('\n');
   }
   const plan = (context.plan ?? []).map((item) => `• ${item.title}`).join('\n');
+  const done = (context.doneToday ?? []).slice(0, 3).map((task) => `• ${task.title}`).join('\n');
+  const open = (context.openTasks ?? []).slice(0, 3).map((task) => `• ${task.title}${task.overdue ? ' (متأخرة)' : ''}`).join('\n');
+  const summary = [done ? `خلّصت النهارده:\n${done}` : '', open ? `لسه مفتوح عليك:\n${open}` : ''].filter(Boolean).join('\n');
+  if (summary) {
+    return `مساء الخير يا ${name} — ده ملخص يومك:\n${summary}\n${plan ? `وطمّني على خطة النهارده:\n${plan}` : 'قولّي إيه اللي خلص وإيه اللي لسه شغال عليه.'}`;
+  }
   return plan
     ? `مساء الخير يا ${name}\nيومك كان عامل إيه؟ طمّني على اللي كان في خطة النهارده:\n${plan}\nخلص، لسه شغال عليه ووصل لفين، ولا فيه حاجة واقفة؟ ممكن ترد في رسالة واحدة.`
     : `مساء الخير يا ${name}\nيومك كان عامل إيه؟ قولّي إيه اللي خلص النهارده، وإيه اللي لسه شغال عليه ووصل لفين.`;
@@ -447,6 +516,7 @@ export function createCheckinEngine({ chat, config = checkinConfig(), log = cons
         weekday: now.weekday,
         work: playbook.label,
         askFor: playbook.plan,
+        punchTime: punch.first ? String(punch.first).slice(0, 5) : null,
         openTasks,
         carriedOver: carried.items.map(itemForModel),
         firstTime: !prefs.introducedAt,
@@ -474,13 +544,22 @@ export function createCheckinEngine({ chat, config = checkinConfig(), log = cons
     try {
       const playbook = playbookFor(user);
       const plan = (claimed.plan ?? []).filter((item) => item.status !== 'dropped');
+      // The day as Qodo and BiBo saw it: tasks finished today, what is still open, and BiBo's own analysis.
+      const [openTasks, doneToday, bibo] = await Promise.all([
+        openTasksFor(user, now.day, 5),
+        doneTodayFor(user, now.day),
+        (deps.biboDay ?? biboDayFor)(user, now.day).catch(() => null),
+      ]);
       const body = await write('evening', user, {
         person: personContext(user),
         work: playbook.label,
         askFor: playbook.evening,
         plan: plan.map(itemForModel),
+        openTasks,
+        doneToday,
+        ...(bibo?.facts ? { bibo: bibo.facts } : {}),
       });
-      const sent = await deliver(user, body, { checkin: 'evening', day: now.day });
+      const sent = await deliver(user, body, { checkin: 'evening', day: now.day, ...(bibo?.blocks?.length ? { blocks: bibo.blocks } : {}) });
       await mutate(doc.id, () => ({
         state: 'awaiting_update',
         conversationId: sent.conversationId,
@@ -523,6 +602,11 @@ export function createCheckinEngine({ chat, config = checkinConfig(), log = cons
       const existing = await unstick(await getDay(user.id, now.day));
       if (existing && existing.state !== 'morning_failed') continue;
       if ((await getPrefs(user.id)).enabled === false) continue;
+      // Turned the morning message off (Settings → notifications): the day is still kept, so the evening summary comes.
+      if (!(await (deps.allows ?? assistantAllows)(user.id, 'morning'))) {
+        if (!existing) await ensureDay(user, now.day, { employeeCode: punch.code, firstPunch: punch.first, state: 'awaiting_plan' });
+        continue;
+      }
       if (await morning(user, punch, now)) sent.morning += 1;
     }
 
@@ -539,6 +623,7 @@ export function createCheckinEngine({ chat, config = checkinConfig(), log = cons
         if (prefs.enabled === false) continue;
         const person = doc.employeeCode ? byCode.get(comparableCode(doc.employeeCode)) : null;
         if (!eveningDue({ doc, person, prefs, now: now.minutes, config })) continue;
+        if (!(await (deps.allows ?? assistantAllows)(userId, 'evening'))) continue;
         if (await evening(user, doc, now)) sent.evening += 1;
       }
     }

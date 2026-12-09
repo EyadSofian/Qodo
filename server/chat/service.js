@@ -320,6 +320,8 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
         canCreateTasks: Boolean(user.canCreateTasks ?? true),
         ai: hooks.ai?.status?.() ?? { enabled: false },
         voice: Boolean(hooks.voiceEnabled?.()),
+        // Mosaed in the background: «اسأل مساعد» on messages and @مساعد in rooms.
+        watch: Boolean(hooks.watchEnabled?.()),
         push: adapter.pushInfo?.() ?? { configured: false, publicKey: null },
         taskSystem: adapter.taskSystemName ?? 'chat',
         limits: CHAT_LIMITS,
@@ -661,6 +663,25 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     });
     await announceSystem(user, conversation.id);
     return conversationFor(user, conversation.id);
+  }
+
+  /**
+   * A system line said by the assistant (someone is on leave today), once per
+   * conversation and `onceKey`: never counted as unread, never rung.
+   */
+  async function postNotice(user, conversationId, meta, onceKey) {
+    const row = await db.transaction(async (tx) => {
+      const conversation = await loadConversation(user, conversationId, tx, { forUpdate: true });
+      if (onceKey) {
+        const seen = await tx.row(`SELECT id FROM ${S}.messages WHERE conversation_id = $1 AND kind = 'system' AND meta->>'once' = $2 LIMIT 1`, [conversation.id, onceKey]);
+        if (seen) return null;
+      }
+      return systemMessage(tx, conversation, ASSISTANT_ID, { ...meta, ...(onceKey ? { once: onceKey } : {}) });
+    });
+    if (!row) return null;
+    const [message] = await hydrate([row], user);
+    realtime.publish(await activeMemberIds(conversationId), 'message.created', { conversationId, message }, { ref: { messageId: row.id } });
+    return message;
   }
 
   /** After a membership change: everybody inside sees the system line and the new roster. */
@@ -1070,6 +1091,19 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     return message;
   }
 
+  /**
+   * Adds fields to a message's meta from the server side (a voice note's
+   * transcript, once it is ready) and tells the room. Never from a request.
+   */
+  async function patchMessageMeta(messageId, patch, viewer) {
+    const updated = await db.row(`UPDATE ${S}.messages SET meta = meta || $2::jsonb WHERE id = $1 AND deleted_at IS NULL RETURNING *`, [messageId, JSON.stringify(patch)]);
+    if (!updated) return null;
+    const [message] = await hydrate([updated], viewer);
+    const members = await activeMemberIds(updated.conversation_id);
+    realtime.publish(members, 'message.updated', { conversationId: updated.conversation_id, message }, { ref: { messageId: message.id } });
+    return message;
+  }
+
   async function editMessage(user, conversationId, messageId, input) {
     const { conversation } = await readable(user, conversationId);
     const found = await db.row(`SELECT * FROM ${S}.messages WHERE id = $1 AND conversation_id = $2`, [messageId, conversation.id]);
@@ -1314,8 +1348,13 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     const detail = await conversationDetail(user, conversationId);
     const found = await db.row(`SELECT * FROM ${S}.messages WHERE id = $1 AND conversation_id = $2`, [messageId, conversationId]);
     if (!found) fail('not_found', 404);
-    if (found.sender_id !== user.id) fail('forbidden', 403);
-    const others = detail.members.filter((entry) => entry.userId !== user.id);
+    // The sender sees who read their message; in a group or channel, so do its
+    // moderators and the workspace's admins, for any message.
+    const mine = found.sender_id === user.id;
+    const room = detail.conversation?.kind === 'group' || detail.conversation?.kind === 'channel';
+    const moderator = detail.members.some((entry) => entry.userId === user.id && (entry.role === 'owner' || entry.role === 'admin'));
+    if (!mine && !(room && (user.isAdmin || moderator))) fail('forbidden', 403);
+    const others = detail.members.filter((entry) => entry.userId !== found.sender_id);
     return {
       readBy: others.filter((entry) => entry.lastReadSeq !== null && entry.lastReadSeq >= found.seq).map((entry) => entry.userId),
       deliveredTo: others
@@ -1420,6 +1459,8 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     updateMyMembership,
     listMessages,
     sendMessage,
+    patchMessageMeta,
+    postNotice,
     editMessage,
     deleteMessage,
     toggleReaction,

@@ -52,7 +52,7 @@ after(() => {
   fs.rmSync(dataDirectory, { recursive: true, force: true });
 });
 
-function engineWith({ punches, config = {}, compose } = {}) {
+function engineWith({ punches, config = {}, compose, extra = {} } = {}) {
   const sent = [];
   const composed = [];
   const engine = createCheckinEngine({
@@ -71,6 +71,7 @@ function engineWith({ punches, config = {}, compose } = {}) {
         sent.push({ userId: user.id, body, meta });
         return { conversationId: `conv-${user.id}`, messageId: `m${sent.length}` };
       },
+      ...extra,
     },
   });
   return { engine, sent, composed };
@@ -239,10 +240,52 @@ test('a failed delivery is retried, and the writer falling over still sends the 
   fail = false;
   now = at('2026-12-09', '09:07');
   assert.equal((await engine.tick()).morning, 1);
-  assert.match(delivered[0], /صباح الخير يا عمر/);
+  assert.match(delivered[0], /أهلاً بيك يا عمر ☀️ أخبارك إيه؟\nبصمتك اتسجّلت 09:00\./);
 });
 
 /* ── managers ──────────────────────────────────────────────────── */
+
+test('morning: the punch time and the open tasks; evening: the day’s summary from BiBo and the tasks, with the BiBo card', async () => {
+  const day = '2026-12-14';
+  await store.create('tasks', { id: 't-late', title: 'عرض سعر شركة النور', assigneeIds: ['u-omar'], assigneeId: 'u-omar', department: 'sales', stage: 'quotation', dueDate: '2026-12-10' });
+  await store.create('tasks', { id: 't-done', title: 'متابعة عميل المعادي', assigneeIds: ['u-omar'], assigneeId: 'u-omar', department: 'sales', stage: 'won', completedAt: at(day, '13:00').toISOString() });
+  const punches = () => ({ day, people: [{ code: '301', first: '09:05:10', last: null, inOffice: true }] });
+  const bibo = { facts: { activeHours: 6.2, top: [{ title: 'مكالمات العملاء', minutes: 140 }] }, blocks: [{ type: 'work', items: [{ title: 'مكالمات العملاء', minutes: 140, kind: 'core' }] }] };
+  const { engine, sent, composed } = engineWith({ punches, extra: { biboDay: async () => bibo } });
+  now = at(day, '09:11');
+  assert.equal((await engine.tick()).morning, 1);
+  const morning = composed.find((entry) => entry.kind === 'morning' && entry.context.person.firstName === 'عمر');
+  assert.equal(morning.context.punchTime, '09:05');
+  assert.equal(morning.context.openTasks[0].title, 'عرض سعر شركة النور');
+  assert.equal(morning.context.openTasks[0].overdue, true);
+  now = at(day, '17:20'); // Omar chose 17:15 for his evening (above)
+  assert.equal((await engine.tick()).evening, 1);
+  const evening = composed.find((entry) => entry.kind === 'evening' && entry.context.person.firstName === 'عمر');
+  assert.deepEqual(evening.context.doneToday.map((task) => task.title), ['متابعة عميل المعادي']);
+  assert.deepEqual(evening.context.openTasks.map((task) => task.title), ['عرض سعر شركة النور']);
+  assert.deepEqual(evening.context.bibo, bibo.facts);
+  assert.deepEqual(sent.at(-1).meta, { checkin: 'evening', day, blocks: bibo.blocks });
+  // Without a model the plain message still carries the summary.
+  const plain = checkins.fallbackMessage('evening', evening.context);
+  assert.match(plain, /خلّصت النهارده:\n• متابعة عميل المعادي/);
+  assert.match(plain, /لسه مفتوح عليك:\n• عرض سعر شركة النور \(متأخرة\)/);
+});
+
+test('turning the morning message off keeps the day for the evening; turning the evening off sends nothing', async () => {
+  const day = '2026-12-15';
+  const punches = () => ({ day, people: [{ code: '301', first: '09:00:00', last: null, inOffice: true }] });
+  const switches = { morning: false, evening: true };
+  const { engine, sent } = engineWith({ punches, extra: { allows: async (_id, which) => switches[which], biboDay: async () => null } });
+  now = at(day, '09:06');
+  assert.equal((await engine.tick()).morning, 0);
+  assert.equal(sent.length, 0);
+  assert.equal((await getDay('u-omar', day)).state, 'awaiting_plan', 'the day is kept quietly');
+  switches.evening = false;
+  now = at(day, '17:20');
+  assert.equal((await engine.tick()).evening, 0);
+  switches.evening = true;
+  assert.equal((await engine.tick()).evening, 1);
+});
 
 test('team check-ins: managers see their department, admins everyone, members nobody', async () => {
   now = at('2026-12-07', '18:00');
@@ -431,4 +474,16 @@ test('in chat, figures arrive as blocks beside the words', async () => {
   assert.ok(!replies[0].body.includes('```'), 'the fence is not shown as text');
   assert.match(replies[0].body, /قراءتي/);
   assert.deepEqual(replies[0].meta.blocks, [{ type: 'stats', items: [{ label: 'التحصيل', value: '$12,649', change: -37.4 }] }]);
+});
+
+test('the BiBo half of the evening: their top activities and the card — never the verdict or the concerns', async () => {
+  const day = { metrics: { active_hours: 5.26, verdict: 'needs_attention' }, analysis: { summary: 'يوم مكالمات', highlights: ['قفل صفقة'], concerns: ['يوتيوب كتير'] }, work: { tasks: [{ title: 'مكالمات', minutes: 130.4, relation: 'core', first: '09:10:00', last: '15:00:00' }, { title: 'ايميلات', minutes: 40, relation: 'supporting' }] } };
+  const deps = { config: () => ({ enabled: true }), personFor: async () => ({ user_id: 'b1' }), day: async () => day };
+  const out = await checkins.biboDayFor(people.omar, '2026-12-07', { deps });
+  assert.deepEqual(out.facts, { activeHours: 5.3, top: [{ title: 'مكالمات', minutes: 130 }, { title: 'ايميلات', minutes: 40 }] });
+  assert.equal(out.blocks[0].type, 'work');
+  assert.deepEqual(out.blocks[0].items[0], { title: 'مكالمات', minutes: 130, kind: 'core', from: '09:10', to: '15:00' });
+  assert.doesNotMatch(JSON.stringify(out), /يوتيوب|needs_attention/);
+  assert.equal(await checkins.biboDayFor(people.omar, '2026-12-07', { deps: { ...deps, config: () => ({ enabled: false }) } }), null);
+  assert.equal(await checkins.biboDayFor(people.omar, '2026-12-07', { deps: { ...deps, personFor: async () => ({ ambiguous: [{}, {}] }) } }), null, 'never someone else’s day');
 });

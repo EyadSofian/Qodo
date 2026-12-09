@@ -121,7 +121,9 @@ export function ConversationList({ activeId }: { activeId: string | null }) {
             ? `☑ ${last.task?.title ?? t('task')}`
             : last.meta?.template
               ? t('assistant')
-              : preview(last.body) || ((last.fileCount ?? last.files?.length ?? 0) > 0 ? `📎 ${t('file')}` : '');
+              : last.meta?.voice && !last.body
+                ? `🎤 ${t('voiceMessage')}`
+                : preview(last.body) || ((last.fileCount ?? last.files?.length ?? 0) > 0 ? `📎 ${t('file')}` : '');
       line = `${who}${text}`;
     } else if (conversation.kind === 'channel' || conversation.kind === 'group') {
       line = conversation.description || '';

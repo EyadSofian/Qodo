@@ -114,7 +114,9 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
         const user = (await chat.adapter.directory(row.org_id)).find((person) => person.id === row.id);
         if (!user) return res.status(404).json({ error: 'no_account' });
         const conversationId = await chat.service.ensureAssistantConversation(user);
-        const meta = req.body?.meta && typeof req.body.meta === 'object' ? { checkin: String(req.body.meta.checkin || ''), day: String(req.body.meta.day || '') } : {};
+        const given = req.body?.meta && typeof req.body.meta === 'object' ? req.body.meta : null;
+        const blocks = given ? cleanBlocks(given.blocks) : [];
+        const meta = given ? { checkin: String(given.checkin || ''), day: String(given.day || ''), ...(blocks.length ? { blocks } : {}) } : {};
         const message = await chat.service.sendMessage(user, conversationId, { body }, { asAssistant: true, internal: true, meta });
         res.json({ conversationId, messageId: message.id });
       } catch (error) {
@@ -149,5 +151,34 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     return { text: String(out.text || '') };
   }
 
-  return { onAssistantMessage, deliveryRoute, config, transcribe };
+  /*
+   * Mosaed in the background of this app's chats (watcher.js), answered by the
+   * workspace: the small model reads group messages there, and leave and each
+   * person's choices live there. People are named by e-mail.
+   */
+  async function bridgeCall(path, email, payload, timeoutMs = 30_000) {
+    const { body, headers } = await signBridgeRequest(config.secret, { audience: AGENT_BRIDGE_AUDIENCE, email, payload });
+    const response = await fetchImpl(`${config.hub}/api/agent-bridge/${path}`, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  }
+  const watchHost = {
+    async detectTask(sender, input) {
+      if (!sender?.email) return null;
+      return (await bridgeCall('detect', sender.email, { input }, 45_000)).found ?? null;
+    },
+    async awayOf(asker, peer) {
+      if (!asker?.email || !peer?.email) return null;
+      return (await bridgeCall('away', asker.email, { peerEmail: peer.email })).away ?? null;
+    },
+    async allowed(sender, people, switchId) {
+      const withEmail = people.filter((person) => person?.email);
+      if (!sender?.email || !withEmail.length) return new Set();
+      const { emails } = await bridgeCall('allowed', sender.email, { emails: withEmail.map((person) => person.email), switchId });
+      const ok = new Set((emails ?? []).map((email) => String(email).toLowerCase()));
+      return new Set(withEmail.filter((person) => ok.has(String(person.email).toLowerCase())).map((person) => person.id));
+    },
+  };
+
+  return { onAssistantMessage, deliveryRoute, config, transcribe, watchHost };
 }

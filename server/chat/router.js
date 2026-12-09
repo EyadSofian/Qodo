@@ -13,12 +13,14 @@ import { ChatError } from './policy.js';
 import { sendFile } from './files.js';
 import { rateLimiter } from './service.js';
 
-export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage }) {
+export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage, roomVoice, watcher }) {
   const router = Router();
   const dispatchLimiter = rateLimiter({ limit: 12, windowMs: 60_000 });
   // Transcription costs money and time: a person talks, they do not stream.
   const voiceLimiter = rateLimiter({ limit: 20, windowMs: 10 * 60_000 });
   const voiceLimiterGuard = (req, res, next) => (voiceLimiter(req.chatUser.id) ? next() : res.status(429).json({ error: 'rate_limited' }));
+  const noteLimiter = rateLimiter({ limit: 60, windowMs: 10 * 60_000 });
+  const noteLimiterGuard = (req, res, next) => (noteLimiter(req.chatUser.id) ? next() : res.status(429).json({ error: 'rate_limited' }));
 
   const handle = (fn) => async (req, res) => {
     try {
@@ -142,6 +144,13 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
   router.post('/conversations/:id/messages/:messageId/reactions', handle(async (req) => ({ message: await service.toggleReaction(me(req), req.params.id, req.params.messageId, req.body?.emoji) })));
   router.post('/conversations/:id/messages/:messageId/pin', handle(async (req) => ({ message: await service.setPinned(me(req), req.params.id, req.params.messageId, req.body?.pinned !== false) })));
   router.post('/conversations/:id/messages/:messageId/forward', handle((req) => service.forwardMessage(me(req), req.params.id, req.params.messageId, req.body?.conversationIds)));
+  // «اسأل مساعد» on a message: it goes to the asker's own Mosaed chat, which answers there.
+  router.post('/conversations/:id/messages/:messageId/ask', handle(async (req) => {
+    if (!watcher?.enabled) throw new ChatError('assistant_unavailable', 503);
+    const asked = await watcher.ask(me(req), req.params.id, req.params.messageId);
+    if (!asked) throw new ChatError('nothing_to_ask', 400);
+    return asked;
+  }));
   router.get('/conversations/:id/messages/:messageId/info', handle((req) => service.messageInfo(me(req), req.params.id, req.params.messageId)));
 
   /* ── files ──────────────────────────────────────────────────────── */
@@ -158,6 +167,23 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
           type: req.get('x-file-type') || req.get('content-type'),
         }),
       };
+    })
+  );
+  // A voice note in any chat: the recording is the message (see module.js).
+  router.post(
+    '/conversations/:id/voice',
+    noteLimiterGuard,
+    express.raw({ type: () => true, limit: CHAT_LIMITS.fileBytes + 1024 }),
+    handle(async (req, res) => {
+      if (!roomVoice) throw new ChatError('not_found', 404);
+      res.status(201);
+      return roomVoice(me(req), req.params.id, {
+        audio: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+        mimeType: req.get('content-type'),
+        seconds: req.get('x-voice-seconds'),
+        clientId: req.get('x-client-id')?.slice(0, 64),
+        replyToId: req.get('x-reply-to') || undefined,
+      });
     })
   );
   router.get('/files/:fileId', handle(async (req, res) => {

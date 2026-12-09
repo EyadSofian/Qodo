@@ -18,8 +18,9 @@ import { findOne } from '../store.js';
 import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { AGENT_BRIDGE_AUDIENCE, keepRawBody, verifyBridgeRequest } from '../chat/bridge.js';
 import { agentConfig } from '../agent/model.js';
+import { allowedEmails, awayByEmail, detectTask } from '../agent/groupWatch.js';
 
-export function createAgentBridgeRouter({ turn, reset, transcribe, log = console }) {
+export function createAgentBridgeRouter({ turn, reset, transcribe, watch = {}, log = console }) {
   const router = Router();
   router.post('/turn', express.json({ limit: '64kb', verify: keepRawBody }), async (req, res) => {
     const email = await verifyBridgeRequest(process.env.SSO_SECRET, {
@@ -67,5 +68,28 @@ export function createAgentBridgeRouter({ turn, reset, transcribe, log = console
       res.status(code === 'transcription_failed' ? 502 : code === 'voice_not_configured' ? 503 : 400).json({ error: code });
     }
   });
+  /*
+   * Mosaed in the background of the standalone app's chats (server/chat/watcher.js):
+   *   /detect   { input }              → { found }     one group message read by the small model
+   *   /away     { peerEmail }          → { away }      the colleague's approved leave today, if the asker wants the notice
+   *   /allowed  { emails, switchId }   → { emails }    who wants this kind of Mosaed message
+   * Each signed by the person the chat acts for (the sender, or the asker).
+   */
+  const signed = (path, limit, work) =>
+    router.post(path, express.json({ limit, verify: keepRawBody }), async (req, res) => {
+      const email = await verifyBridgeRequest(process.env.SSO_SECRET, { audience: AGENT_BRIDGE_AUDIENCE, authorization: req.get('authorization'), rawBody: req.rawBody });
+      if (!email) return res.status(401).json({ error: 'unauthorized' });
+      try {
+        res.json(await work(email, req.body && typeof req.body === 'object' ? req.body : {}));
+      } catch (error) {
+        log.warn(`[agent] bridge ${path} failed —`, error?.message);
+        res.status(502).json({ error: 'watch_failed' });
+      }
+    });
+  signed('/detect', '64kb', async (_email, body) => ({ found: agentConfig().enabled ? await (watch.detectTask ?? detectTask)(body.input ?? {}) : null }));
+  signed('/away', '4kb', async (email, body) => ({ away: await (watch.awayByEmail ?? awayByEmail)(email, String(body.peerEmail || '')) }));
+  signed('/allowed', '32kb', async (_email, body) => ({
+    emails: await allowedEmails((Array.isArray(body.emails) ? body.emails : []).map(String).slice(0, 200), String(body.switchId || '')),
+  }));
   return router;
 }

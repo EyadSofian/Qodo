@@ -414,6 +414,11 @@ export function discardFailed(id: string, clientId: string) {
 }
 
 /** A stored message reached us (our own POST or a live event). */
+/** A message the server made from something other than text (a voice note): shown at once, before its realtime echo. */
+export function receiveOwnMessage(message: Message) {
+  acceptMessage(message);
+}
+
 function acceptMessage(message: Message) {
   const id = message.conversationId;
   const me = state.me;

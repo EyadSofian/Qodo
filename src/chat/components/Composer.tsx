@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
-import { AtSign, Check, Paperclip, Pencil, SendHorizontal, Smile, X, CornerUpLeft, FileText, Lock } from 'lucide-react';
+import { AtSign, Check, Paperclip, Pencil, SendHorizontal, Smile, Sparkles, X, CornerUpLeft, FileText, Lock } from 'lucide-react';
 import { tokenize, MENTION_ALL } from '@shared/chat/protocol';
 import { ChatApiError, chatApi, uploadFile } from '../api';
 import { fileSize, personName } from '../format';
@@ -147,8 +147,14 @@ export function Composer({ conversation, memberIds, replyTo, editing, onCancelRe
     const query = mentionQuery.toLowerCase();
     const matches = pool.filter((person) => person.name.toLowerCase().includes(query)).slice(0, 8);
     const all = allowAll && 'all'.startsWith(query) ? [{ id: MENTION_ALL, name: 'all' } as Person] : [];
-    return [...all, ...matches];
-  }, [mentionQuery, memberIds, people, peopleList, meId, allowAll]);
+    // @مساعد anywhere but its own chat: it reads the message and answers privately (server/chat/watcher.js).
+    const mosaed = t('assistantMention');
+    const assistant =
+      capabilities?.watch && conversation.kind !== 'assistant' && assistantId && [mosaed, 'mosaed', 'مساعد', 'assistant'].some((name) => name.toLowerCase().startsWith(query))
+        ? [{ id: assistantId, name: mosaed, title: t('assistantMentionHint') } as Person]
+        : [];
+    return [...assistant, ...all, ...matches];
+  }, [mentionQuery, memberIds, people, peopleList, meId, allowAll, capabilities?.watch, conversation.kind, assistantId, t]);
 
   const detectMention = (value: string, caret: number) => {
     const before = value.slice(0, caret);
@@ -250,9 +256,15 @@ export function Composer({ conversation, memberIds, replyTo, editing, onCancelRe
   const uploading = attachments.some((entry) => !entry.uploaded && !entry.error);
   const ready = attachments.filter((entry) => entry.uploaded).map((entry) => entry.uploaded!) as ChatFile[];
   const canSend = !disabledReason && !sending && !uploading && (text.trim().length > 0 || ready.length > 0);
-  // Qodo Assistant takes voice: the mic stands in for «send» while the box is empty.
-  const voice = useVoiceRecorder();
-  const voiceOn = conversation.kind === 'assistant' && Boolean(capabilities?.voice) && voiceSupported() && !editing && !disabledReason;
+  // Voice everywhere: the mic stands in for «send» while the box is empty. To
+  // Qodo Assistant it is transcribed; in a chat it is sent as a voice note.
+  const voice = useVoiceRecorder(() => {
+    if (conversation.kind === 'assistant') return { kind: 'assistant' };
+    const reply = replyTo;
+    if (reply) onCancelReply();
+    return { kind: 'room', conversationId: conversation.id, replyToId: reply?.id ?? null };
+  });
+  const voiceOn = (conversation.kind !== 'assistant' || Boolean(capabilities?.voice)) && voiceSupported() && !editing && !disabledReason;
   const showMic = voiceOn && (voice.state !== 'idle' || (!text.trim() && attachments.length === 0));
 
   const submit = async () => {
@@ -409,6 +421,10 @@ export function Composer({ conversation, memberIds, replyTo, editing, onCancelRe
               {person.id === MENTION_ALL ? (
                 <span className="grid h-6 w-6 place-items-center rounded-full bg-qc-primary-soft text-qc-primary">
                   <AtSign size={13} />
+                </span>
+              ) : person.id === assistantId ? (
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-qc-primary text-qc-on-primary">
+                  <Sparkles size={13} />
                 </span>
               ) : (
                 <Avatar person={person} size={24} />

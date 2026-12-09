@@ -23,6 +23,7 @@ import { isActiveUser } from '../shared/permissions.js';
 import { organizationOf } from '../shared/organization.js';
 import { publishNotification } from './notificationStream.js';
 import { notifyUser } from './push.js';
+import { notificationDecision } from './notificationPrefs.js';
 
 /**
  * Deliver one notification to one person.
@@ -60,6 +61,12 @@ export async function deliverNotification({
   if (!userId) return null;
   const target = await findOne('users', (user) => user.id === userId);
   if (!target || !isActiveUser(target)) return null;
+  // The person's own choice for this kind (server/notificationPrefs.js): off, the bell only, or everything.
+  if (!pushAlways) {
+    const choice = await notificationDecision(userId, type).catch(() => ({ deliver: true, quiet: false }));
+    if (!choice.deliver) return null;
+    if (choice.quiet) quiet = true;
+  }
 
   const row = {
     ...(id ? { id } : {}),

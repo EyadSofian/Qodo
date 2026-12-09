@@ -18,6 +18,8 @@
  *   task.action        id, action (start|submit), note    the task after the move
  *   reminders          —                                  { times, weekend }
  *   reminders.set      times[], weekend                   { times, weekend }
+ *   notifications      —                                  kinds + assistant switches
+ *   notifications.set  levels{}, assistant{}              the same, after the change
  *
  * No operation calls a language model.
  */
@@ -29,6 +31,7 @@ import { APP_BRIDGE_AUDIENCE, keepRawBody, verifyBridgeRequest } from '../chat/b
 import { myAttendance, myLeave, requestLeave } from '../hr/selfService.js';
 import { myTasks, taskAction } from '../selfTasks.js';
 import { getReminderPrefs, setReminderPrefs } from '../agent/taskReminders.js';
+import { notificationSettings, setNotificationPrefs } from '../notificationPrefs.js';
 
 const OPERATIONS = {
   leave: (user) => myLeave(user),
@@ -42,6 +45,11 @@ const OPERATIONS = {
   },
   reminders: (user) => getReminderPrefs(user.id),
   'reminders.set': (user, body) => setReminderPrefs(user, body),
+  notifications: (user) => notificationSettings(user),
+  'notifications.set': async (user, body) => {
+    await setNotificationPrefs(user, { levels: body.levels, assistant: body.assistant });
+    return notificationSettings(user);
+  },
 };
 
 export const APP_OPERATIONS = Object.keys(OPERATIONS);
