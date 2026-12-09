@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { AlertTriangle, Briefcase, CheckCircle2, ChevronDown, CircleHelp, Clock, Coffee, ExternalLink, Info, Sparkles, TrendingDown, TrendingUp, Wrench, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ExternalLink, Info, Sparkles, TrendingDown, TrendingUp, XCircle } from 'lucide-react';
 import { cleanBlocks, durationText } from '@shared/chat/blocks';
 import { cx } from './ui';
 
@@ -25,7 +25,7 @@ const numberFormat = (value: number) => new Intl.NumberFormat('en-US', { maximum
 
 function Stats({ block }: { block: StatsBlock }) {
   return (
-    <div className={cx('grid gap-2', block.items.length === 1 ? 'grid-cols-1' : block.items.length === 2 || block.items.length === 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3')}>
+    <div className={cx('grid gap-2', block.items.length === 1 ? 'grid-cols-1' : block.items.length === 2 ? 'grid-cols-2' : block.items.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3')}>
       {block.items.map((item, index) => {
         const up = (item.change ?? 0) > 0;
         const down = (item.change ?? 0) < 0;
@@ -159,101 +159,118 @@ function Shots({ images }: { images: { url: string; caption?: string }[] }) {
   );
 }
 
-/** Each kind of work keeps one colour everywhere: the split bar, its legend, the activity's edge, icon and minutes. */
+/** Each kind of work keeps one colour everywhere: the split bar, its legend and each activity's marker. */
 const KIND_STYLE = {
-  core: { label: 'شغل أساسي', icon: Briefcase, fill: 'bg-qc-primary', edge: 'border-s-qc-primary', chip: 'bg-qc-primary/10 text-qc-primary' },
-  supporting: { label: 'بيساعد في شغله', icon: Wrench, fill: 'bg-qc-ok', edge: 'border-s-qc-ok', chip: 'bg-qc-ok/10 text-qc-ok' },
-  non_work: { label: 'مش شغل', icon: Coffee, fill: 'bg-qc-warn', edge: 'border-s-qc-warn', chip: 'bg-qc-warn/15 text-qc-warn' },
-  unclear: { label: 'مش واضح', icon: CircleHelp, fill: 'bg-qc-faint', edge: 'border-s-qc-strong', chip: 'bg-qc-sunken text-qc-muted' },
+  core: { label: 'شغل أساسي', fill: 'bg-qc-primary', text: 'text-qc-primary' },
+  supporting: { label: 'بيساعد في شغله', fill: 'bg-qc-ok', text: 'text-qc-ok' },
+  non_work: { label: 'مش شغل', fill: 'bg-qc-warn', text: 'text-qc-warn' },
+  unclear: { label: 'مش واضح', fill: 'bg-qc-faint', text: 'text-qc-muted' },
 } as const;
 
-/** What one person worked on: BiBo's summary, the day's split by kind, then each activity — what, when, in which app. */
+/** Activities shown before «عرض الباقي». */
+const FIRST_ACTIVITIES = 3;
+
+/**
+ * What one person worked on, compact: BiBo's summary in two lines (read
+ * more opens the rest and the highlights), the day's split by kind, then the
+ * top activities as rows — tap one for BiBo's description.
+ */
 function Work({ block }: { block: WorkBlock }) {
+  const [more, setMore] = useState(false);
+  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
   const total = Math.max(block.mix.reduce((sum, part) => sum + part.minutes, 0), 1);
-  const longest = Math.max(...block.items.map((item) => item.minutes), 1);
+  const shown = all ? block.items : block.items.slice(0, FIRST_ACTIVITIES);
+  const hidden = block.items.length - shown.length;
+  const extra = Boolean(block.highlights?.length) || (block.summary?.length ?? 0) > 150;
   return (
-    <div className="overflow-hidden rounded-2xl border border-qc-line bg-qc-panel">
+    <div className="overflow-hidden rounded-xl border border-qc-line bg-qc-panel">
       {block.summary && (
-        <div className="flex items-start gap-2.5 bg-qc-primary-soft px-3.5 py-3">
-          <Sparkles size={16} className="mt-1 shrink-0 text-qc-primary" />
-          <p className="text-[13.5px] leading-7 text-qc-text" dir="auto">{block.summary}</p>
+        <div className="border-b border-qc-line bg-qc-primary-soft/60 px-3 py-2.5">
+          <p className={cx('text-[13px] leading-6 text-qc-text', !more && 'line-clamp-2')} dir="auto">
+            <Sparkles size={13} className="-mt-0.5 me-1.5 inline text-qc-primary" />
+            {block.summary}
+          </p>
+          {more && block.highlights?.length ? (
+            <ul className="mt-2 flex flex-col gap-1">
+              {block.highlights.map((line, index) => (
+                <li key={index} className="flex items-start gap-1.5 text-[12.5px] leading-6 text-qc-text">
+                  <CheckCircle2 size={13} className="mt-[5px] shrink-0 text-qc-ok" />
+                  <span dir="auto">{line}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {extra && (
+            <button type="button" onClick={() => setMore(!more)} className="mt-1 text-[12px] font-semibold text-qc-primary hover:underline">
+              {more ? 'أقل' : 'اقرأ المزيد'}
+            </button>
+          )}
         </div>
       )}
-      <div className="flex flex-col gap-3 px-3.5 py-3">
-        {block.tags?.length ? (
-          <div className="flex flex-wrap gap-1.5">
-            {block.tags.map((tag) => (
-              <span key={tag} className="rounded-full border border-qc-line bg-qc-sunken/70 px-2.5 py-1 text-[11.5px] font-medium text-qc-muted" dir="auto">{tag}</span>
-            ))}
-          </div>
-        ) : null}
 
-        <div>
-          <div className="flex h-2.5 gap-[2px] overflow-hidden rounded-full bg-qc-line" role="img" aria-label={block.mix.map((part) => `${KIND_STYLE[part.kind].label} ${durationText(part.minutes)}`).join('، ')}>
-            {block.mix.map((part) => (
-              <span key={part.kind} className={cx('h-full', KIND_STYLE[part.kind].fill)} style={{ width: `${(part.minutes / total) * 100}%` }} />
-            ))}
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[11.5px] text-qc-muted">
-            {block.mix.map((part) => (
-              <span key={part.kind} className="inline-flex items-center gap-1.5">
-                <span className={cx('h-2 w-2 rounded-full', KIND_STYLE[part.kind].fill)} />
-                {KIND_STYLE[part.kind].label}
-                <b className="font-semibold tabular-nums text-qc-text">{durationText(part.minutes)}</b>
-              </span>
-            ))}
-          </div>
+      <div className="px-3 pb-1 pt-2.5">
+        <div className="flex h-1.5 gap-px overflow-hidden rounded-full bg-qc-line" role="img" aria-label={block.mix.map((part) => `${KIND_STYLE[part.kind].label} ${durationText(part.minutes)}`).join('، ')}>
+          {block.mix.map((part) => (
+            <span key={part.kind} className={cx('h-full', KIND_STYLE[part.kind].fill)} style={{ width: `${(part.minutes / total) * 100}%` }} />
+          ))}
         </div>
-
-        <ol className="flex flex-col gap-2">
-          {block.items.map((item, index) => {
-            const style = KIND_STYLE[item.kind] ?? KIND_STYLE.unclear;
-            const Icon = style.icon;
-            return (
-              <li key={index} className={cx('rounded-xl border border-qc-line border-s-[3px] bg-qc-panel px-3 py-2.5', style.edge)}>
-                <div className="flex items-start gap-2.5">
-                  <span className={cx('mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg', style.chip)}>
-                    <Icon size={15} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-[13.5px] font-semibold leading-6 text-qc-text" dir="auto">{item.title}</p>
-                      <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold tabular-nums', style.chip)}>{durationText(item.minutes)}</span>
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-qc-faint">
-                      {item.from && (
-                        <span className="inline-flex items-center gap-1 tabular-nums" dir="ltr">
-                          <Clock size={11} />
-                          {item.from}{item.to && item.to !== item.from ? ` – ${item.to}` : ''}
-                        </span>
-                      )}
-                      <span>{style.label}</span>
-                      {item.apps?.map((app) => (
-                        <span key={app} className="rounded-md bg-qc-sunken px-1.5 py-px text-qc-muted" dir="auto">{app}</span>
-                      ))}
-                    </div>
-                    {item.detail && <p className="mt-1.5 text-[12.5px] leading-6 text-qc-muted" dir="auto">{item.detail}</p>}
-                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-qc-line/70">
-                      <div className={cx('h-full rounded-full', style.fill)} style={{ width: `${Math.max((item.minutes / longest) * 100, 3)}%` }} />
-                    </div>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-
-        {block.highlights?.length ? (
-          <ul className="flex flex-col gap-1.5 rounded-xl border border-qc-ok/25 bg-qc-ok/10 px-3 py-2.5">
-            {block.highlights.map((line, index) => (
-              <li key={index} className="flex items-start gap-2 text-[12.5px] leading-6 text-qc-text">
-                <CheckCircle2 size={14} className="mt-[5px] shrink-0 text-qc-ok" />
-                <span dir="auto">{line}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-qc-muted">
+          {block.mix.map((part) => (
+            <span key={part.kind} className="inline-flex items-center gap-1.5">
+              <span className={cx('h-1.5 w-1.5 rounded-full', KIND_STYLE[part.kind].fill)} />
+              {KIND_STYLE[part.kind].label}
+              <span className="font-semibold tabular-nums text-qc-text">{durationText(part.minutes)}</span>
+            </span>
+          ))}
+          {block.tags?.slice(0, 2).map((tag) => (
+            <span key={tag} className="text-qc-faint" dir="auto">· {tag}</span>
+          ))}
+        </div>
       </div>
+
+      <ul className="divide-y divide-qc-line/70">
+        {shown.map((item, index) => {
+          const style = KIND_STYLE[item.kind] ?? KIND_STYLE.unclear;
+          const isOpen = open === index;
+          const share = Math.round((item.minutes / total) * 100);
+          return (
+            <li key={index}>
+              <button
+                type="button"
+                onClick={() => setOpen(isOpen ? null : index)}
+                aria-expanded={isOpen}
+                disabled={!item.detail}
+                className="flex w-full items-start gap-2.5 px-3 py-2 text-start transition-colors enabled:hover:bg-qc-hover/60"
+              >
+                <span className={cx('mt-[7px] h-2 w-2 shrink-0 rounded-sm', style.fill)} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-semibold leading-6 text-qc-text" dir="auto" title={item.title}>{item.title}</span>
+                  <span className="flex flex-wrap items-center gap-x-1.5 text-[11.5px] leading-5 text-qc-faint">
+                    {item.from && (
+                      <span className="tabular-nums" dir="ltr">{item.from}{item.to && item.to !== item.from ? ` – ${item.to}` : ''}</span>
+                    )}
+                    {item.apps?.length ? <span dir="auto">· {item.apps.join('، ')}</span> : null}
+                  </span>
+                </span>
+                <span className="shrink-0 text-end">
+                  <span className="block text-[12.5px] font-bold leading-6 tabular-nums text-qc-text">{durationText(item.minutes)}</span>
+                  <span className={cx('block text-[11px] leading-5 tabular-nums', style.text)} dir="ltr">{share}%</span>
+                </span>
+                {item.detail && <ChevronDown size={14} className={cx('mt-[5px] shrink-0 text-qc-faint transition-transform', isOpen && 'rotate-180')} />}
+              </button>
+              {isOpen && item.detail && (
+                <p className="px-3 pb-2.5 ps-[30px] text-[12.5px] leading-6 text-qc-muted" dir="auto">{item.detail}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {block.items.length > FIRST_ACTIVITIES && (
+        <button type="button" onClick={() => setAll(!all)} className="w-full border-t border-qc-line px-3 py-2 text-[12px] font-semibold text-qc-primary transition-colors hover:bg-qc-hover/60">
+          {all ? 'عرض أقل' : `عرض الباقي (${hidden})`}
+        </button>
+      )}
     </div>
   );
 }
