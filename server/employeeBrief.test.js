@@ -13,7 +13,7 @@ import path from 'node:path';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qodo-brief-'));
 delete process.env.DATABASE_URL;
 
-const { briefIntent, employeeBrief } = await import('./agent/employeeBrief.js');
+const { bareName, briefIntent, employeeBrief, taskDetails } = await import('./agent/employeeBrief.js');
 const { biboPersonFor, __test } = await import('./biboAi.js');
 
 test('asking about one person is recognised, with the spelling typed; other questions are not', () => {
@@ -32,7 +32,7 @@ const biboDay = {
   employee: { user_id: 'b-1', name_ar: 'عمر حسن', job: 'Backend Developer', department: 'IT', manager: 'Hany' },
   metrics: { verdict: 'on_track', score: 82, active_hours: 4.2, focus_pct: 91, idle_pct: 18, core_hours: 3.1, non_work_hours: 0.1, first_activity: '09:10', last_activity: '14:02' },
   analysis: { summary: 'شغال على الـAPI أغلب اليوم.', highlights: ['خلّص endpoint الدفع.'], concerns: ['ساعة كاملة على يوتيوب بعد الضهر.'] },
-  work: { match: 'matches', tasks: [{ title: 'تطوير API الدفع', minutes: 150 }, { title: 'مراجعة كود', minutes: 40 }, { title: 'اجتماع', minutes: 20 }] },
+  work: { match: 'matches', tasks: [{ title: 'تطوير API الدفع', minutes: 150, first: '09:20', last: '13:40', relation: 'core', detail: 'بنى endpoint الدفع واختبره.', evidence: [{ kind: 'site', source: 'github.com', title: 'PR #12', minutes: 40, url: 'https://github.com/x/pull/12' }, { kind: 'app', source: 'VS Code', title: 'VS Code', minutes: 110 }, { kind: 'site', source: 'evil', title: 'x', url: 'javascript:alert(1)' }] }, { title: 'مراجعة كود', minutes: 40 }, { title: 'اجتماع', minutes: 20 }] },
   behavior: { pattern: 'deep_focus' },
 };
 const snapshot = {
@@ -110,4 +110,29 @@ test('BiBo person: exact e-mail first, then the name in each alef spelling', asy
   const many = async () => new Response(JSON.stringify({ matches: [{ user_id: 'm1', name: 'Mohamed Ali', match: 0.8 }, { user_id: 'm2', name: 'Mohamed Saad', match: 0.8 }] }), { status: 200 });
   assert.deepEqual((await biboPersonFor({ names: ['محمد'] }, { ...options, fetchImpl: many })).ambiguous.map((row) => row.user_id), ['m1', 'm2']);
   assert.ok((await biboPersonFor({ email: 'nobody@engosoft.test', names: ['محمد'] }, { ...options, fetchImpl: many })).ambiguous);
+});
+
+test('each bar opens its details: what, when, core or not, the apps, and the pages behind it (https only)', async () => {
+  const out = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps() });
+  const first = out.blocks[1].items[0];
+  assert.deepEqual(first.details, {
+    text: 'بنى endpoint الدفع واختبره.',
+    meta: 'من 09:20 لـ 13:40 · شغل أساسي · برامج: VS Code',
+    links: [{ title: 'PR #12 — github.com', url: 'https://github.com/x/pull/12', caption: '40د' }],
+  });
+  assert.equal(out.blocks[1].items[1].details, undefined, 'nothing to open: a plain bar');
+  const { cleanBlocks } = await import('../shared/chat/blocks.js');
+  const kept = cleanBlocks([{ type: 'bars', items: [{ label: 'a', value: 2, details: { links: [{ title: 't', url: 'http://plain.test' }, { title: 'ok', url: 'https://ok.test/p' }] } }, { label: 'b', value: 1 }] }]);
+  assert.deepEqual(kept[0].items[0].details, { links: [{ title: 'ok', url: 'https://ok.test/p' }] }, 'the chat keeps https links only');
+  assert.equal(taskDetails({}), undefined);
+});
+
+test('a bare name is a brief only when Qodo knows exactly one such person', async () => {
+  assert.deepEqual(bareName('Abdel-Rahman Tarek'), { name: 'Abdel-Rahman Tarek', raw: 'Abdel-Rahman Tarek', day: 'today', bare: true });
+  assert.equal(bareName('عايز أعرف المبيعات عاملة إيه النهارده'), null);
+  assert.equal(bareName('بعنا بكام 2026'), null);
+  const one = await employeeBrief(owner, 'Omar Hassan', { deps: deps() });
+  assert.match(one.text, /^\*\*عمر حسن\*\*/);
+  assert.equal(await employeeBrief(owner, 'تمام', { deps: deps({ findPeople: async () => ({ matches: [], ambiguous: false }) }) }), null);
+  assert.equal(await employeeBrief(owner, 'مي', { deps: deps({ findPeople: async () => ({ matches: [{ user: { name: 'مي أحمد' } }, { user: { name: 'مي حسن' } }], ambiguous: true }) }) }), null, 'a bare shared name goes to the agent, not a question');
 });
