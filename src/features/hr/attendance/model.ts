@@ -19,6 +19,10 @@ export interface PersonRef {
   odooId: number | null;
   nameArabic: string;
   nameEnglish: string;
+  department?: string;
+  sector?: string;
+  organizationSource?: 'odoo' | 'hr' | 'unassigned' | 'device';
+  title?: string;
   photoUrl: string | null;
 }
 
@@ -49,7 +53,11 @@ export interface AttendanceRange {
 export interface EmployeeSummary {
   code: string;
   name: string;
+  /** Odoo's department (the HR file's when Odoo has none, the device roster's last). */
   department: string;
+  sector?: string;
+  /** The fingerprint roster's own department — the service's shift rules are keyed by it. */
+  deviceDepartment?: string;
   title: string;
   team: string;
   shift: string;
@@ -94,6 +102,8 @@ export interface SnapshotRow {
   code: string;
   name: string;
   department: string;
+  sector?: string;
+  deviceDepartment?: string;
   first: string | null;
   last: string | null;
   late: number;
@@ -216,7 +226,9 @@ export interface AttendanceEmployees {
 }
 
 export interface DepartmentReport {
+  /** An Odoo department: members are regrouped by where Odoo puts them. */
   name: string;
+  sector?: string;
   employees: number;
   schedule: 'fixed' | 'flexible';
   late_after: number | null;

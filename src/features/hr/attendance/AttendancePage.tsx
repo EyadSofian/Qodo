@@ -267,7 +267,7 @@ function EmployeesView({ query }: { query: string }) {
       if (status === 'absent' && row.today !== 'absent') return false;
       if (status === 'in' && !row.in_office) return false;
       if (!needle) return true;
-      return [row.code, row.name, row.hr?.nameArabic, row.hr?.nameEnglish, row.department, row.title].some((value) => normaliseSearch(String(value ?? '')).includes(needle));
+      return [row.code, row.name, row.hr?.nameArabic, row.hr?.nameEnglish, row.department, row.sector, row.deviceDepartment, row.title].some((value) => normaliseSearch(String(value ?? '')).includes(needle));
     });
     const by: Record<Sort, (row: EmployeeSummary) => number | string> = {
       rate: (row) => row.attendance_rate ?? -1,
@@ -285,6 +285,18 @@ function EmployeesView({ query }: { query: string }) {
       return Number(b) - Number(a);
     });
   }, [data, search, department, status, sort, lang]);
+  // Odoo's departments, grouped under their sector, the way People lists them.
+  const bySector = useMemo(() => {
+    const groups = new Map<string, Set<string>>();
+    for (const row of data?.employees ?? []) {
+      if (!row.department) continue;
+      const sector = row.sector || '';
+      groups.set(sector, (groups.get(sector) ?? new Set()).add(row.department));
+    }
+    return [...groups]
+      .map(([sector, names]) => ({ sector, names: [...names].sort((a, b) => a.localeCompare(b)) }))
+      .sort((left, right) => Number(left.sector === '') - Number(right.sector === '') || left.sector.localeCompare(right.sector));
+  }, [data]);
 
   if (error && !data) return <ErrorBlock error={error} onRetry={reload} />;
   if (!data || (loading && !data)) return <PageSkeleton rows={1} />;
@@ -297,7 +309,11 @@ function EmployeesView({ query }: { query: string }) {
         </label>
         <select className="field !w-auto" value={department} onChange={(event) => setDepartment(event.target.value)} aria-label={t('القسم', 'Department')}>
           <option value="">{t('كل الأقسام', 'All departments')}</option>
-          {data.departments.map((name) => <option key={name} value={name}>{name}</option>)}
+          {bySector.map(({ sector, names }) => (
+            <optgroup key={sector || '—'} label={sector || t('بدون قطاع', 'No sector')}>
+              {names.map((name) => <option key={name} value={name}>{name}</option>)}
+            </optgroup>
+          ))}
         </select>
         <select className="field !w-auto" value={status} onChange={(event) => setStatus(event.target.value as typeof status)} aria-label={t('الحالة', 'Status')}>
           <option value="active">{t('النشطون', 'Active')}</option>
@@ -382,9 +398,10 @@ function DepartmentsView({ query }: { query: string }) {
           <Card key={key} className={cx(expanded && 'lg:col-span-2')}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
+                {department.sector && <p className="hr-bidi truncate text-[11.5px] font-semibold text-neutral-500">{department.sector}</p>}
                 <h3 className="hr-bidi truncate text-[16px] font-bold text-ink">{department.name || t('بدون قسم', 'No department')}</h3>
                 <p className="mt-0.5 text-[12px] text-neutral-500">
-                  {t(`${num(department.employees, lang)} موظف`, `${num(department.employees, lang)} people`)} · {department.schedule === 'flexible' ? t('مواعيد مرنة', 'Flexible hours') : department.late_after !== null ? t(`متأخر بعد ${clock(department.late_after, lang)}`, `Late after ${clock(department.late_after, lang)}`) : ''}
+                  {t(`${num(department.employees, lang)} موظف`, `${num(department.employees, lang)} people`)} · {department.schedule === 'flexible' ? t('مواعيد مرنة', 'Flexible hours') : department.late_after !== null ? t(`متأخر بعد ${clock(department.late_after, lang)}`, `Late after ${clock(department.late_after, lang)}`) : t('مواعيد مختلفة', 'Mixed shifts')}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5 text-[11.5px] font-bold">

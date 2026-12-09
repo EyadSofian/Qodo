@@ -240,7 +240,7 @@ const attendanceToday = {
     type: 'object',
     properties: {
       date: { ...DAY_PATTERN, description: 'The day, YYYY-MM-DD. Default: today.' },
-      department: { type: 'string', description: 'Optional department name (or part of it) to narrow to.' },
+      department: { type: 'string', description: 'Optional Odoo department or sector name (or part of it) to narrow to, e.g. "Quality" or "Sales B2C".' },
     },
     additionalProperties: false,
   },
@@ -253,7 +253,8 @@ const attendanceToday = {
     const department = String(args.department || '').trim().toLowerCase();
     const groups = {};
     for (const [key, rows] of Object.entries(body.snapshot?.people ?? {})) {
-      const kept = (rows ?? []).filter((row) => !department || String(row.department || '').toLowerCase().includes(department));
+      // Odoo's department and sector first; the device roster's own name still matches.
+      const kept = (rows ?? []).filter((row) => !department || [row.department, row.sector, row.deviceDepartment].some((value) => String(value || '').toLowerCase().includes(department)));
       if (!kept.length) continue;
       groups[key] = kept.map((row) => ({
         code: row.hr?.hrCode ?? row.code,

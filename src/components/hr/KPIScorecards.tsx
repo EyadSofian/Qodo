@@ -58,12 +58,23 @@ const departmentLabels: Record<string, { ar: string; en: string }> = {
 
 const departmentLabel = (id: string, lang: 'ar' | 'en') => departmentLabels[id]?.[lang] ?? id;
 
+/** A department measured somewhere else on the Performance page (a team scoreboard, the live sales board). */
+export interface KPIOtherDepartment {
+  id: string;
+  label: string;
+}
+
 export function KPIScorecards({
   lang,
   canManage,
+  otherDepartments = [],
+  onOpenOther,
 }: {
   lang: 'ar' | 'en';
   canManage: boolean;
+  /** Listed under «كل الأقسام» too, so HR finds every department that has a scorecard or a scoreboard. */
+  otherDepartments?: KPIOtherDepartment[];
+  onOpenOther?: (id: string) => void;
 }) {
   const l = (ar: string, en: string) => (lang === 'en' ? en : ar);
   const { push } = useToast();
@@ -181,12 +192,30 @@ export function KPIScorecards({
             aria-label={l('القسم', 'Department')}
             className="field h-9 w-auto min-w-[9.5rem] py-0 text-[13px]"
             value={department}
-            onChange={(event) => { setDepartment(event.target.value); if (event.target.value === 'finance') setAudience('all'); }}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (next.startsWith('other:')) { onOpenOther?.(next.slice('other:'.length)); return; }
+              setDepartment(next);
+              if (next === 'finance') setAudience('all');
+            }}
           >
             <option value="all">{l('كل الأقسام', 'All departments')}</option>
-            {departments.map((id) => (
+            {otherDepartments.length > 0 ? (
+              <optgroup label={l('بطاقات KPI', 'KPI scorecards')}>
+                {departments.map((id) => (
+                  <option key={id} value={id}>{departmentLabel(id, lang)}</option>
+                ))}
+              </optgroup>
+            ) : departments.map((id) => (
               <option key={id} value={id}>{departmentLabel(id, lang)}</option>
             ))}
+            {otherDepartments.length > 0 && onOpenOther && (
+              <optgroup label={l('لوحات تقييم الأقسام', 'Department scoreboards')}>
+                {otherDepartments.map((entry) => (
+                  <option key={entry.id} value={`other:${entry.id}`}>{entry.label}</option>
+                ))}
+              </optgroup>
+            )}
           </select>
           <label className="flex items-center gap-2 text-sm text-ink-muted">
             {l('الشهر', 'Month')}

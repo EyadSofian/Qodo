@@ -13,7 +13,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { effectiveStatus, leavesByDay, reconciledCounts } from './hr/attendance.js';
+import { effectiveStatus, leavesByDay, reconciledCounts, regroupDepartments, withPerson } from './hr/attendance.js';
 
 const ANNUAL = { id: 1, name: 'Annual leave', color: 4, away: false };
 const WFH = { id: 2, name: 'Late permission', color: 7, away: true };
@@ -77,6 +77,41 @@ const PORT = 49_000 + Math.floor(Math.random() * 900);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const TOKEN = 'attendance-mcp-token-0123456789abcdef';
 const ATTENDANCE_TOKEN = 'fingerprint-read-token-0123456789';
+
+describe('attendance placed in Odoo departments', () => {
+  const people = {
+    '1': { department: 'Quality Management Department', sector: 'Quality Sector', title: 'Quality Manager' },
+    '2': { department: 'Quality Management Department', sector: 'Quality Sector', title: '' },
+    '3': { department: '', sector: '', title: '' },
+  };
+  const person = (code) => ({ hrCode: code, ...people[code] });
+
+  test('a row takes Odoo department, sector and title, and keeps the device roster department', () => {
+    const row = withPerson({ code: '1', name: 'محمد', department: 'الجودة', title: 'old' }, person);
+    assert.equal(row.department, 'Quality Management Department');
+    assert.equal(row.sector, 'Quality Sector');
+    assert.equal(row.title, 'Quality Manager');
+    assert.equal(row.deviceDepartment, 'الجودة');
+    assert.equal(withPerson({ code: '3', department: 'التسويق' }, person).department, 'التسويق', 'no Odoo department: the device one stays');
+  });
+
+  test('the departments report is regrouped by Odoo department with the service formulas', () => {
+    const member = (code, extra) => withPerson({ code, department: 'X', expected_days: 2, present_days: 2, judged_days: 2, late_days: 0, absent_days: 0, late_minutes: 0, avg_arrival: 600, avg_hours: 8, overtime_hours: 0, today: 'ontime', in_office: true, team: '', effective_schedule: 'fixed', shift_start_minute: 600, strip: [['2026-12-07', 'ontime'], ['2026-12-08', 'ontime']], ...extra }, person);
+    const service = [
+      { name: 'الجودة', daily: [{ date: '2026-12-07' }, { date: '2026-12-08' }], members: [member('1', {})] },
+      { name: 'التسويق', daily: [{ date: '2026-12-07' }, { date: '2026-12-08' }], members: [member('2', { present_days: 1, absent_days: 1, judged_days: 1, late_days: 1, today: 'late', avg_arrival: 660, strip: [['2026-12-07', 'absent'], ['2026-12-08', 'late']] }), member('3', { today: 'absent' })] },
+    ];
+    const out = regroupDepartments(service, { grace_minutes: 15 });
+    assert.deepEqual(out.map((d) => [d.name, d.employees, d.sector]), [['Quality Management Department', 2, 'Quality Sector'], ['X', 1, '']], 'no Odoo department: grouped under the device roster department');
+    const quality = out[0];
+    assert.equal(quality.attendance_rate, 3 / 4);
+    assert.equal(quality.punctuality, 2 / 3);
+    assert.equal(quality.avg_arrival, 630);
+    assert.deepEqual(quality.today, { here: 2, late: 1, missing: 0, in_office: 2 });
+    assert.equal(quality.late_after, 615);
+    assert.deepEqual(quality.daily.map((d) => [d.date, d.present, d.expected, d.absent]), [['2026-12-07', 1, 2, 1], ['2026-12-08', 2, 2, 0]]);
+  });
+});
 
 let dataDirectory;
 let server;

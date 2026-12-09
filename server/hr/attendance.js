@@ -13,7 +13,12 @@
  *  * time off from Odoo — an absent day covered by approved leave is `leave`,
  *    one covered by an away type (WFH, mission, missed fingerprint, late or
  *    early permission) is `away`, and a late or one-punch day under an away
- *    type is `excused`. What is left is an unexcused absence.
+ *    type is `excused`. What is left is an unexcused absence;
+ *  * where the person sits — department, sector and job title come from Odoo
+ *    (the HR file when Odoo does not have them), the way People shows them.
+ *    The device roster's own department is kept as `deviceDepartment`, because
+ *    the service's shift rules are still keyed by it; the departments view is
+ *    regrouped by Odoo department from the service's per-person summaries.
  *
  * Configure with ATTENDANCE_API_URL (the service's base URL) and, once the
  * service requires it, ATTENDANCE_API_TOKEN (sent as a Bearer token). Without
@@ -31,6 +36,7 @@ import { odooTimeOff, PENDING_STATES } from './odooTimeOff.js';
 import { odooResolver } from './odooHR.js';
 import { teamReach } from './teamReach.js';
 import { photoUrlFor } from './recruitment/team.js';
+import { peopleOrganization } from '../../shared/hrPeopleOrganization.js';
 
 const TTL_MS = 60 * 1000;
 const TIMEOUT_MS = 20 * 1000;
@@ -195,12 +201,17 @@ async function directory(user) {
     const profile = byComparable.get(key) ?? null;
     const odoo = profile ? resolver.odooFor(profile.employeeCode) : index ? odooEmployeeByKey(String(code), index) : null;
     const hrCode = profile?.employeeCode ?? (odoo ? resolver.codeFor(odoo.id) : null);
+    const place = profile || odoo ? peopleOrganization(profile ?? {}, odoo, index) : null;
     const result = {
       hrCode,
       inHrFile: Boolean(profile),
       odooId: odoo?.id ?? null,
       nameArabic: profile?.nameArabic ?? '',
-      nameEnglish: profile?.nameEnglish || odoo?.name || '',
+      nameEnglish: odoo?.name || profile?.nameEnglish || '',
+      department: place?.department ?? '',
+      sector: place?.sector ?? '',
+      organizationSource: place?.organizationSource ?? 'device',
+      title: String(odoo?.job_title || (Array.isArray(odoo?.job_id) ? odoo.job_id[1] : '') || profile?.title || ''),
       photoUrl: hrCode && odoo && knownPhoto(odoo.id) !== false ? photoUrlFor(hrCode) : null,
       linkedUserId: profile?.linkedUserId ?? null,
     };
@@ -223,11 +234,98 @@ function requireWide(user) {
   if (!r.people && !r.personnel) throw forbidden(PERMISSIONS.HR_VIEW);
 }
 
-/** Adds the HR person to anything carrying a fingerprint `code`. */
-function withPerson(item, person) {
+/**
+ * Adds the HR person to anything carrying a fingerprint `code`, and puts them
+ * in their Odoo department (HR file when Odoo has none, the device's last).
+ */
+export function withPerson(item, person) {
   if (!item || typeof item !== 'object' || item.code === undefined) return item;
   const who = person(item.code);
-  return { ...item, hr: who };
+  const deviceDepartment = String(item.department ?? '');
+  return {
+    ...item,
+    hr: who,
+    department: who.department || deviceDepartment,
+    sector: who.sector || '',
+    deviceDepartment,
+    ...(item.title !== undefined || who.title ? { title: who.title || String(item.title ?? '') } : {}),
+  };
+}
+
+const PRESENT_TODAY = ['ontime', 'present', 'late', 'incomplete', 'in'];
+const EXPECTED_TODAY = [...PRESENT_TODAY, 'absent', 'pending'];
+const ratio = (part, whole) => (whole ? part / whole : null);
+const mean = (values) => {
+  const kept = values.filter((value) => typeof value === 'number' && Number.isFinite(value));
+  return kept.length ? kept.reduce((sum, value) => sum + value, 0) / kept.length : null;
+};
+const sum = (rows, key) => rows.reduce((total, row) => total + (Number(row[key]) || 0), 0);
+
+/**
+ * The service's departments report, regrouped by the department each member
+ * has after `withPerson` (Odoo's). Every figure is re-added from the members'
+ * own summaries with the service's formulas, so a person's day is judged by
+ * the service exactly as before — only who they are counted with changes.
+ * `members` must already carry their raw strip (`[day, status]`).
+ */
+export function regroupDepartments(serviceDepartments, settings = {}) {
+  const departments = serviceDepartments ?? [];
+  const workDays = [...new Set(departments.flatMap((department) => (department.daily ?? []).map((point) => point.date)))].sort();
+  const groups = new Map();
+  for (const member of departments.flatMap((department) => department.members ?? [])) {
+    const key = member.department || '';
+    groups.set(key, [...(groups.get(key) ?? []), member]);
+  }
+  const grace = Number(settings.grace_minutes) || 0;
+  const result = [...groups].map(([name, members]) => {
+    const expected = sum(members, 'expected_days');
+    const present = sum(members, 'present_days');
+    const late = sum(members, 'late_days');
+    const judged = sum(members, 'judged_days');
+    const todayCount = (statuses) => members.filter((member) => statuses.includes(member.today)).length;
+    const byDay = members.map((member) => new Map(member.strip ?? []));
+    const daily = workDays.map((date) => {
+      const statuses = byDay.map((days) => days.get(date)).filter(Boolean);
+      const dayExpected = statuses.filter((status) => EXPECTED_TODAY.includes(status)).length;
+      const dayPresent = statuses.filter((status) => PRESENT_TODAY.includes(status)).length;
+      return { date, rate: ratio(dayPresent, dayExpected), present: dayPresent, expected: dayExpected, late: statuses.filter((status) => status === 'late').length, absent: statuses.filter((status) => status === 'absent').length };
+    });
+    const teams = new Map();
+    for (const member of members) teams.set(member.team || '', (teams.get(member.team || '') ?? 0) + 1);
+    const schedules = new Set(members.map((member) => member.effective_schedule || 'fixed'));
+    const flexible = schedules.size === 1 && schedules.has('flexible');
+    const starts = new Set(members.filter((member) => member.effective_schedule === 'fixed').map((member) => member.shift_start_minute).filter((value) => typeof value === 'number'));
+    const sectors = new Map();
+    for (const member of members) if (member.sector) sectors.set(member.sector, (sectors.get(member.sector) ?? 0) + 1);
+    return {
+      name,
+      sector: [...sectors].sort((left, right) => right[1] - left[1])[0]?.[0] ?? '',
+      employees: members.length,
+      schedule: flexible ? 'flexible' : 'fixed',
+      late_after: !flexible && starts.size === 1 ? [...starts][0] + grace : null,
+      attendance_rate: ratio(present, expected),
+      punctuality: ratio(judged - late, judged),
+      present_days: present,
+      expected_days: expected,
+      late_days: late,
+      absent_days: sum(members, 'absent_days'),
+      late_minutes: sum(members, 'late_minutes'),
+      avg_arrival: mean(members.map((member) => member.avg_arrival)),
+      avg_hours: mean(members.map((member) => member.avg_hours)),
+      overtime_hours: sum(members, 'overtime_hours'),
+      today: {
+        here: todayCount(PRESENT_TODAY),
+        late: todayCount(['late']),
+        missing: todayCount(['absent', 'pending']),
+        in_office: members.filter((member) => member.in_office).length,
+      },
+      teams: [...teams].sort((left, right) => right[1] - left[1]),
+      daily,
+      members,
+    };
+  });
+  result.sort((left, right) => Number(left.name === '') - Number(right.name === '') || right.employees - left.employees || left.name.localeCompare(right.name));
+  return result;
 }
 
 /** Today's approved leave per Odoo id, for the "absent but on leave" split. */
@@ -360,7 +458,8 @@ export async function attendanceEmployees(user, range = {}) {
     const { strip, counts } = stripWithLeave(row.strip, enriched.hr?.odooId ?? null, timeOff);
     return { ...enriched, strip, ...counts };
   });
-  return { connected: true, ...data, employees, excluded: (data?.excluded ?? []).map((row) => withPerson(row, person)), timeOff: { connected: Boolean(timeOff) } };
+  const departments = [...new Set(employees.map((row) => row.department).filter(Boolean))].sort((left, right) => left.localeCompare(right));
+  return { connected: true, ...data, employees, departments, excluded: (data?.excluded ?? []).map((row) => withPerson(row, person)), timeOff: { connected: Boolean(timeOff) } };
 }
 
 /** One entry per department with members and a daily series. */
@@ -369,12 +468,14 @@ export async function attendanceDepartments(user, range = {}) {
   if (!attendanceConfigured()) return off();
   const [data, people] = await Promise.all([upstream('/dashboard/api/departments', range, { refresh: range.refresh }), directory(user)]);
   const { person, timeOff } = people;
-  const departments = (data?.departments ?? []).map((department) => ({
+  // Members placed in their Odoo department first, the figures re-added from the raw strips…
+  const placed = (data?.departments ?? []).map((department) => ({ ...department, members: (department.members ?? []).map((row) => withPerson(row, person)) }));
+  const departments = regroupDepartments(placed, data?.settings).map((department) => ({
     ...department,
-    members: (department.members ?? []).map((row) => {
-      const enriched = withPerson(row, person);
-      const { strip, counts } = stripWithLeave(row.strip, enriched.hr?.odooId ?? null, timeOff);
-      return { ...enriched, strip, ...counts };
+    // …then each member's own strip reconciled against Odoo time off, as everywhere else.
+    members: department.members.map((row) => {
+      const { strip, counts } = stripWithLeave(row.strip, row.hr?.odooId ?? null, timeOff);
+      return { ...row, strip, ...counts };
     }),
   }));
   return { connected: true, ...data, departments };

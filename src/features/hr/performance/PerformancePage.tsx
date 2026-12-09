@@ -237,10 +237,15 @@ function Reviews({ data, onReview }: { data: PerformanceData; onReview: (code: s
   );
 }
 
-function Scorecards() {
+/**
+ * The approved-workbook scorecards. Departments measured elsewhere on this page
+ * (the live sales board, Quality's scoreboard…) are listed in its department
+ * menu too, so HR finds every department that has a scorecard or a scoreboard.
+ */
+function Scorecards({ others, onOpen }: { others: Array<{ id: string; label: string }>; onOpen: (tab: string) => void }) {
   const { lang } = useHRText();
   const { access } = useHR();
-  return <KPIScorecards lang={lang} canManage={Boolean(access?.manage)} />;
+  return <KPIScorecards lang={lang} canManage={Boolean(access?.manage)} otherDepartments={others} onOpenOther={onOpen} />;
 }
 
 export function PerformancePage() {
@@ -271,6 +276,9 @@ export function PerformancePage() {
     { id: 'sales', label: t('KPI المبيعات', 'Sales KPI'), icon: <TrendingUp size={14} aria-hidden="true" /> },
     ...teams.map((entry) => ({ id: `team-${entry.id}`, label: t(entry.ar, entry.en), icon: <ShieldCheck size={14} aria-hidden="true" /> })),
   ];
+  // Every tab but the scorecards' own that measures a department, for the scorecards' department menu.
+  const otherDepartments = tabs.filter((entry) => entry.id === 'sales' || entry.id.startsWith('team-')).map((entry) => ({ id: entry.id, label: entry.label }));
+  const scorecards = <Scorecards others={otherDepartments} onOpen={(next) => set('tab', next, false)} />;
   const teamView = (current: string) => {
     const open = teams.find((entry) => `team-${entry.id}` === current);
     return open ? <TeamScoreboard team={open} month={period} /> : <PageSkeleton rows={1} />;
@@ -283,7 +291,7 @@ export function PerformancePage() {
       <div className="space-y-6">
         <PageHeader eyebrow={t('الأداء', 'Performance')} title={t('مؤشرات أداء القسم', 'Department KPIs')} actions={deptTab !== 'scorecards' ? monthStepper : null} />
         <PillTabs value={deptTab} onChange={(next) => set('tab', next === 'scorecards' ? null : next, false)} options={tabs.filter((entry) => entry.id === 'scorecards' || entry.id === 'sales' || entry.id.startsWith('team-'))} label={t('أقسام الأداء', 'Performance sections')} layoutId="performance-dept-tab" />
-        {deptTab === 'sales' ? <SalesKpi month={period} /> : deptTab.startsWith('team-') ? teamView(deptTab) : <Scorecards />}
+        {deptTab === 'sales' ? <SalesKpi month={period} /> : deptTab.startsWith('team-') ? teamView(deptTab) : scorecards}
       </div>
     );
   }
@@ -299,7 +307,7 @@ export function PerformancePage() {
         ) : null}
       />
       <PillTabs value={tab} onChange={(next) => set('tab', next === 'overview' ? null : next, false)} options={tabs} label={t('أقسام الأداء', 'Performance sections')} layoutId="performance-tab" />
-      {tab === 'scorecards' ? <Scorecards /> : tab === 'sales' ? <SalesKpi month={period} /> : tab.startsWith('team-') ? teamView(tab) : error && !data ? <ErrorBlock error={error} onRetry={reload} /> : loading && !data ? <PageSkeleton rows={1} /> : data ? (
+      {tab === 'scorecards' ? scorecards : tab === 'sales' ? <SalesKpi month={period} /> : tab.startsWith('team-') ? teamView(tab) : error && !data ? <ErrorBlock error={error} onRetry={reload} /> : loading && !data ? <PageSkeleton rows={1} /> : data ? (
         tab === 'reviews' ? <Reviews data={data} onReview={(code) => set('review', code, false)} /> : <Overview data={data} onReview={(code) => set('review', code, false)} />
       ) : null}
       {reviewing && <ReviewDialog code={reviewing} quarter={quarter} onClose={() => set('review', null)} />}
