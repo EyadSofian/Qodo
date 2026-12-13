@@ -58,6 +58,8 @@ const agentLink = createAgentLink({ chat });
 if (agentLink.config.enabled) {
   chat.setAssistantHandler(agentLink.onAssistantMessage);
   chat.setTranscriber(agentLink.transcribe);
+  // Talking to Mosaed by voice: the workspace says who (its management only).
+  chat.setVoiceAccess(agentLink.voiceAccess);
   // Mosaed in the background of the chats here (@مساعد, group work, «on leave today»).
   if (process.env.CHAT_WATCH !== 'off') chat.setWatch(agentLink.watchHost);
   app.post('/api/chat/bridge/assistant', ...agentLink.deliveryRoute);

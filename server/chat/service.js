@@ -319,7 +319,8 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
         canSpeakAsAssistant: Boolean(user.isAdmin),
         canCreateTasks: Boolean(user.canCreateTasks ?? true),
         ai: hooks.ai?.status?.() ?? { enabled: false },
-        voice: Boolean(hooks.voiceEnabled?.()),
+        // Talking to the assistant by voice (management only); voice notes in chats need no AI.
+        voice: Boolean(await hooks.voiceEnabled?.(user)),
         // Mosaed in the background: «اسأل مساعد» on messages and @مساعد in rooms.
         watch: Boolean(hooks.watchEnabled?.()),
         push: adapter.pushInfo?.() ?? { configured: false, publicKey: null },

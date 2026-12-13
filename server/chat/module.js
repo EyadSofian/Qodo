@@ -88,16 +88,28 @@ export function createChatModule({
    * the assistant answers them like typed text. Only the transcript is kept.
    */
   let transcriber = null;
-  hooks.voiceEnabled = () => Boolean(transcriber);
+  // Who may talk to the assistant by voice (the host decides: management only).
+  // Without a host rule nobody may — failing closed.
+  let voiceAccess = async () => false;
+  const mayTalkToAssistant = async (user) => {
+    try {
+      return Boolean(await voiceAccess(user));
+    } catch (error) {
+      log.warn('[chat] voice access check failed —', error?.message);
+      return false;
+    }
+  };
+  hooks.voiceEnabled = async (user) => Boolean(transcriber) && (await mayTalkToAssistant(user));
   async function voiceMessage(user, { audio, mimeType, seconds, clientId }) {
     if (!transcriber) fail('voice_not_configured', 503);
+    if (!(await mayTalkToAssistant(user))) fail('voice_admin_only', 403);
     let text;
     try {
-      ({ text } = await transcriber(user, audio, mimeType));
+      ({ text } = await transcriber(user, audio, mimeType, 'assistant'));
     } catch (error) {
       log.warn('[chat] voice transcription failed —', error?.message);
-      const code = ['empty_recording', 'recording_too_long', 'nothing_heard', 'voice_not_configured'].includes(error?.code) ? error.code : 'transcription_failed';
-      fail(code, code === 'voice_not_configured' ? 503 : code === 'transcription_failed' ? 502 : 400);
+      const code = ['empty_recording', 'recording_too_long', 'nothing_heard', 'voice_not_configured', 'voice_admin_only'].includes(error?.code) ? error.code : 'transcription_failed';
+      fail(code, code === 'voice_not_configured' ? 503 : code === 'voice_admin_only' ? 403 : code === 'transcription_failed' ? 502 : 400);
     }
     const conversationId = await service.ensureAssistantConversation(user);
     const duration = Math.max(0, Math.min(Math.round(Number(seconds) || 0), 600));
@@ -128,7 +140,7 @@ export function createChatModule({
     );
     if (transcriber && !message.meta?.voice?.transcript) {
       setImmediate(() => {
-        transcriber(user, audio, type)
+        transcriber(user, audio, type, 'note')
           .then(({ text }) => (String(text || '').trim() ? service.patchMessageMeta(message.id, { voice: { seconds: duration, transcript: String(text).trim().slice(0, 4000) } }, user) : null))
           .then((updated) => updated && hooks.afterTranscript?.({ user, message: updated }))
           .catch((error) => log.warn('[chat] voice note transcript failed —', error?.message));
@@ -167,9 +179,18 @@ export function createChatModule({
     assistantHandler = typeof fn === 'function' ? fn : null;
   }
 
-  /** `fn(user, audioBuffer, mimeType) → Promise<{ text }>`: turns a voice message into words (null turns voice off). */
+  /**
+   * `fn(user, audioBuffer, mimeType, purpose) → Promise<{ text }>`: turns a
+   * recording into words (null turns voice off). `purpose` is 'assistant'
+   * (talking to the AI) or 'note' (a voice note's transcript in a chat).
+   */
   function setTranscriber(fn) {
     transcriber = typeof fn === 'function' ? fn : null;
+  }
+
+  /** `fn(user) → boolean | Promise<boolean>`: may this person talk to the assistant by voice. */
+  function setVoiceAccess(fn) {
+    voiceAccess = typeof fn === 'function' ? fn : async () => false;
   }
 
   /** The host's eyes for Mosaed in the background (see watcher.js): detectTask, awayOf, allowed. */
@@ -177,5 +198,5 @@ export function createChatModule({
     watcher.setHost(host);
   }
 
-  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter, watcher, setAssistantHandler, setTranscriber, setWatch };
+  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter, watcher, setAssistantHandler, setTranscriber, setVoiceAccess, setWatch };
 }

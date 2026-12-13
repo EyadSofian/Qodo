@@ -70,7 +70,9 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
     res.write(`retry: 10000\nevent: ready\ndata: ${JSON.stringify({ serverTime: new Date().toISOString() })}\n\n`);
     const unsubscribe = realtime.subscribe(me(req), res);
     const heartbeat = setInterval(() => {
-      if (!res.writableEnded && !res.destroyed) res.write(': keep-alive\n\n');
+      // A named event, not a comment: the page can see it, so a phone back
+      // from the background can tell a silently dead connection from a quiet one.
+      if (!res.writableEnded && !res.destroyed) res.write('event: ping\ndata: 0\n\n');
     }, 20_000);
     req.on('close', () => {
       clearInterval(heartbeat);

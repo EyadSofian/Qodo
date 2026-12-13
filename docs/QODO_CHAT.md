@@ -156,6 +156,7 @@ npm run dev:chat       # للتطوير: الخادم على :3100 والواج�
 | `CHAT_VAPID_PUBLIC_KEY` / `CHAT_VAPID_PRIVATE_KEY` / `CHAT_VAPID_SUBJECT` | — | إشعارات الهاتف (تُقرأ أيضًا `VAPID_*`) |
 | `CHAT_SSO_SECRET` | — | نفس `SSO_SECRET` في Qodo لتفعيل الدخول الموحّد |
 | `CHAT_SSO_AUDIENCE` | — | افتراضي `chat` |
+| `CHAT_SESSION_DAYS` | — | عمر الجلسة بالأيام (افتراضي 30، من 1 لـ 90)، وبتتجدد مع الاستخدام (مرة كل ساعة على الأكثر). تعطيل الحساب أو تغيير الباسورد بيقفل كل الجلسات فورًا |
 | `CHAT_SSO_PROVISION` | — | `false` لمنع إنشاء الحساب تلقائيًا عند أول دخول موحّد |
 | `CHAT_REALTIME_FANOUT` | — | `postgres` تلقائيًا (انظر §١٠)؛ `local` للرجوع لنسخة واحدة بلا LISTEN/NOTIFY |
 | `CHAT_AI_BASE_URL` / `CHAT_AI_API_KEY` / `CHAT_AI_MODEL` | — | الذكاء الاصطناعي (انظر §٨) |

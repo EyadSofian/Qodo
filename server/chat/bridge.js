@@ -55,7 +55,11 @@ export async function verifyBridgeRequest(secret, { audience, authorization, raw
   const token = String(authorization || '').replace(/^Bearer\s+/i, '');
   if (!key || !token) return null;
   try {
-    const { payload } = await jwtVerify(token, key, { issuer: ISSUER, audience, algorithms: ['HS256'], maxTokenAge: '90s' });
+    // Two servers sign and check these, and their clocks never agree to the
+    // second: without a tolerance a token issued a moment "in the future" by
+    // the other clock is refused (jose: iat should be in the past), which
+    // showed up as random 401s — Mosaed not answering, tabs signing people out.
+    const { payload } = await jwtVerify(token, key, { issuer: ISSUER, audience, algorithms: ['HS256'], maxTokenAge: '90s', clockTolerance: 30 });
     if (!payload.sub || payload.h !== digest(rawBody ?? '')) return null;
     return String(payload.sub).toLowerCase();
   } catch {

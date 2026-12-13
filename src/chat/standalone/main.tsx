@@ -7,7 +7,7 @@
  * workspace embeds.
  */
 
-import { StrictMode, useEffect, useState, type FormEvent } from 'react';
+import { Component, StrictMode, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './standalone.css';
 import '../chat.css';
@@ -235,6 +235,56 @@ function InstallBanner({ lang }: { lang: 'ar' | 'en' }) {
   );
 }
 
+/**
+ * One broken message or tab must not leave a white screen that only closing
+ * the app clears (what "the app keeps crashing" looked like on iPhone). The
+ * error is caught here, a calm card offers to reload, and a second failure
+ * within a minute reloads past any cached bundle.
+ */
+const CRASH_KEY = 'qodo.chat.lastCrash';
+
+class CrashGuard extends Component<{ lang: 'ar' | 'en'; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('[mosaed] screen failed —', error);
+  }
+
+  reload = () => {
+    let recent = false;
+    try {
+      recent = Date.now() - Number(sessionStorage.getItem(CRASH_KEY) || 0) < 60_000;
+      sessionStorage.setItem(CRASH_KEY, String(Date.now()));
+    } catch {
+      /* private mode */
+    }
+    if (recent && 'caches' in window) {
+      void caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))).finally(() => window.location.reload());
+    } else {
+      window.location.reload();
+    }
+  };
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const t = makeT(this.props.lang);
+    return (
+      <div className="qc-root flex min-h-[100dvh] flex-col items-center justify-center gap-4 bg-qc-bg px-6 text-center" dir={this.props.lang === 'ar' ? 'rtl' : 'ltr'} role="alert">
+        <img src="/mosaed-icon.svg" alt="" className="h-14 w-14 rounded-[22%]" />
+        <p className="text-[16px] font-bold text-qc-text">{t('crashTitle')}</p>
+        <p className="max-w-xs text-[13.5px] text-qc-muted">{t('crashBody')}</p>
+        <button type="button" onClick={this.reload} className="h-11 rounded-full bg-qc-primary px-6 text-[14px] font-bold text-qc-on-primary">
+          {t('crashReload')}
+        </button>
+      </div>
+    );
+  }
+}
+
 function Standalone() {
   const [session, setSession] = useState<Session>('checking');
   const [lang] = useChatLang();
@@ -250,6 +300,7 @@ function Standalone() {
   if (session === 'checking') return <div className="qc-root min-h-[100dvh] bg-qc-bg" />;
   if (session === 'out') return <Login onSignedIn={() => setSession('in')} />;
   return (
+    <CrashGuard lang={lang}>
     <div className="flex h-[100dvh] flex-col">
       <InstallBanner lang={lang} />
       <ChatApp
@@ -261,6 +312,7 @@ function Standalone() {
         }}
       />
     </div>
+    </CrashGuard>
   );
 }
 

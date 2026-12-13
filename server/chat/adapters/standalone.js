@@ -23,7 +23,14 @@ import { fail } from '../policy.js';
 
 const S = 'qodo_chat';
 const COOKIE = 'qodo_chat_session';
-const SESSION_HOURS = 12;
+/*
+ * The app lives on people's phones, so a session stays while it is used: it
+ * lasts CHAT_SESSION_DAYS (30 by default) and is renewed at most once an hour
+ * by any request. A fixed 12 hours sent everyone back to the login screen
+ * every day, often mid-use. Disabling an account or resetting its password
+ * still ends every session at once (session_epoch, checked on each request).
+ */
+const RENEW_AFTER_SECONDS = 3600;
 const PALETTE = ['#1F3A5F', '#2F4B6E', '#3D5A80', '#40566B', '#4A5D73', '#5B6B7F', '#33506B', '#475569'];
 
 function secretFrom(value, name, env) {
@@ -118,25 +125,31 @@ export function createStandaloneAdapter(env = process.env) {
     sessionCache.clear();
   };
 
-  async function issue(res, row) {
+  const sessionDays = Math.min(Math.max(Number(env.CHAT_SESSION_DAYS) || 30, 1), 90);
+
+  async function setSessionCookie(res, row) {
     const token = await new SignJWT({ org: row.org_id, ep: row.session_epoch })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(row.id)
       .setIssuer('qodo-chat')
       .setIssuedAt()
-      .setExpirationTime(`${SESSION_HOURS}h`)
+      .setExpirationTime(`${sessionDays}d`)
       .sign(sessionKey);
     res.cookie(COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',
       secure,
-      maxAge: SESSION_HOURS * 3600_000,
+      maxAge: sessionDays * 86_400_000,
       path: '/',
     });
+  }
+
+  async function issue(res, row) {
+    await setSessionCookie(res, row);
     await db.query(`UPDATE ${S}.accounts SET last_login_at = now() WHERE id = $1`, [row.id]);
   }
 
-  async function authenticate(req) {
+  async function authenticate(req, res) {
     const token = req.cookies?.[COOKIE];
     if (!token) return null;
     let payload;
@@ -153,6 +166,10 @@ export function createStandaloneAdapter(env = process.env) {
     }
     // Disabling an account, or resetting its password, ends sessions already out.
     if (!row || row.status !== 'active' || row.session_epoch !== payload.ep) return null;
+    // Still in use: push the end out again (at most once an hour).
+    if (res && !res.headersSent && typeof payload.iat === 'number' && Date.now() / 1000 - payload.iat > RENEW_AFTER_SECONDS) {
+      await setSessionCookie(res, row).catch(() => {});
+    }
     return account(row);
   }
 
