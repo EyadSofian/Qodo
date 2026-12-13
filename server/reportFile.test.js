@@ -6,7 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanReport, reportHtml, renderFile, reportFileTools, rendererConfig } from './agent/reportFile.js';
+import { cleanReport, reportHtml, renderFile, reportFileTools, rendererConfig, tidyFigures } from './agent/reportFile.js';
 import { filesFromWire, filesToWire } from './agent/chatAgent.js';
 
 const sample = {
@@ -89,4 +89,13 @@ test('files cross to the «مساعد» app as base64, PNG and PDF only', () => 
   const back = filesFromWire([...wire, { name: 'x.html', mime: 'text/html', data: 'PGI+' }, { name: 'e.pdf', mime: 'application/pdf', data: '' }]);
   assert.equal(back.length, 1);
   assert.deepEqual([...back[0].bytes], [1, 2, 3]);
+});
+
+test('figures read as people read them: cents, one decimal for %, thousands separated — years untouched', () => {
+  assert.equal(tidyFigures('التحصيل $640.5574987317439 من 2 أوردر'), 'التحصيل $640.56 من 2 أوردر');
+  assert.equal(tidyFigures('0.5043759832533417%'), '0.5%');
+  assert.equal(tidyFigures('12.3456 %'), '12.3 %');
+  assert.equal(tidyFigures('$127000 · 70500$'), '$127,000 · 70,500$');
+  assert.equal(tidyFigures('$12,649 في 2026'), '$12,649 في 2026');
+  assert.equal(cleanReport({ title: 'x', blocks: [{ type: 'stats', items: [{ label: 'a', value: '$640.5574987317439' }] }] }).blocks[0].items[0].value, '$640.56');
 });

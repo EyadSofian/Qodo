@@ -50,7 +50,20 @@ const txt = (value) =>
     .map((part, index) => (index % 2 ? `<bdi dir="ltr">${esc(part)}</bdi>` : esc(part)))
     .join('');
 
-const str = (value, max) => (typeof value === 'string' || typeof value === 'number' ? String(value).replace(/\s+/g, ' ').trim().slice(0, max) : '');
+/**
+ * Figures as people read them: «$640.5574987317439» → «$640.56», «0.50437%» →
+ * «0.5%», «$127000» → «$127,000». Display rounding only — the figure itself is
+ * the tool's, unchanged.
+ */
+export function tidyFigures(text) {
+  return String(text)
+    .replace(/(\d+\.\d{3,})(\s?%)/g, (_, n, pct) => `${Number(n).toFixed(1).replace(/\.0$/, '')}${pct}`)
+    .replace(/(\d+\.\d{3,})/g, (n) => Number(n).toFixed(2))
+    .replace(/([$€£]\s?)(\d{4,})(?![\d,])/g, (_, cur, n) => `${cur}${Number(n).toLocaleString('en-US')}`)
+    .replace(/(?<![\d,.])(\d{4,})(\s?[$€£])/g, (_, n, cur) => `${Number(n).toLocaleString('en-US')}${cur}`);
+}
+
+const str = (value, max) => (typeof value === 'string' || typeof value === 'number' ? tidyFigures(String(value).replace(/\s+/g, ' ').trim()).slice(0, max) : '');
 const num = (value) => {
   const n = typeof value === 'string' ? Number(value.replace(/[,٬%$]/g, '')) : value;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
@@ -99,8 +112,9 @@ export function cleanReport(raw = {}) {
 function stats(block) {
   const cards = block.items
     .map((item) => {
-      const change = item.change === null ? '' : `<div class="chg ${item.change >= 0 ? 'up' : 'down'}">${item.change >= 0 ? '▲' : '▼'} ${esc(Math.abs(item.change))}%</div>`;
-      return `<div class="stat"><div class="lbl">${esc(item.label)}</div><div class="val" dir="ltr">${esc(item.value)}</div>${change}</div>`;
+      const change = item.change === null ? '' : `<div class="chg ${item.change >= 0 ? 'up' : 'down'}">${item.change >= 0 ? '▲' : '▼'} ${esc(fmt(Math.abs(item.change)))}%</div>`;
+      const size = item.value.length > 12 ? ' xl' : item.value.length > 9 ? ' l' : '';
+      return `<div class="stat"><div class="lbl">${esc(item.label)}</div><div class="val${size}" dir="ltr">${esc(item.value)}</div>${change}</div>`;
     })
     .join('');
   return `<div class="stats n${Math.min(block.items.length, 4)}">${cards}</div>`;
@@ -211,7 +225,9 @@ h2 { font-size: 16px; font-weight: 800; color: ${BRAND_DARK}; margin-bottom: 14p
 .stats.n3 { grid-template-columns: repeat(3, 1fr); } .stats.n4 { grid-template-columns: repeat(4, 1fr); }
 .stat { background: ${PAGE}; border-radius: 12px; padding: 14px 14px 12px; }
 .stat .lbl { font-size: 13px; color: ${MUTED}; }
-.stat .val { font: 800 24px 'Plus Jakarta Sans', 'Almarai', sans-serif; margin-top: 6px; text-align: right; color: ${INK}; }
+.stat { min-width: 0; }
+.stat .val { font: 800 24px 'Plus Jakarta Sans', 'Almarai', sans-serif; margin-top: 6px; text-align: right; color: ${INK}; overflow-wrap: anywhere; }
+.stat .val.l { font-size: 20px; } .stat .val.xl { font-size: 16px; }
 .stat .chg { font-size: 12.5px; font-weight: 700; margin-top: 4px; }
 .chg.up { color: #1E8F55; } .chg.down { color: #C93A3F; }
 .prog + .prog { margin-top: 14px; }
@@ -289,7 +305,7 @@ export function reportFileTools() {
       description:
         'Turns a report into a file sent with your reply: a picture (png — default, easy to read on the phone and to share) or a PDF (pdf — to print, forward or keep). ' +
         'Use it when they ask for «صورة», «PNG», «PDF», «ملف», «تقرير أبعته/أطبعه», or a scheduled report asked for as a file. First get the figures with your other tools; pass only figures they returned, exactly. ' +
-        'After it returns attached: true, answer in one or two lines (the headline and «قراءتي») — the file carries the rest; no visual block in the text then.',
+        'Values as people read them: money to 2 decimals with thousands separators («$12,649.50»), percentages to 1 decimal. After it returns attached: true, answer in one or two lines (the headline and «قراءتي») — the file carries the rest; no visual block in the text then.',
       inputSchema: {
         type: 'object',
         properties: {

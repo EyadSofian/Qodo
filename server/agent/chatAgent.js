@@ -29,6 +29,7 @@ import { agentCheckpointer } from './checkpointer.js';
 import { actionsAsText, describeActions } from './actions.js';
 import { checkinPromptSection, getDay, getPrefs, messageText, nowClock, setPrefs, toChatText } from './checkins.js';
 import { extractBlocks } from '../../shared/chat/blocks.js';
+import { tidyFigures } from './reportFile.js';
 
 const CHAT_SURFACE = `## Where you are
 You are answering inside Qodo Chat, in the person's private "Qodo Assistant" conversation (also where your daily check-in messages arrive).
@@ -63,7 +64,7 @@ export function createScheduledReportRunner({ chat, app, log = console, graphFac
     await recordTurn(user);
     const result = await graph.invoke({ messages: [new HumanMessage(prompt)], steps: 0 }, config);
     const { text: words, blocks } = extractBlocks(lastAnswer(result.messages));
-    return { text: toChatText(words, 7600, { keepBold: true }), blocks, files: [...(graph.outbox ?? [])] };
+    return { text: tidyFigures(toChatText(words, 7600, { keepBold: true })), blocks, files: [...(graph.outbox ?? [])] };
   };
 }
 

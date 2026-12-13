@@ -6,6 +6,9 @@
  *
  *   railway run --service Qodo -- node scripts/try-scheduled-report.mjs ["تقرير المبيعات النهارده"]
  *
+ * With GOTENBERG_URL set (e.g. a local `docker run -p 3555:3000 gotenberg/gotenberg:8`),
+ * a request that asks for «صورة» or «PDF» writes the file it would attach next to the store.
+ *
  * Kept from the environment: the model key and settings, and the read-only
  * dashboard gateway (Insights, BiBo, Pulse). Every database, Odoo and chat
  * link is dropped first, so nothing is written anywhere but a throwaway store.
@@ -19,7 +22,7 @@ import crypto from 'node:crypto';
 const keep = new Set([
   'AGENT_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'AGENT_PROVIDER', 'AGENT_MODEL', 'AGENT_REASONING_EFFORT', 'AGENT_BASE_URL',
   'INSIGHTS_HUB_URL', 'INSIGHTS_MCP_TOKEN', 'INSIGHTS_MCP_URL', 'BIBO_MCP_TOKEN', 'BIBO_MCP_URL', 'PULSE_MCP_TOKEN', 'PULSE_MCP_URL',
-  'PATH', 'HOME', 'TMPDIR', 'NODE_OPTIONS',
+  'GOTENBERG_URL', 'PATH', 'HOME', 'TMPDIR', 'NODE_OPTIONS',
 ]);
 for (const key of Object.keys(process.env)) if (!keep.has(key)) delete process.env[key];
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qodo-schedule-try-'));
@@ -60,7 +63,12 @@ const started = Date.now();
 const engine = createScheduleEngine({
   deps: {
     runReport,
-    deliver: async (_user, body, meta) => {
+    deliver: async (_user, body, meta, files = []) => {
+      for (const file of files) {
+        const where = path.join(process.env.DATA_DIR, file.name);
+        fs.writeFileSync(where, file.bytes);
+        console.log(`file: ${where} (${Math.round(file.bytes.length / 1024)} KB)`);
+      }
       console.log('\n──── the message Mosaed sends ────\n');
       console.log(body);
       if (meta.blocks?.length) console.log('\nblocks:', JSON.stringify(meta.blocks, null, 1).slice(0, 2500));
