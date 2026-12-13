@@ -523,14 +523,23 @@ describe('Qodo Chat — tasks and the assistant', { skip: SKIP }, () => {
     assert.equal((await voice(people.omar, Buffer.from('audio'))).status, 503);
 
     const heard = [];
-    chat.setTranscriber(async (user, audio, mimeType) => {
-      heard.push({ user: user.id, bytes: audio.length, mimeType });
+    chat.setTranscriber(async (user, audio, mimeType, purpose) => {
+      heard.push({ user: user.id, bytes: audio.length, mimeType, purpose });
       return { text: 'مين عنده تاسكات متأخرة؟' };
     });
+    // Talking to the assistant by voice is for management only: with no host
+    // rule nobody may, and the host's rule decides per person.
+    assert.equal((await call(people.omar, 'GET', '/bootstrap')).body.capabilities.voice, false);
+    const refused = await voice(people.omar, Buffer.from('fake-opus-audio'));
+    assert.deepEqual([refused.status, refused.body.error], [403, 'voice_admin_only']);
+    chat.setVoiceAccess(async (user) => user.id === people.omar.id);
+    assert.equal((await call(people.sara, 'GET', '/bootstrap')).body.capabilities.voice, false, 'not management: no mic for the assistant');
+    assert.equal((await voice(people.sara, Buffer.from('fake-opus-audio'))).status, 403);
+    assert.equal(heard.length, 0, 'nothing sent to be transcribed for someone refused');
     assert.equal((await call(people.omar, 'GET', '/bootstrap')).body.capabilities.voice, true);
     const sent = await voice(people.omar, Buffer.from('fake-opus-audio'));
     assert.equal(sent.status, 200);
-    assert.deepEqual(heard, [{ user: people.omar.id, bytes: 15, mimeType: 'audio/webm' }]);
+    assert.deepEqual(heard, [{ user: people.omar.id, bytes: 15, mimeType: 'audio/webm', purpose: 'assistant' }]);
     assert.equal(sent.body.message.body, 'مين عنده تاسكات متأخرة؟');
     assert.equal(sent.body.message.senderId, people.omar.id);
     assert.deepEqual(sent.body.message.meta.voice, { seconds: 7 });
@@ -543,6 +552,7 @@ describe('Qodo Chat — tasks and the assistant', { skip: SKIP }, () => {
     assert.equal(silent.status, 400);
     assert.equal(silent.body.error, 'nothing_heard');
     chat.setTranscriber(null);
+    chat.setVoiceAccess(null);
   });
 
   test('a voice note in a group is the recording itself; its words follow when the host can transcribe', async () => {

@@ -426,6 +426,17 @@ export function canOpenApp(user, appId) {
   return user.appIds.includes(appId);
 }
 
+/**
+ * Talking to Mosaed (the AI) by voice: management only — anyone who has the
+ * workspace's administration pages (an admin, or someone granted workspace
+ * settings or user management). Voice notes between people are not this:
+ * they stay open to everyone.
+ */
+export function canUseVoiceAI(user) {
+  if (!isActiveUser(user)) return false;
+  return user.role === 'admin' || can(user, PERMISSIONS.SETTINGS_MANAGE) || can(user, PERMISSIONS.USERS_MANAGE);
+}
+
 /** An explicit single-app HR account has no access to other workspace modules. */
 export function hrWorkspaceOnly(user) {
   return Boolean(user && user.role !== 'admin' && Array.isArray(user.appIds)

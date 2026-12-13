@@ -181,37 +181,54 @@ function VoiceNote({ file, seconds, transcript, mine }: { file: ChatFile; second
   useEffect(() => () => {
     if (audio.current) {
       audio.current.pause();
-      URL.revokeObjectURL(audio.current.src);
+      if (audio.current.src) URL.revokeObjectURL(audio.current.src);
     }
   }, []);
 
-  const ensure = async () => {
+  // The element is made inside the tap itself and load() called there: iPhone
+  // Safari only lets an element play if the person's tap touched it, and a
+  // play() after the download (an await later) was refused — the first tap on
+  // every note failed on iPhone.
+  const element = () => {
     if (audio.current) return audio.current;
+    const made = new Audio();
+    made.preload = 'auto';
+    made.ontimeupdate = () => setPosition(made.currentTime);
+    made.onended = () => {
+      setState('paused');
+      setPosition(0);
+    };
+    made.onpause = () => setState((current) => (current === 'playing' ? 'paused' : current));
+    try {
+      made.load();
+    } catch {
+      /* nothing to load yet; the call is what unlocks it */
+    }
+    audio.current = made;
+    return made;
+  };
+
+  const ensure = async (target: HTMLAudioElement) => {
+    if (target.src) return target;
     setState('loading');
     const response = await fetch(fileUrl(file.id), { credentials: 'same-origin' });
     if (!response.ok) throw new Error('fetch');
     const blob = new Blob([await response.arrayBuffer()], { type: file.mime });
-    const element = new Audio(URL.createObjectURL(blob));
-    element.ontimeupdate = () => setPosition(element.currentTime);
-    element.onended = () => {
-      setState('paused');
-      setPosition(0);
-    };
-    element.onpause = () => setState((current) => (current === 'playing' ? 'paused' : current));
-    audio.current = element;
-    return element;
+    target.src = URL.createObjectURL(blob);
+    return target;
   };
 
   const toggle = async () => {
+    const target = element();
     try {
-      const element = await ensure();
-      if (!element.paused) {
-        element.pause();
+      const player = await ensure(target);
+      if (!player.paused) {
+        player.pause();
         setState('paused');
         return;
       }
-      element.playbackRate = speed;
-      await element.play();
+      player.playbackRate = speed;
+      await player.play();
       setState('playing');
     } catch {
       setState('error');

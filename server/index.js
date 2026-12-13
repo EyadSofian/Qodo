@@ -25,7 +25,8 @@ import cookieParser from 'cookie-parser';
 import { attachUser } from './auth.js';
 import { hrWorkspaceAccess } from './hrWorkspaceAccess.js';
 import { seed } from './seed.js';
-import { getStore } from './store.js';
+import { findOne, getStore } from './store.js';
+import { canUseVoiceAI } from '../shared/permissions.js';
 import { initPush } from './push.js';
 import { startScheduler } from './scheduler.js';
 
@@ -252,6 +253,8 @@ chatAgent = createChatAgentHandler({ chat, app });
 chat.setAssistantHandler(chatAgent);
 // Voice messages to Qodo Assistant (here and, through the bridge, in the standalone chat).
 if (transcriptionConfig().enabled) chat.setTranscriber((_user, audio, mimeType) => transcribeAudio(audio, mimeType));
+// …talking to it by voice is for management only (anyone with the admin pages).
+chat.setVoiceAccess(async (chatUser) => canUseVoiceAI(await findOne('users', (user) => user.id === chatUser.id)));
 // Mosaed in the background of chats here (@مساعد, group work, «on leave today»); CHAT_WATCH=off turns it off.
 if (process.env.CHAT_WATCH !== 'off') chat.setWatch(chatWatchHost());
 // AGENT_AUDIT=on: production calls every read tool and endpoint once and logs what fails.

@@ -137,18 +137,35 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     }
   };
 
-  /** Voice messages: the workspace transcribes (it holds the OpenAI key), named by the person's e-mail. */
-  async function transcribe(user, audio, mimeType) {
+  /**
+   * Voice: the workspace transcribes (it holds the OpenAI key), named by the
+   * person's e-mail. `purpose` 'assistant' (talking to Mosaed) is for the
+   * workspace's management only, and the workspace checks it again; 'note'
+   * (a voice note's transcript in a chat) is for everyone.
+   */
+  async function transcribe(user, audio, mimeType, purpose = 'assistant') {
     if (!config.enabled || !user?.email) throw Object.assign(new Error('voice_not_configured'), { code: 'voice_not_configured' });
     const { body, headers } = await signBridgeRequest(config.secret, {
       audience: AGENT_BRIDGE_AUDIENCE,
       email: user.email,
-      payload: { audio: Buffer.from(audio).toString('base64'), mimeType: String(mimeType || '').slice(0, 80) },
+      payload: { audio: Buffer.from(audio).toString('base64'), mimeType: String(mimeType || '').slice(0, 80), purpose: purpose === 'note' ? 'note' : 'assistant' },
     });
     const response = await fetchImpl(`${config.hub}/api/agent-bridge/transcribe`, { method: 'POST', headers, body, signal: AbortSignal.timeout(90_000) });
     const out = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(out.error || `HTTP ${response.status}`), { code: out.error || 'transcription_failed' });
     return { text: String(out.text || '') };
+  }
+
+  /** Whether the workspace lets this person talk to Mosaed by voice; asked at most every 5 minutes per person. */
+  const voiceCache = new Map();
+  async function voiceAccess(user) {
+    if (!config.enabled || !user?.email) return false;
+    const email = String(user.email).toLowerCase();
+    const cached = voiceCache.get(email);
+    if (cached && Date.now() - cached.at < 5 * 60_000) return cached.allowed;
+    const { allowed } = await bridgeCall('voice-access', email, {}, 10_000);
+    voiceCache.set(email, { at: Date.now(), allowed: Boolean(allowed) });
+    return Boolean(allowed);
   }
 
   /*
@@ -180,5 +197,5 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     },
   };
 
-  return { onAssistantMessage, deliveryRoute, config, transcribe, watchHost };
+  return { onAssistantMessage, deliveryRoute, config, transcribe, voiceAccess, watchHost };
 }

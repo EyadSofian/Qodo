@@ -44,13 +44,26 @@ function setStatus(next: typeof status) {
 // Reconnect delay after the browser gives up: grows on each failure, with
 // jitter, so a deploy doesn't bring every open tab back in the same second.
 let retryMs = 3000;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+// When the connection last showed life (any event, or the server's 20-second ping).
+let lastSeen = 0;
+const STALE_MS = 50_000;
 
 function open() {
   if (source) return;
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
   setStatus('connecting');
+  lastSeen = Date.now();
   source = new EventSource(`${CHAT_API}/stream`, { withCredentials: true });
+  source.addEventListener('ping', () => {
+    lastSeen = Date.now();
+  });
   for (const name of EVENTS) {
     source.addEventListener(name, (event) => {
+      lastSeen = Date.now();
       let data: unknown = null;
       try {
         data = JSON.parse((event as MessageEvent).data || 'null');
@@ -72,13 +85,39 @@ function open() {
       setStatus('down');
       const wait = retryMs + Math.random() * retryMs;
       retryMs = Math.min(60_000, retryMs * 2);
-      setTimeout(() => {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
         if (handlers.size > 0) open();
       }, wait);
     } else {
       setStatus('down');
     }
   };
+}
+
+/*
+ * Phones (iPhone above all) freeze a page in the background and drop its
+ * connection without telling it: back in front, the EventSource may still say
+ * "open" while nothing will ever arrive again, or sit in a long backoff. So on
+ * coming back to the front, or back online, a connection that has not shown
+ * life lately is replaced at once — its `ready` then resyncs everything.
+ */
+function revive() {
+  if (handlers.size === 0) return;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  const dead = !source || source.readyState === EventSource.CLOSED || Date.now() - lastSeen > STALE_MS;
+  if (!dead) return;
+  source?.close();
+  source = null;
+  retryMs = 3000;
+  open();
+}
+
+if (typeof window !== 'undefined') {
+  document.addEventListener('visibilitychange', revive);
+  window.addEventListener('pageshow', revive);
+  window.addEventListener('online', revive);
+  window.addEventListener('focus', revive);
 }
 
 export function subscribeChat(handler: Handler) {
@@ -97,6 +136,8 @@ export function subscribeChat(handler: Handler) {
     if (handlers.size === 0) {
       // Route changes unmount and remount within a tick; do not drop presence for that.
       closeTimer = setTimeout(() => {
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = null;
         source?.close();
         source = null;
         setStatus('idle');

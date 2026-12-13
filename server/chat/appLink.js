@@ -52,6 +52,13 @@ export function createAppLink({ chat, config = agentLinkConfig(), fetchImpl = gl
       const response = await fetchImpl(`${config.hub}/api/app-bridge`, { method: 'POST', headers, body, signal: AbortSignal.timeout(WRITES.has(op) ? 60_000 : 30_000) });
       const out = await response.json().catch(() => ({}));
       if (response.status === 404 && out.error === 'unknown_user') return res.status(404).json({ error: 'not_linked' });
+      // A 401 here is the workspace refusing this server's signature, not the
+      // person's session: passed on as-is, the app took it for "signed out"
+      // and dropped them on the login screen.
+      if (response.status === 401) {
+        log.warn(`[chat] app bridge ${op} refused by the workspace (HTTP 401)`);
+        return res.status(502).json({ error: 'workspace_unreachable' });
+      }
       res.status(response.status).json(out);
     } catch (error) {
       log.warn(`[chat] app bridge ${op} failed —`, error?.message);

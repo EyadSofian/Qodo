@@ -15,7 +15,7 @@
 
 import express, { Router } from 'express';
 import { findOne } from '../store.js';
-import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
+import { canUseVoiceAI, hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { AGENT_BRIDGE_AUDIENCE, keepRawBody, verifyBridgeRequest } from '../chat/bridge.js';
 import { agentConfig } from '../agent/model.js';
 import { allowedEmails, awayByEmail, detectTask } from '../agent/groupWatch.js';
@@ -58,6 +58,10 @@ export function createAgentBridgeRouter({ turn, reset, transcribe, watch = {}, l
     const user = await findOne('users', (candidate) => String(candidate.email || '').toLowerCase() === email);
     if (!user || !isActiveUser(user)) return res.status(404).json({ error: 'unknown_user' });
     if (hrWorkspaceOnly(user)) return res.status(403).json({ error: 'forbidden' });
+    // Talking to Mosaed by voice is for management only; a voice note's
+    // transcript in a chat ('note') is for everyone. An older app that names
+    // no purpose is treated as talking to Mosaed.
+    if (req.body?.purpose !== 'note' && !canUseVoiceAI(user)) return res.status(403).json({ error: 'voice_admin_only' });
     if (!transcribe) return res.status(503).json({ error: 'voice_not_configured' });
     const audio = Buffer.from(String(req.body?.audio ?? ''), 'base64');
     try {
@@ -86,6 +90,11 @@ export function createAgentBridgeRouter({ turn, reset, transcribe, watch = {}, l
         res.status(502).json({ error: 'watch_failed' });
       }
     });
+  // May this person talk to Mosaed by voice? (management only — canUseVoiceAI)
+  signed('/voice-access', '4kb', async (email) => {
+    const user = await findOne('users', (candidate) => String(candidate.email || '').toLowerCase() === email);
+    return { allowed: Boolean(user && canUseVoiceAI(user)) };
+  });
   signed('/detect', '64kb', async (_email, body) => ({ found: agentConfig().enabled ? await (watch.detectTask ?? detectTask)(body.input ?? {}) : null }));
   signed('/away', '4kb', async (email, body) => ({ away: await (watch.awayByEmail ?? awayByEmail)(email, String(body.peerEmail || '')) }));
   signed('/allowed', '32kb', async (_email, body) => ({
