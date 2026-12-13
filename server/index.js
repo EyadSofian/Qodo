@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { mountLoadReports, serveWebApp } from './webApp.js';
 import { createAgentRouter } from './routes/agent.js';
-import { createChatAgentHandler } from './agent/chatAgent.js';
+import { createChatAgentHandler, createScheduledReportRunner } from './agent/chatAgent.js';
 import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
 import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
@@ -21,6 +21,7 @@ import { createAppBridgeRouter } from './routes/appBridge.js';
 import { odooTimeOff } from './hr/odooTimeOff.js';
 import { startTaskReminders } from './agent/taskReminders.js';
 import { startOneOffReminders } from './agent/reminders.js';
+import { startSchedules } from './agent/schedules.js';
 import { scheduleAgentAudit } from './agent/audit.js';
 import cookieParser from 'cookie-parser';
 
@@ -242,6 +243,8 @@ startDailyCheckins({ chat });
 startTaskReminders({ chat });
 // «فكّرني بكرة ١٠ …»: one-off reminders Mosaed sends at their time (a template, no AI).
 startOneOffReminders({ chat });
+// «كل يوم ١١ ابعتلي تقرير …»: repeating reminders, and reports Mosaed runs in the background (read-only).
+startSchedules({ chat, runReport: createScheduledReportRunner({ chat, app }) });
 
 // Recruitment moved off the workbook: bring any rows not yet in Qodo across.
 // Idempotent by construction, so every deploy may run it.

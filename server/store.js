@@ -150,6 +150,8 @@ export const COLLECTIONS = [
   // server/agent/reminders.js), and one claim per reminder sent.
   'agentReminders',
   'agentReminderSends',
+  'agentSchedules',
+  'agentScheduleRuns',
   // The agent's token use per person per day (server/agent/usage.js).
   'agentUsage',
   // Each person's notification choices per kind (server/notificationPrefs.js).

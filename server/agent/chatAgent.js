@@ -44,13 +44,33 @@ You are answering inside Qodo Chat, in the person's private "Qodo Assistant" con
   - stats: 2–6 headline figures (value as text with its currency or %, change = % vs the previous period when the tool gives it). progress: percentages of a target (0–100+). bars: 3–12 things compared on one measure (numbers only, largest first). note: one line — tone good / warning / bad / info.
   - Only figures your tools returned, exactly as returned. Valid JSON, one block per answer, and the words around it still carry the answer and «قراءتي» — the block replaces the bullet list of figures, not the reading: never repeat the block's figures as bullets in the text. No block for answers without figures.
 - Task or reminder: work handed to someone (them or another person) → create_task. «فكّرني / ذكّرني» with a time or a day, a meeting or appointment, a call at a time → create_reminder for the person (a meeting: 15 minutes before; only a day: 09:00). «فكّرني» with no time at all → ask «أفكرك إمتى؟». Say back what you set in one line («⏰ هفكرك الخميس ١٠:٤٥ بـ…»).
-- Actions (create_task, create_reminder, chat_send_message, update_task_status): just call the tool — it runs immediately, no confirmation card here, because what they just said already is the go-ahead. Never ask "shall I do it?" first, and never say «موافق»/«إلغاء» — that is the dashboard panel's wording, not chat's. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
+- Something that REPEATS («كل يوم ١١ فكّرني…»، «ابعتلي تقرير المبيعات كل يوم ١١ الصبح»، «كل حد ابعتلي ملخص مهام فريقي») → create_schedule: kind "remind" for a plain reminder, kind "report" when they want you to fetch figures or a summary and send it to them at that time (write "text" as the full request you will carry out then). No hour given → ask «الساعة كام؟». Say back in one line what you set and when the first one is («📅 كل يوم ١١:٠٠ هبعتلك تقرير المبيعات — أول مرة بكرة»). «إيه اللي متجدول؟» → list_schedules; «وقّف/الغي التقرير اليومي» → cancel_schedule.
+- Actions (create_task, create_reminder, create_schedule, chat_send_message, update_task_status): just call the tool — it runs immediately, no confirmation card here, because what they just said already is the go-ahead. Never ask "shall I do it?" first, and never say «موافق»/«إلغاء» — that is the dashboard panel's wording, not chat's. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
+
+const SCHEDULED_RUN = `## This is a scheduled run
+The person set this up earlier to run on its own at this time; they are not watching. Carry it out now with your read tools and answer with the result itself, complete, as the report they will read on their phone — figures in the visual block when there are figures. Do not ask questions, do not offer to do anything, and do not create, send or change anything (you only have read tools here). If something they asked for cannot be read, say so in one line and give the rest.`;
+
+/**
+ * A scheduled report (./schedules.js): Mosaed runs once as the person, on the
+ * full model, read-only, on a thread of its own so their chat history is not touched.
+ */
+export function createScheduledReportRunner({ chat, app, log = console, graphFactory } = {}) {
+  return async function runScheduledReport(user, prompt, schedule) {
+    const now = nowClock();
+    const graph = graphFactory ? await graphFactory(user, now, { readOnly: true }) : await buildChatGraph({ user, now, readOnly: true, chat, app, log });
+    const config = { configurable: { thread_id: `${user.id}:schedule:${schedule.id}:${now.day}:${Date.now()}` }, recursionLimit: 40 };
+    await recordTurn(user);
+    const result = await graph.invoke({ messages: [new HumanMessage(prompt)], steps: 0 }, config);
+    const { text: words, blocks } = extractBlocks(lastAnswer(result.messages));
+    return { text: toChatText(words, 7600, { keepBold: true }), blocks };
+  };
+}
 
 /** The lite path's tools: a person's own work, a task for someone, a message, the check-in, their HR file. */
 export const LITE_TOOLS = new Set([
   'find_people', 'create_task', 'update_task_status', 'search_tasks', 'task_summary', 'chat_send_message',
   'checkin_get', 'checkin_record_plan', 'checkin_record_update', 'checkin_set_preferences', 'hr_employee_profile',
-  'create_reminder', 'list_reminders', 'cancel_reminder',
+  'create_reminder', 'list_reminders', 'cancel_reminder', 'create_schedule', 'list_schedules', 'cancel_schedule',
 ]);
 
 /**
@@ -62,7 +82,7 @@ export const LITE_TOOLS = new Set([
  * and chat_send_message still pause for a dashboard-panel «موافق» / «إلغاء»
  * (see server/routes/agent.js), which is a different, deliberate UI there.
  */
-export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder']);
+export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule']);
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).
@@ -136,14 +156,16 @@ function lastAnswer(messages) {
  * need. Both write to the same thread. Exported so the lite evaluation
  * (./liteEval.js) runs exactly this.
  */
-export async function buildChatGraph({ user, now = nowClock(), lite = false, chat, app, log = console, checkpointer, observe = {} } = {}) {
+export async function buildChatGraph({ user, now = nowClock(), lite = false, readOnly = false, chat, app, log = console, checkpointer, observe = {} } = {}) {
   const all = await toolDefinitionsFor(user, { chat });
   const cheap = lite ? liteConfig() : null;
   const config = cheap ?? agentConfig();
-  const definitions = cheap ? all.filter((definition) => LITE_TOOLS.has(definition.name)) : all;
+  // A scheduled run in the background: nobody is there to say yes, so it only reads.
+  const usable = readOnly ? all.filter((definition) => !definition.write) : all;
+  const definitions = cheap ? usable.filter((definition) => LITE_TOOLS.has(definition.name)) : usable;
   const systemPrompt = cheap
     ? [buildLitePrompt(user), await checkinPromptSection(user, { now })].join('\n\n')
-    : [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, await checkinPromptSection(user, { now })].join('\n\n');
+    : [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, readOnly ? SCHEDULED_RUN : '', readOnly ? '' : await checkinPromptSection(user, { now })].filter(Boolean).join('\n\n');
   return buildAgentGraph({
     model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}` }),
     tools: bindTools(definitions, { user, app }, { onCall: observe.onCall }),

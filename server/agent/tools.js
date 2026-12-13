@@ -29,6 +29,7 @@ import { departmentGatewayTools } from './departmentAccess.js';
 import { withAssigneeNotice } from './taskNotice.js';
 import { checkinTools } from './checkinTools.js';
 import { reminderTools } from './reminders.js';
+import { scheduleTools } from './schedules.js';
 import { peopleTools } from './people.js';
 
 /**
@@ -99,6 +100,7 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   definitions.push(...chatTools(chat));
   definitions.push(...checkinTools());
   definitions.push(...reminderTools());
+  definitions.push(...scheduleTools());
   definitions.push(...peopleTools());
   // A task created for someone else is also announced in their Qodo Assistant chat.
   return withAssigneeNotice(definitions, { chat, user }).map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
