@@ -448,6 +448,8 @@ export function publicUser(user) {
   if (!user) return null;
   const {
     passwordHash: _password,
+    passwordRecovery: _passwordRecovery,
+    passwordResetVersion: _passwordResetVersion,
     googleSub: _googleSub,
     googleLinkedAt: _googleLinkedAt,
     ...rest

@@ -10,9 +10,9 @@
  */
 
 import path from 'node:path';
-import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { mountLoadReports, serveWebApp } from '../webApp.js';
 import cookieParser from 'cookie-parser';
 import { createChatModule } from './module.js';
 import { createStandaloneAdapter } from './adapters/standalone.js';
@@ -26,6 +26,7 @@ const PORT = Number(process.env.PORT) || 3100;
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+mountLoadReports(app, 'mosaed');
 app.use(cookieParser());
 
 app.use((req, res, next) => {
@@ -77,20 +78,7 @@ app.use('/api/chat', chat.router);
 app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'qodo-chat', uptime: Math.round(process.uptime()) }));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
 
-if (fs.existsSync(DIST)) {
-  app.use(
-    express.static(DIST, {
-      index: false,
-      setHeaders: (res, filePath) => {
-        if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
-        else if (/\.[0-9a-zA-Z_-]{8,}\./.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      },
-    })
-  );
-  app.get('*', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
-} else {
-  app.get('*', (_req, res) => res.status(503).type('text/plain; charset=utf-8').send('Run `npm run build:chat` first.'));
-}
+serveWebApp(app, DIST, 'Run npm run build:chat first.');
 
 await chat.start();
 const server = app.listen(PORT, () => console.log(`[chat] standalone on http://localhost:${PORT}`));

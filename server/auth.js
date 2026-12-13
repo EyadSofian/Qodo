@@ -93,7 +93,7 @@ export async function verifyGoogleCredential(credential) {
 const SESSION_MS = 12 * 60 * 60 * 1000;
 
 async function signSession(user, sid, expiresAtSeconds) {
-  return new SignJWT({ role: user.role, sid })
+  return new SignJWT({ role: user.role, sid, pv: user.passwordResetVersion ?? null })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(user.id)
     .setIssuer('engosoft-workspace')
@@ -180,6 +180,10 @@ export async function attachUser(req, res, next) {
     // Checked every request, not just at login: disabling or un-approving an
     // account has to end the session it already holds.
     if (!isActiveUser(user)) return next();
+    if ((payload.pv ?? null) !== (user.passwordResetVersion ?? null)) {
+      res.clearCookie(SESSION_COOKIE, { path: '/' });
+      return next();
+    }
     if (payload.sid) {
       // Signed out from another device (or never ours): this cookie is over.
       const session = await getSession(payload.sid);

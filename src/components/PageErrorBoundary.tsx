@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { isChunkLoadError } from '../lib/lazyPage';
+import { reloadApp, reportLoadFailure } from '../lib/appRecovery';
 
 /**
  * Without a boundary, one page that throws unmounts the whole app and leaves
@@ -20,6 +21,7 @@ class Boundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[page]', error, info.componentStack);
+    if (!isChunkLoadError(error)) reportLoadFailure('render');
   }
 
   componentDidUpdate(previous: Props) {
@@ -49,10 +51,10 @@ function PageError({ error, fullScreen, onRetry }: { error: Error; fullScreen?: 
   })();
   const stale = isChunkLoadError(error);
   const title = stale
-    ? en ? 'A newer version of the workspace is available' : 'في نسخة أحدث من مساحة العمل'
+    ? en ? 'The page could not load' : 'تعذّر تحميل الصفحة'
     : en ? 'This page ran into a problem' : 'الصفحة دي واجهت مشكلة';
   const body = stale
-    ? en ? 'Reload to open the page with the latest version.' : 'اعمل تحديث عشان الصفحة تفتح بآخر نسخة.'
+    ? en ? 'Check your connection and try again.' : 'اتأكد من اتصالك بالإنترنت وحاول تاني.'
     : en ? 'The rest of the workspace still works. Try again, or open another page.' : 'باقي مساحة العمل شغال. جرّب تاني أو افتح صفحة تانية.';
 
   return (
@@ -64,7 +66,7 @@ function PageError({ error, fullScreen, onRetry }: { error: Error; fullScreen?: 
         <h2 className="text-lg font-semibold text-ink">{title}</h2>
         <p className="mt-2 text-sm text-ink-muted">{body}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+          <button type="button" className="btn btn-primary" onClick={() => reloadApp(stale ? 'route-asset' : 'render', true)}>
             {en ? 'Reload' : 'تحديث الصفحة'}
           </button>
           {!stale && (

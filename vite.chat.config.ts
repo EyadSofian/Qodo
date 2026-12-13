@@ -12,6 +12,7 @@
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { entryRecovery } from './vite.entryRecovery';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
 import chatTailwind from './tailwind.chat.config.js';
@@ -19,7 +20,7 @@ import chatTailwind from './tailwind.chat.config.js';
 const API_PORT = process.env.CHAT_PORT || 3100;
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), entryRecovery()],
   root: fileURLToPath(new URL('./src/chat/standalone', import.meta.url)),
   publicDir: 'public',
   envDir: fileURLToPath(new URL('.', import.meta.url)),

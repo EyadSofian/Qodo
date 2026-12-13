@@ -8,6 +8,6 @@ export function hrWorkspaceAccess(req, res, next) {
   const pathname = req.path;
   const allowed = ['/hr', '/kpi', '/offices', '/hr-forms', '/notifications', '/push']
     .some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
-    || ['/auth/me', '/auth/logout', '/auth/password', '/auth/change-password', '/auth/directory', '/auth/google/config', '/apps', '/health'].includes(pathname);
+    || ['/auth/me', '/auth/logout', '/auth/password', '/auth/password/reset', '/auth/change-password', '/auth/directory', '/auth/google/config', '/apps', '/health'].includes(pathname);
   return allowed ? next() : res.status(403).json({ error: 'app_not_allowed' });
 }
