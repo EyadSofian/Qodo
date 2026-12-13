@@ -509,7 +509,7 @@ interface Props {
 }
 
 export const MessageItem = memo(function MessageItem({ message, conversation, members, grouped, tail, flash, onReply, onEdit, onJump, actionable }: Props) {
-  const { t, lang, openDialog, openConversation } = useChatContext();
+  const { t, lang, openDialog } = useChatContext();
   const me = useChat((state) => state.me);
   const people = useChat((state) => state.people);
   const assistantId = useChat((state) => state.assistantId);
@@ -520,6 +520,13 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
   const [picker, setPicker] = useState(false);
   // Touch screens have no hover: a tap on the message shows its actions.
   const [toolsOpen, setToolsOpen] = useState(false);
+  const pressTimer = useRef<number | null>(null);
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  const longPressed = useRef(false);
+  const moreButton = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => () => {
+    if (pressTimer.current) window.clearTimeout(pressTimer.current);
+  }, []);
   const meId = me?.id ?? '';
   const mine = message.senderId === meId;
   const fromAssistant = message.senderId === assistantId;
@@ -529,14 +536,48 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
   const isRoom = conversation.kind === 'group' || conversation.kind === 'channel';
   const canPin = !deleted && !message.pending && (!isRoom || moderator);
   const canDelete = !deleted && !message.pending && (mine || (isRoom && moderator));
+  const [handing, setHanding] = useState(false);
   const askAssistant = async () => {
+    if (handing) return;
+    setHanding(true);
+    setToolsOpen(false);
     try {
-      const asked = await chatApi.post<{ conversationId: string }>(`/conversations/${conversation.id}/messages/${message.id}/ask`, {});
+      await chatApi.post<{ conversationId: string }>(`/conversations/${conversation.id}/messages/${message.id}/ask`, {});
+      // Stay in the chat: Mosaed's answer («سجّلت التاسك» / «هفكرك …») arrives in its own chat, with a notification.
       toast({ title: t('askedAssistant'), tone: 'ok' });
-      openConversation(asked.conversationId);
     } catch (error) {
       toast({ title: errorText(t, (error as ChatApiError).code), tone: 'error' });
+    } finally {
+      setHanding(false);
     }
+  };
+  // The words a task can be made from: the text, or a voice note's transcript.
+  const taskWords = preview(message.body) || String((message.meta.voice as { transcript?: string } | undefined)?.transcript ?? '');
+  const canMakeTask = !deleted && !message.pending && conversation.kind !== 'assistant' && message.kind !== 'system' && message.kind !== 'task' && Boolean(taskWords.trim()) && Boolean(capabilities?.canCreateTasks);
+  const [drafting, setDrafting] = useState(false);
+  const canHandOver = !deleted && !message.pending && conversation.kind !== 'assistant' && message.kind !== 'system' && Boolean(capabilities?.watch) && !fromAssistant;
+  // «اعملها تاسك»: Mosaed reads the message and fills the form (title, who, by when); the person presses «إنشاء».
+  const makeTask = async () => {
+    if (drafting) return;
+    setDrafting(true);
+    setToolsOpen(false);
+    let drafted: { title: string; details: string; assigneeIds: string[]; dueDate: string | null; priority: 'low' | 'normal' | 'high' | 'urgent' } | null = null;
+    try {
+      drafted = await chatApi.post(`/conversations/${conversation.id}/messages/${message.id}/task-draft`, {});
+    } catch {
+      drafted = null; // the form opens with the message's own words
+    } finally {
+      setDrafting(false);
+    }
+    openDialog({
+      type: 'task',
+      conversationId: conversation.id,
+      message,
+      ...(drafted?.assigneeIds?.length ? { assigneeIds: drafted.assigneeIds } : {}),
+      prefill: drafted
+        ? { title: drafted.title, details: drafted.details, dueDate: drafted.dueDate, priority: drafted.priority }
+        : { title: taskWords.slice(0, 120), details: taskWords.length > 120 ? taskWords : '' },
+    });
   };
   const editable =
     mine && !deleted && !message.pending && message.kind === 'text' && Date.now() - new Date(message.createdAt).getTime() < (capabilities?.limits.editWindowMs ?? 86_400_000);
@@ -594,18 +635,8 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
     ...(message.kind === 'text' && !deleted && !message.pending
       ? [{ label: t('forward'), icon: <Forward size={14} />, onSelect: () => openDialog({ type: 'forward', conversationId: conversation.id, message }) }]
       : []),
-    ...(!deleted && !message.pending && message.kind === 'text' && capabilities?.canCreateTasks
-      ? [
-          {
-            label: t('convertToTask'),
-            icon: <ListTodo size={14} />,
-            onSelect: () => openDialog({ type: 'task', conversationId: conversation.id, message }),
-          },
-        ]
-      : []),
-    ...(!deleted && !message.pending && conversation.kind !== 'assistant' && message.kind !== 'system' && capabilities?.watch && !fromAssistant
-      ? [{ label: t('askAssistant'), icon: <Sparkles size={14} />, onSelect: () => void askAssistant() }]
-      : []),
+    ...(canMakeTask ? [{ label: t('convertToTask'), icon: <ListTodo size={14} />, onSelect: () => void makeTask() }] : []),
+    ...(canHandOver ? [{ label: t('askAssistant'), icon: <Sparkles size={14} />, onSelect: () => void askAssistant() }] : []),
     ...((mine || ((capabilities?.isAdmin || moderator) && isRoom)) && !message.pending && conversation.kind !== 'assistant'
       ? [{ label: t('messageInfo'), icon: <Info size={14} />, onSelect: () => openDialog({ type: 'messageInfo', conversationId: conversation.id, message }) }]
       : []),
@@ -761,7 +792,50 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
       onClick={(event) => {
         if (!window.matchMedia?.('(hover: none)').matches) return;
         if ((event.target as HTMLElement).closest('a, button')) return;
+        if (longPressed.current) {
+          longPressed.current = false;
+          return;
+        }
         setToolsOpen((value) => !value);
+      }}
+      // Holding a message (phones) opens its actions — «اعملها تاسك» among them.
+      onTouchStart={(event) => {
+        if ((event.target as HTMLElement).closest('a, button, audio, input, textarea')) return;
+        const touch = event.touches[0];
+        pressStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+        if (pressTimer.current) window.clearTimeout(pressTimer.current);
+        pressTimer.current = window.setTimeout(() => {
+          pressTimer.current = null;
+          if (deleted || message.pending || message.kind === 'system') return;
+          longPressed.current = true;
+          setToolsOpen(true);
+          navigator.vibrate?.(12);
+          moreButton.current?.click();
+        }, 480);
+      }}
+      onTouchMove={(event) => {
+        const touch = event.touches[0];
+        if (!pressTimer.current || !pressStart.current || !touch) return;
+        if (Math.abs(touch.clientX - pressStart.current.x) > 10 || Math.abs(touch.clientY - pressStart.current.y) > 10) {
+          window.clearTimeout(pressTimer.current);
+          pressTimer.current = null;
+        }
+      }}
+      onTouchEnd={(event) => {
+        if (pressTimer.current) window.clearTimeout(pressTimer.current);
+        pressTimer.current = null;
+        // After a hold, the lift must not turn into a click: the phone would
+        // follow it with mousedown, which closes the menu that just opened.
+        if (longPressed.current) {
+          event.preventDefault();
+          window.setTimeout(() => {
+            longPressed.current = false;
+          }, 400);
+        }
+      }}
+      onContextMenu={(event) => {
+        // The phone's own text menu would cover ours after a hold.
+        if (longPressed.current || window.matchMedia?.('(hover: none)').matches) event.preventDefault();
       }}
       onMouseLeave={() => setToolsOpen(false)}
     >
@@ -884,9 +958,29 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
             <IconButton size="sm" label={t('reply')} onClick={() => onReply(message)}>
               <CornerUpLeft size={15} />
             </IconButton>
+            {canHandOver ? (
+              // One tap: Mosaed reads it and makes it a task or a reminder (or sums it up).
+              <IconButton size="sm" label={t('askAssistant')} onClick={() => void askAssistant()} active={handing}>
+                {handing ? <Spinner size={13} /> : <Sparkles size={15} className="text-qc-primary" />}
+              </IconButton>
+            ) : (
+              canMakeTask && (
+                <IconButton size="sm" label={t('convertToTask')} onClick={() => void makeTask()} active={drafting}>
+                  {drafting ? <Spinner size={13} /> : <ListTodo size={15} />}
+                </IconButton>
+              )
+            )}
             <Menu
               trigger={({ ref, ...props }) => (
-                <IconButton size="sm" label={t('more')} ref={ref as (node: HTMLButtonElement | null) => void} {...props}>
+                <IconButton
+                  size="sm"
+                  label={t('more')}
+                  ref={(node: HTMLButtonElement | null) => {
+                    moreButton.current = node;
+                    (ref as (node: HTMLButtonElement | null) => void)(node);
+                  }}
+                  {...props}
+                >
                   <MoreHorizontal size={15} />
                 </IconButton>
               )}

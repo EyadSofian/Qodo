@@ -115,3 +115,31 @@ test('the standalone app asks the workspace who may talk by voice, and says what
   const purposes = calls.filter((call) => call.url.endsWith('/transcribe')).map((call) => call.body.purpose);
   assert.deepEqual(purposes, ['note', 'assistant'], 'no purpose means talking to Mosaed (the guarded one)');
 });
+
+test('a task raised in the «مساعد» app goes to Qodo Task Management as the person, for the assignee by e-mail', async () => {
+  const calls = [];
+  let reply = { status: 200, body: { externalId: 't-42', externalRef: 'SAL-42', notifiesAssignee: true } };
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body), email: await verifyBridgeRequest(SECRET, { audience: APP_BRIDGE_AUDIENCE, authorization: init.headers.Authorization, rawBody: init.body }) });
+    return new Response(JSON.stringify(reply.body), { status: reply.status });
+  };
+  const link = createAppLink({ chat: { adapter: {} }, config: { hub: 'https://qodo.example', secret: SECRET, enabled: true }, fetchImpl, log: { warn() {} } });
+  const omar = { id: 'acc-2', email: 'Omar@Engosoft.test', name: 'Omar' };
+  const out = await link.createTask(sara, { title: 'تقرير المبيعات', details: 'قبل الخميس', dueDate: '2026-12-17', priority: 'high', assignee: omar });
+  assert.deepEqual(out, { externalId: 't-42', externalRef: 'SAL-42', externalUrl: 'https://qodo.example/tasks?task=t-42', notifiesAssignee: true });
+  assert.equal(calls[0].url, 'https://qodo.example/api/app-bridge');
+  assert.equal(calls[0].email, sara.email, 'signed as the person raising it — Task Management applies their rules');
+  assert.deepEqual(calls[0].body, { op: 'task.create', title: 'تقرير المبيعات', details: 'قبل الخميس', dueDate: '2026-12-17', priority: 'high', assigneeEmail: 'Omar@Engosoft.test' });
+
+  reply = { status: 404, body: { error: 'assignee_not_linked' } };
+  assert.equal(await link.createTask(sara, { title: 'x', assignee: omar }), null, 'not in Qodo: stays a chat task');
+
+  reply = { status: 403, body: { error: 'task_other_department' } };
+  await assert.rejects(link.createTask(sara, { title: 'x', assignee: omar }), (error) => error.code === 'task_other_department' && error.status === 403);
+
+  reply = { status: 401, body: { error: 'unauthorized' } };
+  await assert.rejects(link.createTask(sara, { title: 'x', assignee: omar }), (error) => error.code === 'workspace_unreachable' && error.status === 502, 'never a 401 the phone reads as signed out');
+
+  const unlinked = createAppLink({ chat: { adapter: {} }, config: { hub: null, secret: null, enabled: false }, fetchImpl, log: { warn() {} } });
+  assert.equal(await unlinked.createTask(sara, { title: 'x', assignee: omar }), null);
+});

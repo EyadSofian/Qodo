@@ -28,6 +28,7 @@ import { chatTools } from './chatTools.js';
 import { departmentGatewayTools } from './departmentAccess.js';
 import { withAssigneeNotice } from './taskNotice.js';
 import { checkinTools } from './checkinTools.js';
+import { reminderTools } from './reminders.js';
 import { peopleTools } from './people.js';
 
 /**
@@ -97,6 +98,7 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   else definitions.push(...departmentGatewayTools(user, gateway));
   definitions.push(...chatTools(chat));
   definitions.push(...checkinTools());
+  definitions.push(...reminderTools());
   definitions.push(...peopleTools());
   // A task created for someone else is also announced in their Qodo Assistant chat.
   return withAssigneeNotice(definitions, { chat, user }).map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
@@ -134,12 +136,12 @@ export function bindTools(definitions, ctx, { onCall } = {}) {
           if (failed) console.warn('[agent-tool] error', JSON.stringify({ ...line, error: String(output.error?.message ?? output.error ?? 'isError').slice(0, 300) }));
           else console.log('[agent-tool] ok', JSON.stringify(line));
           const message = failed ? String(output.error?.message ?? output.error ?? '') : '';
-          onCall?.({ name: definition.name, ok: !failed, ms: Date.now() - started, status, refused: status === 401 || status === 403 || REFUSAL.test(message) });
+          onCall?.({ name: definition.name, args: input, ok: !failed, ms: Date.now() - started, status, refused: status === 401 || status === 403 || REFUSAL.test(message) });
           if (failed && FALLBACKS[definition.name] && typeof output === 'object') return serialise({ ...output, next: FALLBACKS[definition.name] });
           return text;
         } catch (error) {
           console.warn('[agent-tool] threw', JSON.stringify({ tool: definition.name, user: ctx.user?.id, ms: Date.now() - started, args: JSON.stringify(args ?? {}).slice(0, 200), error: String(error?.message ?? error).slice(0, 300) }));
-          onCall?.({ name: definition.name, ok: false, ms: Date.now() - started, error: error?.message, refused: REFUSAL.test(String(error?.message ?? '')) });
+          onCall?.({ name: definition.name, args: input, ok: false, ms: Date.now() - started, error: error?.message, refused: REFUSAL.test(String(error?.message ?? '')) });
           return serialise({ error: error?.message || 'tool_failed', ...(FALLBACKS[definition.name] ? { next: FALLBACKS[definition.name] } : {}) });
         }
       },

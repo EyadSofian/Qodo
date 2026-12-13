@@ -153,6 +153,12 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
     if (!asked) throw new ChatError('nothing_to_ask', 400);
     return asked;
   }));
+  // «اعملها تاسك» on a message: Mosaed fills in the task form (nothing is created until «إنشاء»).
+  router.post('/conversations/:id/messages/:messageId/task-draft', handle(async (req) => {
+    const drafted = await watcher.draft(me(req), req.params.id, req.params.messageId);
+    if (!drafted) throw new ChatError('nothing_to_ask', 400);
+    return drafted;
+  }));
   router.get('/conversations/:id/messages/:messageId/info', handle((req) => service.messageInfo(me(req), req.params.id, req.params.messageId)));
 
   /* ── files ──────────────────────────────────────────────────────── */

@@ -71,7 +71,43 @@ export function agentConfig(env = process.env) {
 /** The same configuration on the lite model, or null when no lite model is set. */
 export function liteConfig(config = agentConfig()) {
   if (!config.enabled || !config.liteModel) return null;
+  if (Date.now() < liteMissingUntil) return null;
   return { ...config, model: config.liteModel, effort: config.liteEffort };
+}
+
+/*
+ * The lite model can disappear under us: OpenAI retired gpt-5-mini (HTTP 404
+ * "model … has been deprecated") while AGENT_LITE_MODEL still named it, and
+ * every lite turn, morning message and group reading failed. When that
+ * happens, everything moves to the main model for six hours (and says so in
+ * the log) instead of failing; the call that hit it is retried there.
+ */
+let liteMissingUntil = 0;
+const MODEL_GONE = /model[^\n]{0,80}(deprecated|does not exist|not found|retired)|model_not_found/i;
+
+/** True (and the lite model is set aside) when `error` says the model itself is gone. */
+export function liteModelGone(error) {
+  if (!MODEL_GONE.test(String(error?.message ?? '')) && error?.code !== 'model_not_found') return false;
+  if (Date.now() >= liteMissingUntil) console.warn(`[agent] lite model ${agentConfig().liteModel} is unavailable — using ${agentConfig().model} for 6 h. Set AGENT_LITE_MODEL to a current model. (${String(error?.message ?? '').slice(0, 120)})`);
+  liteMissingUntil = Date.now() + 6 * 3600_000;
+  return true;
+}
+
+/**
+ * `run(config)` on the lite model when there is one, and again on the main
+ * model if the lite one turned out to be gone.
+ */
+export async function withLiteFallback(run, { effort } = {}) {
+  const lite = liteConfig();
+  const main = agentConfig();
+  const pick = (config) => (effort ? { ...config, effort } : config);
+  if (!lite) return run(pick(main));
+  try {
+    return await run(pick(lite));
+  } catch (error) {
+    if (!liteModelGone(error)) throw error;
+    return run(pick(main));
+  }
 }
 
 /** Reasoning models reject a temperature; leave sampling to them. */

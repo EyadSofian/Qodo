@@ -66,5 +66,39 @@ export function createAppLink({ chat, config = agentLinkConfig(), fetchImpl = gl
     }
   });
 
-  return { router, config };
+  /**
+   * The chat's task path (tasks.js → adapter.createTask) for this app: the task
+   * is raised in Qodo's Task Management as the person, so it shows on the
+   * board, in the app's Tasks tab and in reminders. Someone (or an assignee)
+   * with no Qodo account keeps the chat's own task, as before: null.
+   */
+  async function createTask(actor, { title, details, dueDate, priority, assignee }) {
+    if (!config.enabled || !actor?.email || !assignee?.email) return null;
+    const { body, headers } = await signBridgeRequest(config.secret, {
+      audience: APP_BRIDGE_AUDIENCE,
+      email: actor.email,
+      payload: { op: 'task.create', title, details, dueDate, priority, assigneeEmail: assignee.email },
+    });
+    let response;
+    try {
+      response = await fetchImpl(`${config.hub}/api/app-bridge`, { method: 'POST', headers, body, signal: AbortSignal.timeout(30_000) });
+    } catch (error) {
+      log.warn('[chat] task to Qodo failed —', error?.message);
+      throw Object.assign(new Error('workspace_unreachable'), { code: 'workspace_unreachable', status: 502 });
+    }
+    const out = await response.json().catch(() => ({}));
+    if (response.status === 404) return null; // not in Qodo (the person or the assignee): a chat task
+    if (!response.ok) {
+      const code = response.status === 401 || response.status >= 500 ? 'workspace_unreachable' : String(out.error || 'task_failed');
+      throw Object.assign(new Error(code), { code, status: response.status === 401 || response.status >= 500 ? 502 : response.status });
+    }
+    return {
+      externalId: out.externalId ?? null,
+      externalRef: out.externalRef ?? null,
+      externalUrl: out.externalId ? `${config.hub}/tasks?task=${out.externalId}` : null,
+      notifiesAssignee: Boolean(out.notifiesAssignee),
+    };
+  }
+
+  return { router, config, createTask };
 }

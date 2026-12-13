@@ -16,6 +16,8 @@
  *   attendance         month (YYYY-MM)                    the month's days + summary
  *   tasks              —                                  open + recently done
  *   task.action        id, action (start|submit), note    the task after the move
+ *   task.create        title, details, dueDate, priority,  the new task (Task Management, as the
+ *                      assigneeEmail                       person — its assignment rules apply)
  *   reminders          —                                  { times, weekend }
  *   reminders.set      times[], weekend                   { times, weekend }
  *   notifications      —                                  kinds + assistant switches
@@ -30,6 +32,7 @@ import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { APP_BRIDGE_AUDIENCE, keepRawBody, verifyBridgeRequest } from '../chat/bridge.js';
 import { myAttendance, myLeave, requestLeave } from '../hr/selfService.js';
 import { myTasks, taskAction } from '../selfTasks.js';
+import { createWorkspaceTask } from '../chat/adapters/qodo.js';
 import { getReminderPrefs, setReminderPrefs } from '../agent/taskReminders.js';
 import { notificationSettings, setNotificationPrefs } from '../notificationPrefs.js';
 
@@ -42,6 +45,19 @@ const OPERATIONS = {
     const out = await taskAction(user, body);
     if (out.status !== 200) throw Object.assign(new Error(out.body.error), { status: out.status, code: out.body.error });
     return out.body;
+  },
+  // A task raised in the «مساعد» app (from a message, or by the person) lands
+  // in Task Management like one raised on the board.
+  'task.create': async (user, body) => {
+    const email = String(body.assigneeEmail || '').toLowerCase();
+    const assignee = email ? await findOne('users', (candidate) => String(candidate.email || '').toLowerCase() === email) : null;
+    if (!assignee || !isActiveUser(assignee)) throw Object.assign(new Error('assignee_not_linked'), { status: 404, code: 'assignee_not_linked' });
+    return createWorkspaceTask(user, assignee, {
+      title: String(body.title || '').slice(0, 300),
+      details: String(body.details || '').slice(0, 5000),
+      dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(body.dueDate || '')) ? body.dueDate : null,
+      priority: ['low', 'normal', 'high', 'urgent'].includes(body.priority) ? body.priority : 'normal',
+    });
   },
   reminders: (user) => getReminderPrefs(user.id),
   'reminders.set': (user, body) => setReminderPrefs(user, body),

@@ -165,6 +165,49 @@ test('the chat app signs each tab call for the signed-in person and relays the a
   }
 });
 
+test('a task raised in the app lands in Task Management, as the person, for the assignee found by e-mail', async () => {
+  await store.create('users', { id: 'u-omar', name: 'Omar Said', email: 'omar@engosoft.test', role: 'member', department: 'sales', status: 'active' });
+  // Task Management stands in on the port selfOrigin() calls.
+  const raised = [];
+  let answer = { status: 201, body: { task: { id: 'task-1', reference: 'SAL-1' } } };
+  const tasksApi = express();
+  tasksApi.use(express.json());
+  tasksApi.post('/api/tasks', (req, res) => {
+    raised.push({ as: req.get('x-engosoft-internal-user'), body: req.body });
+    res.status(answer.status).json(answer.body);
+  });
+  const tasksServer = await listen(tasksApi);
+  const previousPort = process.env.PORT;
+  process.env.PORT = String(tasksServer.address().port);
+  const app = express();
+  app.use('/api/app-bridge', createAppBridgeRouter({ secret: () => SECRET, log: { warn() {} } }));
+  const server = await listen(app);
+  const url = `http://127.0.0.1:${server.address().port}/api/app-bridge`;
+  const post = async (payload) => {
+    const { body, headers } = await signBridgeRequest(SECRET, { audience: APP_BRIDGE_AUDIENCE, email: 'sara@engosoft.test', payload });
+    const response = await fetch(url, { method: 'POST', headers, body });
+    return { status: response.status, body: await response.json() };
+  };
+  try {
+    const made = await post({ op: 'task.create', title: 'تقرير المبيعات', details: 'قبل الخميس', dueDate: '2026-12-17', priority: 'high', assigneeEmail: 'OMAR@engosoft.test' });
+    assert.equal(made.status, 200);
+    assert.deepEqual(made.body, { externalId: 'task-1', externalRef: 'SAL-1', externalUrl: '/tasks?task=task-1', notifiesAssignee: true });
+    assert.equal(raised[0].as, 'u-sara', 'raised as Sara — the board applies her rules');
+    assert.deepEqual(raised[0].body, { title: 'تقرير المبيعات', description: 'قبل الخميس', dueDate: '2026-12-17', priority: 'high', assigneeIds: ['u-omar'], department: 'sales' });
+
+    assert.deepEqual(await post({ op: 'task.create', title: 'x', assigneeEmail: 'nobody@engosoft.test' }), { status: 404, body: { error: 'assignee_not_linked' } });
+
+    answer = { status: 403, body: { error: 'forbidden_team' } };
+    const refused = await post({ op: 'task.create', title: 'x', assigneeEmail: 'omar@engosoft.test' });
+    assert.deepEqual([refused.status, refused.body.error], [403, 'task_other_department'], 'Task Management’s own refusal, in the chat’s words');
+  } finally {
+    server.close();
+    tasksServer.close();
+    if (previousPort === undefined) delete process.env.PORT;
+    else process.env.PORT = previousPort;
+  }
+});
+
 /* ── task reminders ──────────────────────────────────────────────── */
 
 test('reminder times: up to four, between 07:00 and 22:00, and a late tick still catches its time once', () => {

@@ -41,13 +41,13 @@ import { DEFAULT_DEPARTMENT, getDepartment, getJobRole, getSubteam, isSettledSta
 import { isAssignee } from '../../shared/workflow.js';
 import { chatUser } from '../chat/adapters/qodo.js';
 import { CHAT_BRIDGE_AUDIENCE, signBridgeRequest } from '../chat/bridge.js';
-import { agentConfig, createChatModel, liteConfig } from './model.js';
+import { agentConfig, createChatModel, withLiteFallback } from './model.js';
 import { playbookFor } from './playbooks.js';
 import { biboAiConfig, biboDay, biboPersonFor } from '../biboAi.js';
 import { assistantAllows } from '../notificationPrefs.js';
 
 export const COLLECTION = 'agentCheckins';
-const TIMEZONE = process.env.DIGEST_TIMEZONE || 'Africa/Cairo';
+export const TIMEZONE = process.env.DIGEST_TIMEZONE || 'Africa/Cairo';
 
 /** Item statuses that are still open, and come back the next morning. */
 export const OPEN_STATUSES = new Set(['planned', 'progress', 'blocked', 'not_started']);
@@ -412,8 +412,8 @@ export function fallbackMessage(kind, context) {
 
 export async function composeMessage(kind, context, { model } = {}) {
   // A short greeting: the lite model when one is set (AGENT_LITE_MODEL), low effort either way.
-  const llm = model ?? createChatModel({ ...(liteConfig() ?? agentConfig()), effort: 'low' });
-  const response = await llm.invoke([new SystemMessage(COMPOSER_RULES), new HumanMessage(JSON.stringify({ kind, ...context }))]);
+  const prompt = [new SystemMessage(COMPOSER_RULES), new HumanMessage(JSON.stringify({ kind, ...context }))];
+  const response = model ? await model.invoke(prompt) : await withLiteFallback((config) => createChatModel(config).invoke(prompt), { effort: 'low' });
   const text = toChatText(messageText(response));
   if (!text) throw new Error('empty_message');
   return text;
