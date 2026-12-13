@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bot, Check, Hash, Megaphone, Search, Sparkles, User } from 'lucide-react';
 import { ChatApiError, chatApi } from '../api';
-import { conversationName, personName } from '../format';
+import { conversationName, dayLabel, personName, timeOf } from '../format';
 import { errorText } from '../i18n';
 import { loadDetail, upsertConversation, useChat } from '../store';
 import { useChatContext, type DialogRequest, type TaskPrefill } from '../context';
@@ -681,32 +681,58 @@ function ForwardDialog({ request, onClose }: { request: Extract<DialogRequest, {
 
 /* ── message info ──────────────────────────────────────────────────── */
 
+type MessageInfo = {
+  readBy: string[];
+  deliveredTo: string[];
+  pending: string[];
+  hidden: number;
+  sentAt?: string;
+  times?: Record<string, { readAt?: string; deliveredAt?: string }>;
+};
+
 function MessageInfoDialog({ request, onClose }: { request: Extract<DialogRequest, { type: 'messageInfo' }>; onClose: () => void }) {
-  const { t } = useChatContext();
+  const { t, lang } = useChatContext();
   const people = useChat((state) => state.people);
   const meId = useChat((state) => state.me?.id ?? '');
   const assistantId = useChat((state) => state.assistantId);
-  const [info, setInfo] = useState<{ readBy: string[]; deliveredTo: string[]; pending: string[]; hidden: number } | null>(null);
+  const [info, setInfo] = useState<MessageInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     chatApi
-      .get<{ readBy: string[]; deliveredTo: string[]; pending: string[]; hidden: number }>(`/conversations/${request.conversationId}/messages/${request.message.id}/info`)
+      .get<MessageInfo>(`/conversations/${request.conversationId}/messages/${request.message.id}/info`)
       .then(setInfo)
       .catch((failure: ChatApiError) => setError(failure.code));
   }, [request.conversationId, request.message.id]);
-  const group = (title: string, ids: string[]) =>
+  // «١٠:٤٢» today, «امبارح ١٠:٤٢», else the day and the time.
+  const when = (iso?: string) => {
+    if (!iso) return '';
+    const day = dayLabel(iso, lang, t);
+    return day === t('today') ? timeOf(iso, lang) : `${day} ${timeOf(iso, lang)}`;
+  };
+  const group = (title: string, ids: string[], stamp?: 'readAt' | 'deliveredAt') =>
     ids.length > 0 && (
       <div className="px-4 py-3">
         <p className="mb-2 text-[11.5px] font-semibold text-qc-faint">
           {title} · {ids.length}
         </p>
         <ul className="space-y-1.5">
-          {ids.map((id) => (
-            <li key={id} className="flex items-center gap-2.5">
-              <Avatar person={people[id]} size={26} />
-              <span className="text-[13px] text-qc-text">{personName(id, people, meId, t, assistantId)}</span>
-            </li>
-          ))}
+          {[...ids]
+            // The earliest first, as they read it; people with no time recorded at the end.
+            .sort((a, b) => (stamp ? String(info?.times?.[a]?.[stamp] ?? '~').localeCompare(String(info?.times?.[b]?.[stamp] ?? '~')) : 0))
+            .map((id) => {
+              const at = stamp ? info?.times?.[id]?.[stamp] : undefined;
+              return (
+                <li key={id} className="flex items-center gap-2.5">
+                  <Avatar person={people[id]} size={26} />
+                  <span className="min-w-0 flex-1 truncate text-[13px] text-qc-text">{personName(id, people, meId, t, assistantId)}</span>
+                  {at && (
+                    <span className="shrink-0 text-[11.5px] tabular-nums text-qc-muted" title={new Date(at).toLocaleString()}>
+                      {when(at)}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
         </ul>
       </div>
     );
@@ -718,8 +744,9 @@ function MessageInfoDialog({ request, onClose }: { request: Extract<DialogReques
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : (
         <div className="divide-y divide-qc-line">
-          {group(t('readBy'), info.readBy)}
-          {group(t('deliveredTo'), info.deliveredTo)}
+          {info.sentAt && <p className="px-4 py-2.5 text-[12px] text-qc-muted">{t('messageSentAt', { time: when(info.sentAt) })}</p>}
+          {group(t('readBy'), info.readBy, 'readAt')}
+          {group(t('deliveredTo'), info.deliveredTo, 'deliveredAt')}
           {group(t('notDelivered'), info.pending)}
           {info.hidden > 0 && <p className="px-4 py-3 text-[12px] text-qc-faint">{t('receiptsHidden', { count: info.hidden })}</p>}
         </div>
