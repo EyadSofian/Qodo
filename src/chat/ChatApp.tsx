@@ -500,6 +500,8 @@ export function ChatApp({ embedded = false, lang: hostLang, navigate, onSignOut,
   const go = useCallback(
     (url: string) => {
       if (navigate) navigate(url);
+      // Another site (a task in Qodo, from the «مساعد» app): beside the app, not instead of it.
+      else if (/^https?:\/\//i.test(url) && new URL(url).origin !== window.location.origin) window.open(url, '_blank', 'noopener');
       else window.location.assign(url);
     },
     [navigate]

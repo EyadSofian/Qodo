@@ -13,7 +13,7 @@
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { findOne } from '../store.js';
 import { isActiveUser } from '../../shared/permissions.js';
-import { agentConfig, createChatModel, liteConfig } from './model.js';
+import { agentConfig, createChatModel, withLiteFallback } from './model.js';
 import { messageText } from './checkins.js';
 import { myLeave } from '../hr/selfService.js';
 import { assistantAllows } from '../notificationPrefs.js';
@@ -26,7 +26,9 @@ It is NOT work when: greetings, thanks, jokes, questions asking for information,
 Return only JSON:
 {"task": true|false, "title": "short task title in the message's language (max 80 chars)", "assigneeIds": ["ids from members, only people the work is clearly for"], "dueDate": "YYYY-MM-DD" | null, "priority": "low"|"normal"|"high"|"urgent", "why": "one short Arabic line on why it is work (e.g. «فيها ميعاد تسليم الخميس»)"}
 
-Rules: "task" false when in doubt. Resolve names to member ids (Arabic or English spellings); never invent ids; leave assigneeIds empty when it is for the whole group or unclear. Work out relative dates («بكرة», «الخميس») from "today" (weeks start Saturday; Friday is the weekend). "priority" is "urgent" only for words like «ضروري / حالًا / urgent».`;
+When "asked" is true, the person themself chose «make this a task» on the message: "task" is always true — write the clearest title you can for what has to be done, and still resolve who and by when from the words (the sender asking someone, or a member named).
+
+Rules: "task" false when in doubt (unless "asked"). Resolve names to member ids (Arabic or English spellings); never invent ids; leave assigneeIds empty when it is for the whole group or unclear. Work out relative dates («بكرة», «الخميس») from "today" (weeks start Saturday; Friday is the weekend). "priority" is "urgent" only for words like «ضروري / حالًا / urgent».`;
 
 /** The JSON object in a model answer, or null. */
 export function parseJson(text) {
@@ -59,9 +61,7 @@ export function cleanFinding(found, memberIds) {
 
 /** One group message → a work finding, or null. The small model, low effort. */
 export async function detectTask(input, { model } = {}) {
-  const config = liteConfig() ?? agentConfig();
-  if (!model && !config.enabled) return null;
-  const llm = model ?? createChatModel({ ...config, effort: 'low' });
+  if (!model && !agentConfig().enabled) return null;
   const payload = {
     today: input.today,
     room: input.room,
@@ -69,8 +69,10 @@ export async function detectTask(input, { model } = {}) {
     message: input.text,
     before: (input.recent ?? []).slice(-3),
     members: (input.members ?? []).map((member) => ({ id: member.id, name: member.name, ...(member.title ? { title: member.title } : {}) })),
+    ...(input.asked ? { asked: true } : {}),
   };
-  const response = await llm.invoke([new SystemMessage(RULES), new HumanMessage(JSON.stringify(payload))]);
+  const prompt = [new SystemMessage(RULES), new HumanMessage(JSON.stringify(payload))];
+  const response = model ? await model.invoke(prompt) : await withLiteFallback((config) => createChatModel(config).invoke(prompt), { effort: 'low' });
   return cleanFinding(parseJson(messageText(response)), payload.members.map((member) => member.id));
 }
 

@@ -3,12 +3,13 @@
  *
  * Three things, all after a message has gone out (never in its way):
  *
- * 1. **Asked about a message.** Someone mentions @مساعد in a group or chat
- *    («@مساعد اعمل دي مهمة لعمر»), or picks «اسأل مساعد» on any message. The
- *    message (with the few before it) goes to *their own* Mosaed conversation
- *    as a request, and the agent answers there — with its usual «موافق»
- *    before anything is created. In the group, Mosaed only says it took it.
- *    Nothing private is ever answered in front of the group.
+ * 1. **Handed a message.** Someone mentions @مساعد in a group or chat
+ *    («@مساعد اعمل دي مهمة لعمر»), or picks «خلّي مساعد يتصرف» on any
+ *    message. The message (with the few before it) goes to *their own* Mosaed
+ *    conversation, and the agent acts on it there: work → a task
+ *    (create_task), a time to remember → a reminder (create_reminder), both
+ *    when it holds both, else a short summary. In the group, Mosaed only says
+ *    it took it. Nothing private is ever answered in front of the group.
  *
  * 2. **Work said in a group.** «يا عمر محتاجين التقرير قبل الخميس», «فلان
  *    عليه تاسك الحملة ولسه ما خلصش». A cheap word check first; only a
@@ -52,6 +53,26 @@ const clip = (text, max) => {
 
 /** Cairo's date, `YYYY-MM-DD` (the day an away notice belongs to). */
 const cairoDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(date);
+
+/**
+ * What Mosaed is handed when someone mentions it or picks «خلّي مساعد يتصرف»
+ * on a message: the message, the few before it, and what to do with it —
+ * work → a task, a time to remember → a reminder, both, or a short summary.
+ * Exported for the evaluation on the real model (scripts/eval-handover.mjs).
+ */
+export function handoverRequest({ where, sender, words, context = [] }) {
+  return [
+    `من «${where}» — ${sender ? `${sender} كتب` : 'أنا كتبت'}:`,
+    `«${clip(words, 1500)}»`,
+    ...(context.length ? ['', 'اللي قبلها:', ...context.map((row) => `• ${row.from}: ${row.text}`)] : []),
+    '',
+    'اتصرّف في الرسالة دي من غير ما تسألني:',
+    '• لو فيها شغل أو مهمة لحد → سجّلها تاسك على طول بـ create_task (لمين وإمتى من الكلام؛ لو مش مذكور لمين فهي عليّا أنا، ولو التاريخ مش مذكور سيبه فاضي). أكتر من مهمة → كل واحدة لوحدها.',
+    '• لو فيها ميعاد أو اجتماع أو «فكّرني» → اعملّي تذكير بـ create_reminder في وقته (الاجتماع: قبله بربع ساعة؛ يوم من غير ساعة: ٩ الصبح)، ومعاه from = اسم الشات.',
+    '• لو فيها الاتنين اعمل الاتنين. لو مش شغل ولا ميعاد → لخّصلي المطلوب في سطرين.',
+    'قولّي في سطر واحد عملت إيه. اسألني بس لو الاسم ممكن يكون أكتر من شخص.',
+  ];
+}
 
 export function createWatcher({ db, service, log = console, now = () => new Date() }) {
   let host = null;
@@ -115,23 +136,63 @@ export function createWatcher({ db, service, log = console, now = () => new Date
     if (!words) return null;
     const context = await recentBefore(conversation.id, message.seq, nameOf, 4);
     const where = roomName(conversation, user, nameOf, members);
-    const lines = [
-      `من «${where}» — ${message.sender_id === user.id ? 'أنا كتبت' : `${nameOf(message.sender_id)} كتب`}:`,
-      `«${clip(words, 1500)}»`,
-      ...(context.length ? ['', 'اللي قبلها:', ...context.map((row) => `• ${row.from}: ${row.text}`)] : []),
-      '',
-      mentioned
-        ? 'نفّذ اللي اتطلب منك في الرسالة دي. لو فيها مهمة اقترح أعملها لمين وإمتى.'
-        : 'افهمها ولخّصلي المطلوب. لو فيها مهمة اقترح أعملها لمين وإمتى.',
-    ];
+    const lines = handoverRequest({
+      where,
+      sender: message.sender_id === user.id ? null : nameOf(message.sender_id),
+      words,
+      context,
+    });
     const assistantConversationId = await service.ensureAssistantConversation(user);
     const request = await service.sendMessage(
       user,
       assistantConversationId,
       { body: lines.join('\n').slice(0, 7900) },
-      { internal: true, meta: { about: { conversationId: conversation.id, messageId: message.id, title: where } } }
+      { internal: true, meta: { about: { conversationId: conversation.id, messageId: message.id, title: where, ...(mentioned ? { mentioned: true } : {}) } } }
     );
     return { conversationId: assistantConversationId, messageId: request.id };
+  }
+
+  /**
+   * «اعملها تاسك» on a message: Mosaed reads it (and the few before it) and
+   * fills in the task form — title, for whom, by when, how urgent. The person
+   * still presses «إنشاء»; nothing is created here. Works in every chat,
+   * direct ones too, because the person asked. Without a host (or if the
+   * model says nothing useful) the form gets the message's own words.
+   */
+  async function draft(user, conversationId, messageId) {
+    const { conversation } = await service.readable(user, conversationId);
+    const message = await db.row(`SELECT * FROM ${S}.messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL`, [messageId, conversation.id]);
+    if (!message || message.kind === 'system') return null;
+    const { directory, nameOf } = await nameMap(user.orgId);
+    const words = wordsOf({ body: message.body, meta: message.meta }, nameOf).replace(/@مساعد\s*/g, '').trim();
+    if (!words) return null;
+    const plain = { title: clip(words, 120), details: words.length > 120 ? clip(words, 1800) : '', assigneeIds: [], dueDate: null, priority: 'normal', ai: false };
+    if (!host?.detectTask || !budget(`draft:${user.id}`)) return plain;
+    const memberIds = await service.activeMemberIds(conversation.id);
+    const members = memberIds.filter((id) => directory.has(id)).map((id) => ({ id, name: directory.get(id).name, title: directory.get(id).title || '' }));
+    let found = null;
+    try {
+      found = await host.detectTask(user, {
+        room: conversation.title || (conversation.kind === 'direct' ? 'شات خاص' : 'جروب'),
+        sender: { id: message.sender_id, name: nameOf(message.sender_id) },
+        text: clip(words, 1500),
+        recent: await recentBefore(conversation.id, message.seq, nameOf, 3),
+        members,
+        today: cairoDay(now()),
+        asked: true,
+      });
+    } catch (error) {
+      log.warn('[chat] task draft —', error?.message);
+    }
+    if (!found?.title) return plain;
+    return {
+      title: clip(found.title, 200),
+      details: clip(words, 1800),
+      assigneeIds: (found.assigneeIds ?? []).filter((id) => memberIds.includes(id)).slice(0, 10),
+      dueDate: /^\d{4}-\d{2}-\d{2}$/.test(found.dueDate ?? '') ? found.dueDate : null,
+      priority: ['low', 'normal', 'high', 'urgent'].includes(found.priority) ? found.priority : 'normal',
+      ai: true,
+    };
   }
 
   /* ── 2. work said in a group ──────────────────────────────────────── */
@@ -252,6 +313,7 @@ export function createWatcher({ db, service, log = console, now = () => new Date
 
   return {
     ask,
+    draft,
     afterMessage,
     afterTranscript,
     setHost(next) {

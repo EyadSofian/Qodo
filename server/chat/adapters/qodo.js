@@ -56,6 +56,46 @@ const TASK_ERRORS = {
   invalid_due_date: 'invalid_due_date',
 };
 
+/**
+ * A task in Task Management, raised by `actor` (a workspace user) for
+ * `assignee` ({ id, department }), through its own HTTP API as the actor — so
+ * every rule the board enforces applies. Used by the chat inside Qodo and, over
+ * the app bridge, by the «مساعد» app (op task.create).
+ */
+export async function createWorkspaceTask(actor, assignee, { title, details, dueDate, priority }) {
+  const response = await fetch(`${selfOrigin()}/api/tasks`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...internalHeaders(actor) },
+    body: JSON.stringify({
+      title,
+      description: details || '',
+      dueDate: dueDate || null,
+      priority,
+      assigneeIds: [assignee.id],
+      // A task belongs to the assignee's department; Task Management then
+      // decides whether this actor may staff it.
+      department: assignee.department || undefined,
+    }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const upstream = typeof payload?.error === 'string' ? payload.error : 'task_failed';
+    throw Object.assign(new Error(upstream), {
+      code: TASK_ERRORS[upstream] ?? 'task_failed',
+      status: response.status >= 500 ? 502 : response.status,
+      details: { upstream },
+    });
+  }
+  const task = payload.task;
+  return {
+    externalId: task.id,
+    externalRef: task.reference ?? null,
+    externalUrl: `/tasks?task=${task.id}`,
+    // Task Management already rang the assignee (bell + phone).
+    notifiesAssignee: true,
+  };
+}
+
 export function createQodoAdapter() {
   const cache = new Map();
 
@@ -102,37 +142,7 @@ export function createQodoAdapter() {
     async createTask(actor, { title, details, dueDate, priority, assignee }) {
       const qodoActor = await findOne('users', (user) => user.id === actor.id);
       if (!qodoActor) throw Object.assign(new Error('task_forbidden'), { code: 'task_forbidden', status: 403 });
-      const response = await fetch(`${selfOrigin()}/api/tasks`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...internalHeaders(qodoActor) },
-        body: JSON.stringify({
-          title,
-          description: details || '',
-          dueDate: dueDate || null,
-          priority,
-          assigneeIds: [assignee.id],
-          // A task belongs to the assignee's department; Task Management then
-          // decides whether this actor may staff it.
-          department: assignee.departmentId || undefined,
-        }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const upstream = typeof payload?.error === 'string' ? payload.error : 'task_failed';
-        throw Object.assign(new Error(upstream), {
-          code: TASK_ERRORS[upstream] ?? 'task_failed',
-          status: response.status >= 500 ? 502 : response.status,
-          details: { upstream },
-        });
-      }
-      const task = payload.task;
-      return {
-        externalId: task.id,
-        externalRef: task.reference ?? null,
-        externalUrl: `/tasks?task=${task.id}`,
-        // Task Management already rang the assignee (bell + phone).
-        notifiesAssignee: true,
-      };
+      return createWorkspaceTask(qodoActor, { id: assignee.id, department: assignee.departmentId }, { title, details, dueDate, priority });
     },
 
     /** Live stage of tasks raised from chat, for the chat's task list. */

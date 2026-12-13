@@ -19,6 +19,7 @@ import { startDailyCheckins } from './agent/checkins.js';
 import { createAppBridgeRouter } from './routes/appBridge.js';
 import { odooTimeOff } from './hr/odooTimeOff.js';
 import { startTaskReminders } from './agent/taskReminders.js';
+import { startOneOffReminders } from './agent/reminders.js';
 import { scheduleAgentAudit } from './agent/audit.js';
 import cookieParser from 'cookie-parser';
 
@@ -262,6 +263,8 @@ scheduleAgentAudit({ chat, app });
 startDailyCheckins({ chat });
 // Task reminders at the times each person picked in the chat app (a template, no AI).
 startTaskReminders({ chat });
+// «فكّرني بكرة ١٠ …»: one-off reminders Mosaed sends at their time (a template, no AI).
+startOneOffReminders({ chat });
 
 // Recruitment moved off the workbook: bring any rows not yet in Qodo across.
 // Idempotent by construction, so every deploy may run it.

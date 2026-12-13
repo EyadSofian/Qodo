@@ -66,7 +66,13 @@ if (agentLink.config.enabled) {
 }
 console.log(`[chat] Qodo agent link ${agentLink.config.enabled ? `on → ${agentLink.config.hub}` : 'off (needs CHAT_SSO_HUB_ORIGIN and CHAT_SSO_SECRET)'}`);
 // The app's own tabs (leave, attendance, absences, tasks, reminders), from the linked workspace.
-app.use('/api/chat/app', createAppLink({ chat }).router);
+const appLink = createAppLink({ chat });
+app.use('/api/chat/app', appLink.router);
+// Tasks raised here (from a message, by Mosaed, or by hand) land in Qodo's Task Management.
+if (appLink.config.enabled) {
+  chat.adapter.createTask = appLink.createTask;
+  chat.adapter.taskSystemName = 'qodo-tasks';
+}
 app.use('/api/chat', chat.router);
 app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'qodo-chat', uptime: Math.round(process.uptime()) }));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));

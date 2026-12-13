@@ -146,6 +146,10 @@ export const COLLECTIONS = [
   // person's chosen times, and one claim per person, day and time sent.
   'appReminders',
   'appReminderSends',
+  // One-off reminders Mosaed sends at their time («فكّرني بكرة ١٠ …»,
+  // server/agent/reminders.js), and one claim per reminder sent.
+  'agentReminders',
+  'agentReminderSends',
   // The agent's token use per person per day (server/agent/usage.js).
   'agentUsage',
   // Each person's notification choices per kind (server/notificationPrefs.js).

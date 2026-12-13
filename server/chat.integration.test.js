@@ -628,7 +628,7 @@ describe('Qodo Chat — Mosaed in the background', { skip: SKIP }, () => {
   const detected = [];
   const host = {
     async detectTask(sender, input) {
-      detected.push({ sender: sender.id, text: input.text, members: input.members.map((member) => member.id) });
+      detected.push({ sender: sender.id, text: input.text, members: input.members.map((member) => member.id), asked: Boolean(input.asked) });
       const omar = input.members.find((member) => member.name === 'Omar');
       return /التقرير/.test(input.text) ? { task: true, title: 'تقرير المبيعات', assigneeIds: [omar.id], dueDate: '2026-12-10', priority: 'normal', why: 'فيها ميعاد تسليم' } : null;
     },
@@ -675,6 +675,7 @@ describe('Qodo Chat — Mosaed in the background', { skip: SKIP }, () => {
     assert.equal(mine.senderId, people.sara.id);
     assert.match(mine.body, /من «Sales» — أنا كتبت:/);
     assert.match(mine.body, /اعمل دي مهمة لعمر: تحديث شيت العملاء/);
+    assert.match(mine.body, /سجّلها تاسك على طول بـ create_task/, 'a mention about work is recorded as a task, not just suggested');
     const groupPage = (await call(people.omar, 'GET', `/conversations/${room.id}/messages`)).body.messages;
     assert.ok(groupPage.some((entry) => entry.senderId === ASSISTANT_ID && /بعتلك التفاصيل على الخاص/.test(entry.body)));
   });
@@ -700,6 +701,39 @@ describe('Qodo Chat — Mosaed in the background', { skip: SKIP }, () => {
     assert.deepEqual(notices[0].meta.targetIds, [people.hana.id]);
     assert.deepEqual(notices[0].meta.away, { until: '2026-12-12', half: false });
     assert.equal(detected.some((entry) => /الملف/.test(entry.text)), false, 'direct chats are never read for work');
+  });
+
+  test('«اعملها تاسك» on a message: Mosaed fills the form — who, by when — and creates nothing', async () => {
+    const said = (await call(people.sara, 'POST', `/conversations/${room.id}/messages`, { body: 'عمر ابعت التقرير' })).body.message;
+    await settle(200);
+    const before = detected.length;
+    const drafted = await call(people.nour, 'POST', `/conversations/${room.id}/messages/${said.id}/task-draft`, {});
+    assert.equal(drafted.status, 200);
+    assert.deepEqual(
+      [drafted.body.ai, drafted.body.title, drafted.body.assigneeIds, drafted.body.dueDate],
+      [true, 'تقرير المبيعات', [people.omar.id], '2026-12-10']
+    );
+    assert.equal(detected.length, before + 1);
+    assert.equal(detected.at(-1).asked, true, 'the model is told the person asked for a task');
+    const tasks = (await call(people.omar, 'GET', '/tasks')).body.tasks.filter((task) => task.title === 'تقرير المبيعات');
+    assert.equal(tasks.length, 0, 'a draft creates nothing');
+    assert.equal((await call(people.hana, 'POST', `/conversations/${room.id}/messages/${said.id}/task-draft`, {})).status, 404, 'outsiders cannot');
+  });
+
+  test('«اعملها تاسك» works in a direct chat too (the person asked), and without the model it keeps the words', async () => {
+    const direct = (await call(people.sara, 'POST', '/conversations/direct', { userId: people.omar.id })).body.conversation;
+    const said = (await call(people.sara, 'POST', `/conversations/${direct.id}/messages`, { body: 'راجع عرض السعر بتاع شركة النور' })).body.message;
+    const drafted = await call(people.omar, 'POST', `/conversations/${direct.id}/messages/${said.id}/task-draft`, {});
+    assert.equal(drafted.status, 200);
+    assert.equal(drafted.body.ai, false, 'the stub model found no work words here');
+    assert.equal(drafted.body.title, 'راجع عرض السعر بتاع شركة النور');
+    chat.setWatch(null);
+    try {
+      const plain = await call(people.omar, 'POST', `/conversations/${direct.id}/messages/${said.id}/task-draft`, {});
+      assert.deepEqual([plain.status, plain.body.ai, plain.body.title], [200, false, 'راجع عرض السعر بتاع شركة النور']);
+    } finally {
+      chat.setWatch(host);
+    }
   });
 });
 
