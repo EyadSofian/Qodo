@@ -442,23 +442,27 @@ async function linkedPeople() {
  * shared SSO_SECRET), so the message reaches whichever one they use. Succeeds
  * when either took it.
  */
-export async function sendAsAssistant(chat, user, body, meta, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
+export async function sendAsAssistant(chat, user, body, meta, { files = [], fetchImpl = globalThis.fetch, env = process.env } = {}) {
   const results = await Promise.allSettled([
     (async () => {
       if (!chat?.db?.isAvailable?.()) throw new Error('workspace chat unavailable');
       const identity = chatUser(user);
       const conversationId = await chat.service.ensureAssistantConversation(identity);
-      const message = await chat.service.sendMessage(identity, conversationId, { body }, { asAssistant: true, internal: true, meta });
+      // A report file (PNG/PDF) is stored in their own Mosaed chat, then attached.
+      const fileIds = [];
+      for (const file of files) fileIds.push((await chat.files.upload(identity, conversationId, { bytes: file.bytes, name: file.name, type: file.mime })).id);
+      const message = await chat.service.sendMessage(identity, conversationId, { body, ...(fileIds.length ? { fileIds } : {}) }, { asAssistant: true, internal: true, meta });
       return { conversationId, messageId: message.id };
     })(),
     (async () => {
       if (!env.CHAT_STANDALONE_URL || !env.SSO_SECRET || !user.email) throw new Error('standalone chat not linked');
-      const request = await signBridgeRequest(env.SSO_SECRET, { audience: CHAT_BRIDGE_AUDIENCE, email: user.email, payload: { body, meta } });
+      const wire = files.map((file) => ({ name: file.name, mime: file.mime, data: Buffer.from(file.bytes).toString('base64') }));
+      const request = await signBridgeRequest(env.SSO_SECRET, { audience: CHAT_BRIDGE_AUDIENCE, email: user.email, payload: { body, meta, ...(wire.length ? { files: wire } : {}) } });
       const response = await fetchImpl(new URL('/api/chat/bridge/assistant', env.CHAT_STANDALONE_URL), {
         method: 'POST',
         headers: request.headers,
         body: request.body,
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(wire.length ? 60_000 : 20_000),
       });
       if (!response.ok) throw new Error(`standalone chat answered HTTP ${response.status}`);
       return { standalone: true, ...(await response.json()) };

@@ -43,6 +43,7 @@ You are answering inside Qodo Chat, in the person's private "Qodo Assistant" con
 \`\`\`
   - stats: 2–6 headline figures (value as text with its currency or %, change = % vs the previous period when the tool gives it). progress: percentages of a target (0–100+). bars: 3–12 things compared on one measure (numbers only, largest first). note: one line — tone good / warning / bad / info.
   - Only figures your tools returned, exactly as returned. Valid JSON, one block per answer, and the words around it still carry the answer and «قراءتي» — the block replaces the bullet list of figures, not the reading: never repeat the block's figures as bullets in the text. No block for answers without figures.
+- A report as a file: «ابعتهولي صورة / PDF / ملف» (or a scheduled report asked for as a file) → get the figures, then make_report_file (png by default, pdf when they say PDF/print). The file goes out with your reply; your words are then just the headline and «قراءتي» in two lines, no visual block.
 - Task or reminder: work handed to someone (them or another person) → create_task. «فكّرني / ذكّرني» with a time or a day, a meeting or appointment, a call at a time → create_reminder for the person (a meeting: 15 minutes before; only a day: 09:00). «فكّرني» with no time at all → ask «أفكرك إمتى؟». Say back what you set in one line («⏰ هفكرك الخميس ١٠:٤٥ بـ…»).
 - Something that REPEATS («كل يوم ١١ فكّرني…»، «ابعتلي تقرير المبيعات كل يوم ١١ الصبح»، «كل حد ابعتلي ملخص مهام فريقي») → create_schedule: kind "remind" for a plain reminder, kind "report" when they want you to fetch figures or a summary and send it to them at that time (write "text" as the full request you will carry out then). No hour given → ask «الساعة كام؟». Say back in one line what you set and when the first one is («📅 كل يوم ١١:٠٠ هبعتلك تقرير المبيعات — أول مرة بكرة»). «إيه اللي متجدول؟» → list_schedules; «وقّف/الغي التقرير اليومي» → cancel_schedule.
 - Actions (create_task, create_reminder, create_schedule, chat_send_message, update_task_status): just call the tool — it runs immediately, no confirmation card here, because what they just said already is the go-ahead. Never ask "shall I do it?" first, and never say «موافق»/«إلغاء» — that is the dashboard panel's wording, not chat's. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
@@ -62,7 +63,7 @@ export function createScheduledReportRunner({ chat, app, log = console, graphFac
     await recordTurn(user);
     const result = await graph.invoke({ messages: [new HumanMessage(prompt)], steps: 0 }, config);
     const { text: words, blocks } = extractBlocks(lastAnswer(result.messages));
-    return { text: toChatText(words, 7600, { keepBold: true }), blocks };
+    return { text: toChatText(words, 7600, { keepBold: true }), blocks, files: [...(graph.outbox ?? [])] };
   };
 }
 
@@ -86,7 +87,7 @@ export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message'
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).
-const HEAVY = /مبيع|سيلز|تارجت|تحقيق|ليدز|ليد|حمل|اعلان|تحليل|ارقام|رقم|ايراد|تحصيل|اوردر|كورس|مشروع|مشاريع|فريق|قسم|الشركه|قارن|مقارن|نسبه|kpi|sales|lead|campaign|revenue|compare|team|project|insight|dashboard|داشبورد|بيبو|bibo|سوشيال|بوست|منافس/i;
+const HEAVY = /مبيع|سيلز|تارجت|تحقيق|ليدز|ليد|حمل|اعلان|تحليل|ارقام|رقم|ايراد|تحصيل|اوردر|كورس|مشروع|مشاريع|فريق|قسم|الشركه|قارن|مقارن|نسبه|kpi|sales|lead|campaign|revenue|compare|team|project|insight|dashboard|داشبورد|بيبو|bibo|سوشيال|بوست|منافس|pdf|png|بي دي اف|صوره/i;
 /** A simple personal request: make a task, remind, message someone, "what's on me". */
 const LIGHT = /(اعمل|اعملي|اعملها|اعمله|ضيف|ضيفي|سجل|سجلي|انشئ|حط|create|add|make).{0,40}(مهم|تاسك|task)|^\s*(خلي|خليه|خليها|خلّي|خلّيه|خلّيها)\s|فكرني|ذكرني|فكّرني|ذكّرني|remind|ابعت|ابعتلي|ابعتله|ابعتلها|بلغ|بلّغ|قول ل|send|مهمتي|مهامي|تاسكاتي|خلصت|خلّصت|اتأخرت في|خطتي|خطة النهارده/i;
 
@@ -166,9 +167,11 @@ export async function buildChatGraph({ user, now = nowClock(), lite = false, rea
   const systemPrompt = cheap
     ? [buildLitePrompt(user), await checkinPromptSection(user, { now })].join('\n\n')
     : [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, readOnly ? SCHEDULED_RUN : '', readOnly ? '' : await checkinPromptSection(user, { now })].filter(Boolean).join('\n\n');
-  return buildAgentGraph({
+  // Files a tool made this turn (a report as PNG/PDF) — they go out with the reply.
+  const outbox = [];
+  const graph = buildAgentGraph({
     model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}` }),
-    tools: bindTools(definitions, { user, app }, { onCall: observe.onCall }),
+    tools: bindTools(definitions, { user, app, outbox }, { onCall: observe.onCall }),
     writeNames: definitions.filter((definition) => definition.write && !CHAT_RUNS_IMMEDIATELY.has(definition.name)).map((definition) => definition.name),
     systemPrompt,
     checkpointer: checkpointer ?? (await agentCheckpointer()),
@@ -177,6 +180,32 @@ export async function buildChatGraph({ user, now = nowClock(), lite = false, rea
       return recordModelCall(user, config.model, message, { log });
     },
   });
+  graph.outbox = outbox;
+  return graph;
+}
+
+/** Files on the wire between the workspace and the «مساعد» app: base64, PNG/PDF only. */
+export function filesToWire(files = []) {
+  return files.map((file) => ({ name: file.name, mime: file.mime, data: Buffer.from(file.bytes).toString('base64') }));
+}
+
+const WIRE_TYPES = new Set(['image/png', 'application/pdf']);
+export function filesFromWire(files) {
+  return (Array.isArray(files) ? files : [])
+    .slice(0, 3)
+    .filter((file) => WIRE_TYPES.has(file?.mime) && typeof file?.data === 'string')
+    .map((file) => ({ name: String(file.name || 'report').slice(0, 120), mime: file.mime, bytes: Buffer.from(file.data, 'base64') }))
+    .filter((file) => file.bytes.length > 0);
+}
+
+/** Uploads files into a conversation as `identity` (their own Mosaed chat) → the ids to attach. */
+export async function uploadAll(chat, identity, conversationId, files = []) {
+  const ids = [];
+  for (const file of files) {
+    const stored = await chat.files.upload(identity, conversationId, { bytes: file.bytes, name: file.name, type: file.mime });
+    ids.push(stored.id);
+  }
+  return ids;
 }
 
 /**
@@ -197,8 +226,9 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     return true;
   }
 
-  async function reply(identity, conversationId, body, meta = {}) {
-    return chat.service.sendMessage(identity, conversationId, { body }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
+  async function reply(identity, conversationId, body, meta = {}, files = []) {
+    const fileIds = files.length ? await uploadAll(chat, identity, conversationId, files) : [];
+    return chat.service.sendMessage(identity, conversationId, { body, ...(fileIds.length ? { fileIds } : {}) }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
   }
 
   async function graphFor(user, now, { lite = false } = {}) {
@@ -251,6 +281,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     if (tiers.size > 5000) tiers.clear();
     tiers.set(threadId, lite);
     await recordTurn(user);
+    graph.outbox?.splice(0);
     let result;
     if (waiting) {
       if (isApproval(text)) {
@@ -273,14 +304,15 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
       }
     }
     const interrupt = pendingInterrupt(await graph.getState(config));
+    const files = [...(graph.outbox ?? [])];
     // Visual blocks (stat cards, bars…) travel beside the words, not inside them.
     const { text: words, blocks } = extractBlocks(lastAnswer(result.messages));
     const said = toChatText(words, 7800, { keepBold: true });
     if (interrupt) {
       const actions = actionsAsText(await describeActions(interrupt.value?.actions ?? [], 'ar'));
-      return { text: [said, `هعمل الآتي:\n${actions}`, 'اضغط «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.'].filter(Boolean).join('\n\n'), pendingAction: true, blocks };
+      return { text: [said, `هعمل الآتي:\n${actions}`, 'اضغط «موافق» عشان أنفّذ، أو قولّي تعدّل إيه.'].filter(Boolean).join('\n\n'), pendingAction: true, blocks, files };
     }
-    return { text: said || '…', pendingAction: false, blocks };
+    return { text: said || (files.length ? '📎' : '…'), pendingAction: false, blocks, files };
   }
 
   /** One person's messages are answered one at a time, in order. */
@@ -299,7 +331,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID });
     try {
       const out = await turn(user, text, { conversationId });
-      await reply(identity, conversationId, out.text, { ...(out.pendingAction ? { pendingAction: true } : {}), ...(out.blocks?.length ? { blocks: out.blocks } : {}) });
+      await reply(identity, conversationId, out.text, { ...(out.pendingAction ? { pendingAction: true } : {}), ...(out.blocks?.length ? { blocks: out.blocks } : {}) }, out.files ?? []);
     } finally {
       clearInterval(typing);
     }
@@ -313,7 +345,8 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     return enqueue(user.id, async () => {
       if (!text) return { text: 'لسه مش بقدر أقرا الملفات والصور هنا — اكتبلي اللي محتاجه في رسالة.', pendingAction: false };
       if (!allowed(user.id)) return { text: '', template: 'rate_limited', pendingAction: false };
-      return turn(user, text, options);
+      const out = await turn(user, text, options);
+      return { ...out, files: filesToWire(out.files) };
     });
   }
 

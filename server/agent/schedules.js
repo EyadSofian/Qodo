@@ -227,7 +227,7 @@ export function reportPrompt(doc, { late = false, due } = {}) {
  * in production, Mosaed's own graph, read-only (server/agent/chatAgent.js).
  */
 export function createScheduleEngine({ chat, runReport, log = console, deps = {} } = {}) {
-  const deliver = deps.deliver ?? ((user, body, meta) => sendAsAssistant(chat, user, body, meta));
+  const deliver = deps.deliver ?? ((user, body, meta, files) => sendAsAssistant(chat, user, body, meta, { files }));
   const clock = deps.now ?? (() => new Date());
   const run = deps.runReport ?? runReport;
 
@@ -271,7 +271,7 @@ export function createScheduleEngine({ chat, runReport, log = console, deps = {}
           if (!run) throw new Error('report runner unavailable');
           const out = await run(user, reportPrompt(doc, { late, due: dueLocal }), doc);
           const body = [`📊 ${doc.text}`, String(out?.text || '').trim() || 'مقدرتش أجهّز التقرير المرة دي.'].join('\n\n');
-          await deliver(user, body, { schedule: doc.id, ...(out?.blocks?.length ? { blocks: out.blocks } : {}), ...(out?.files?.length ? { files: out.files } : {}) });
+          await deliver(user, body, { schedule: doc.id, ...(out?.blocks?.length ? { blocks: out.blocks } : {}) }, out?.files ?? []);
         } else {
           await deliver(user, scheduleReminderText(doc, { late, due: dueLocal }), { schedule: doc.id });
         }
@@ -335,7 +335,7 @@ export function scheduleTools() {
         'Sets something that REPEATS for the signed-in person («كل يوم»، «كل أسبوع»، «كل حد»، «أول كل شهر»، «يوميًا»). ' +
         'kind "remind": at each time Mosaed writes «⏰ فكرتك: …» (e.g. «فكّرني كل يوم ١١ أراجع الإيميلات»). ' +
         'kind "report": at each time Mosaed itself runs in the background as this person and sends them the answer — a report, figures, a summary of tasks ' +
-        '(e.g. «ابعتلي تقرير المبيعات كل يوم ١١ الصبح», «كل حد ٩ ابعتلي ملخص مهام فريقي»); "text" is then the request as Mosaed should carry it out. ' +
+        '(e.g. «ابعتلي تقرير المبيعات كل يوم ١١ الصبح», «كل حد ٩ ابعتلي ملخص مهام فريقي»); "text" is then the request as Mosaed should carry it out — keep «PDF» / «صورة» in it when they want the report as a file. ' +
         'Background runs only read: never use a schedule to create tasks or send messages to others. ' +
         'One time only (no repeat) → create_reminder instead. No time given → ask «الساعة كام؟».',
       inputSchema: {
