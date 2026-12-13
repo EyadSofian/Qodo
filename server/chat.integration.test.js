@@ -603,6 +603,42 @@ describe('Qodo Chat — tasks and the assistant', { skip: SKIP }, () => {
     assert.equal((await info(people.nour)).status, 403);
   });
 
+  test('message info says when each person read it, and keeps the first time', async () => {
+    const room = (await call(people.sara, 'POST', '/conversations', { kind: 'group', title: 'Times', memberIds: [people.omar.id, people.nour.id, people.hana.id] })).body.conversation;
+    const first = (await call(people.sara, 'POST', `/conversations/${room.id}/messages`, { body: 'التقرير جاهز؟' })).body.message;
+    const before = Date.now();
+    await call(people.omar, 'POST', `/conversations/${room.id}/read`, { seq: first.seq });
+    await call(people.hana, 'GET', '/bootstrap'); // reached Hana's phone, not opened
+    const info = async () => (await call(people.sara, 'GET', `/conversations/${room.id}/messages/${first.id}/info`)).body;
+    let out = await info();
+    assert.deepEqual(out.readBy, [people.omar.id]);
+    const readAt = Date.parse(out.times[people.omar.id].readAt);
+    assert.ok(readAt >= before - 2000 && readAt <= Date.now() + 2000, 'Omar’s read time is now');
+    assert.ok(out.times[people.hana.id]?.deliveredAt, 'Hana: when it reached her');
+    assert.equal(out.times[people.hana.id]?.readAt, undefined);
+    assert.ok(out.sentAt);
+    assert.equal(out.times[people.sara.id], undefined, 'never the sender');
+
+    // Marked unread and read again later: still the first time it was read.
+    await call(people.omar, 'POST', `/conversations/${room.id}/unread`, { seq: first.seq });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const second = (await call(people.sara, 'POST', `/conversations/${room.id}/messages`, { body: 'تمام' })).body.message;
+    await call(people.omar, 'POST', `/conversations/${room.id}/read`, { seq: second.seq });
+    out = await info();
+    assert.equal(Date.parse(out.times[people.omar.id].readAt), readAt, 'the first read, not the re-read');
+
+    // Someone who hides read receipts shows no read time.
+    await call(people.nour, 'PATCH', '/settings', { readReceipts: false });
+    try {
+      await call(people.nour, 'POST', `/conversations/${room.id}/read`, { seq: second.seq });
+      out = await info();
+      assert.equal(out.readBy.includes(people.nour.id), false);
+      assert.equal(out.times[people.nour.id]?.readAt, undefined);
+    } finally {
+      await call(people.nour, 'PATCH', '/settings', { readReceipts: true });
+    }
+  });
+
   test('a chat-only task can be completed by its assignee from the card', async () => {
     const saved = adapter.createTask;
     adapter.createTask = async () => null;

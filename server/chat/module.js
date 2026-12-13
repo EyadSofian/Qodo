@@ -162,6 +162,7 @@ export function createChatModule({
     await realtime.start();
     sweeper = setInterval(() => {
       files.sweepDrafts().catch((error) => log.warn('[chat] draft sweep failed —', error.message));
+      service.sweepReceiptMarks().catch((error) => log.warn('[chat] receipt-time sweep failed —', error.message));
     }, 60 * 60_000);
     sweeper.unref?.();
     log.log(`[chat] ready (${adapter.mode}, realtime ${realtime.fanout}, ai ${ai.enabled ? 'on' : 'off'})`);

@@ -227,6 +227,7 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
           [conversationId, userId, seq]
         );
         if (updated) {
+          await markTime(conversationId, userId, 'delivered', seq);
           const recipients = await activeMemberIds(conversationId);
           realtime.publish(recipients, 'receipt', { conversationId, userId, deliveredSeq: seq });
         }
@@ -301,10 +302,16 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     ]);
     // Everything listed has now reached this device.
     await db.query(
-      `UPDATE ${S}.members m SET last_delivered_seq = c.last_seq
-         FROM ${S}.conversations c
-        WHERE m.conversation_id = c.id AND m.user_id = $1 AND m.org_id = $2
-          AND m.left_at IS NULL AND m.last_delivered_seq < c.last_seq`,
+      `WITH moved AS (
+         UPDATE ${S}.members m SET last_delivered_seq = c.last_seq
+           FROM ${S}.conversations c
+          WHERE m.conversation_id = c.id AND m.user_id = $1 AND m.org_id = $2
+            AND m.left_at IS NULL AND m.last_delivered_seq < c.last_seq
+         RETURNING m.conversation_id, m.user_id, m.last_delivered_seq
+       )
+       INSERT INTO ${S}.receipt_marks (conversation_id, user_id, kind, seq)
+       SELECT conversation_id, user_id, 'delivered', last_delivered_seq FROM moved
+       ON CONFLICT DO NOTHING`,
       [user.id, user.orgId]
     );
     const online = new Set(realtime.onlineIds(user.orgId));
@@ -1245,6 +1252,19 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     return { results };
   }
 
+  /** When a read or delivered position moved (receipt_marks): a lost one only loses a time, never a receipt. */
+  async function markTime(conversationId, userId, kind, seq) {
+    await db
+      .query(`INSERT INTO ${S}.receipt_marks (conversation_id, user_id, kind, seq) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [conversationId, userId, kind, seq])
+      .catch((error) => log.warn('[chat] receipt time not kept —', error.message));
+  }
+
+  /** Marks older than the edit-and-info horizon (180 days) go; read state itself lives on `members`. */
+  async function sweepReceiptMarks() {
+    const result = await db.query(`DELETE FROM ${S}.receipt_marks WHERE at < now() - interval '180 days'`);
+    return result.rowCount;
+  }
+
   async function markRead(user, conversationId, seq) {
     const { conversation, member } = await readable(user, conversationId);
     const target = Math.min(Math.max(Number(seq) || 0, 0), conversation.last_seq);
@@ -1254,6 +1274,8 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
         WHERE conversation_id = $1 AND user_id = $2`,
       [conversation.id, user.id, target]
     );
+    await markTime(conversation.id, user.id, 'read', target);
+    await markTime(conversation.id, user.id, 'delivered', target);
     const settings = await db.row(`SELECT read_receipts FROM ${S}.user_settings WHERE org_id = $1 AND user_id = $2`, [
       user.orgId,
       user.id,
@@ -1356,7 +1378,23 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     const moderator = detail.members.some((entry) => entry.userId === user.id && (entry.role === 'owner' || entry.role === 'admin'));
     if (!mine && !(room && (user.isAdmin || moderator))) fail('forbidden', 403);
     const others = detail.members.filter((entry) => entry.userId !== found.sender_id);
+    // When: the first time each person's position reached this message. Never a read
+    // time for someone who hides receipts (their read position is not shown either).
+    const marks = await db.rows(
+      `SELECT user_id, kind, min(at) AS at FROM ${S}.receipt_marks
+        WHERE conversation_id = $1 AND seq >= $2 GROUP BY user_id, kind`,
+      [conversationId, found.seq]
+    );
+    const hides = new Set(others.filter((entry) => entry.lastReadSeq === null).map((entry) => entry.userId));
+    const times = {};
+    for (const mark of marks) {
+      if (mark.user_id === found.sender_id || !others.some((entry) => entry.userId === mark.user_id)) continue;
+      if (mark.kind === 'read' && hides.has(mark.user_id)) continue;
+      times[mark.user_id] = { ...times[mark.user_id], [mark.kind === 'read' ? 'readAt' : 'deliveredAt']: new Date(mark.at).toISOString() };
+    }
     return {
+      times,
+      sentAt: new Date(found.created_at).toISOString(),
       readBy: others.filter((entry) => entry.lastReadSeq !== null && entry.lastReadSeq >= found.seq).map((entry) => entry.userId),
       deliveredTo: others
         .filter((entry) => entry.lastDeliveredSeq !== null && entry.lastDeliveredSeq >= found.seq && !(entry.lastReadSeq >= found.seq))
@@ -1474,6 +1512,7 @@ export function createChatService({ db, adapter, realtime, hooks = {}, log = con
     mentionsFeed,
     conversationFiles,
     messageInfo,
+    sweepReceiptMarks,
     updateSettings,
     auditLog,
     people,
