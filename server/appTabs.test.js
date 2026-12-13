@@ -272,6 +272,13 @@ test('the lite path takes simple personal requests and never figures', () => {
   assert.equal(wantsLite('قبل ما أقولك خطتي: المبيعات عاملة إيه؟', { checkinWaiting: true }), false);
 });
 
+test('a message handed over with «خلّي مساعد يتصرف» goes to the light model, whatever it talks about', async () => {
+  const { handoverRequest } = await import('./chat/watcher.js');
+  const handed = handoverRequest({ where: 'فريق المبيعات', sender: 'سارة عادل', words: 'يا عمر محتاجين تقرير المبيعات والليدز قبل الخميس' }).join('\n');
+  assert.equal(wantsLite(handed), true, 'its job is only task / reminder / summary');
+  assert.equal(wantsLite('حللي مبيعات الشهر\nاتصرّف في الرسالة دي من غير ما تسألني:'), false, 'the words alone, typed by someone, do not get there');
+});
+
 test('earlier tool results are shortened in the history; the current turn’s stay whole', () => {
   const big = 'x'.repeat(5000);
   const messages = [

@@ -75,8 +75,13 @@ const LIGHT = /(اعمل|اعملي|اعملها|اعمله|ضيف|ضيفي|سج
  * set). `checkinWaiting`: today's check-in asked them for their plan or their
  * update, so this is most likely the answer — recording it is lite work too.
  */
+const HANDOVER = /^من «[^»]{1,200}» — [^\n]*:\n«[\s\S]*\nاتصرّف في الرسالة دي من غير ما تسألني:/;
+
 export function wantsLite(text, { checkinWaiting = false } = {}) {
   const value = String(text || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  // A message handed over with «خلّي مساعد يتصرف» / @مساعد (watcher.js handoverRequest): its job is
+  // only «task, reminder, or a short summary», whatever the message talks about — the light model's work.
+  if (HANDOVER.test(String(text || '')) && value.length <= 2500) return true;
   if (HEAVY.test(value)) return false;
   if (checkinWaiting && value.length <= 1500) return true;
   if (value.length > 400) return false;
