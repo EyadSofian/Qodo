@@ -47,7 +47,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       className={cx(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex shrink-0 items-center justify-center gap-1.5 font-medium transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100',
         pill ? 'rounded-full' : 'rounded-lg',
         size === 'sm' ? cx('h-8 text-[12.5px]', pill ? 'px-3.5' : 'px-3') : cx('h-9 text-[13px]', pill ? 'px-4' : 'px-3.5'),
         variant === 'primary' && 'bg-qc-primary text-qc-on-primary hover:bg-qc-primary-strong',
@@ -348,13 +348,13 @@ export function Modal({
   }, [open, onClose]);
   if (!open || !root) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-[rgb(17_17_17/0.45)] p-0 sm:items-center sm:p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="qc-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-[rgb(17_17_17/0.45)] p-0 sm:items-center sm:p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="qc-float-lg flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-qc-panel sm:rounded-2xl"
+        className="qc-float-lg qc-sheet flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-qc-panel sm:rounded-2xl"
         style={{ maxWidth: width }}
       >
         <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-qc-line ps-5 pe-3">

@@ -23,6 +23,7 @@ import { AdminView, MentionsView, SettingsView, TasksView } from './components/v
 import { AbsencesView, AttendanceView, LeaveView, WorkTasksView, appWords } from './components/AppTabs';
 import { Avatar, Button, ConfirmHost, CountBadge, cx, EmptyState, OverlayRootContext, Spinner, ToastHost, useToast } from './components/ui';
 import { inFront, routeChatAlert } from './alertClaims';
+import { useMotionTier } from './motion';
 
 const THEME_KEY = 'qodo.chat.theme';
 const FONT_ID = 'qodo-chat-font';
@@ -164,7 +165,7 @@ function Rail({ view, setView }: { view: ChatView; setView: (view: ChatView) => 
         <span
           aria-hidden="true"
           className="qc-dock-pill md:hidden"
-          style={{ width: `calc((100% - 12px) / ${phoneItems.length})`, insetInlineStart: `calc(6px + ${activeIndex} * (100% - 12px) / ${phoneItems.length})` }}
+          style={{ width: `calc((100% - 12px) / ${phoneItems.length})`, ['--qc-pill-i' as string]: activeIndex }}
         >
           <span key={activeIndex} />
         </span>
@@ -228,6 +229,7 @@ function NotifyBridge({ bind }: { bind: (toast: ReturnType<typeof useToast>) => 
 
 function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch, appTabs: wantsAppTabs = false }: { embedded: boolean; navigate: (url: string) => void; onSignOut?: () => void; lang: ChatLang; setLang?: (lang: ChatLang) => void; linkSearch?: string; appTabs?: boolean }) {
   const t = useMemo(() => makeT(lang), [lang]);
+  const motion = useMotionTier();
   const toastRef = useRef<ReturnType<typeof useToast>>(() => {});
   const status = useChat((state) => state.status);
   const error = useChat((state) => state.error);
@@ -428,7 +430,7 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch, appTa
     body = appScreen && APP_VIEWS.includes(view) ? (
       <>
         <Rail view={view} setView={context.setView} />
-        <div className="flex min-h-0 min-w-0 flex-1">{appScreen}</div>
+        <div key={view} className="qc-screen flex min-h-0 min-w-0 flex-1">{appScreen}</div>
       </>
     ) : (
       <>
@@ -437,14 +439,15 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch, appTa
           <Rail view={view} setView={context.setView} />
         </div>
         <div
+          key={view}
           className={cx(
-            'flex min-h-0 min-w-0 flex-col border-qc-line bg-qc-panel md:w-[340px] md:shrink-0 md:border-e lg:w-[372px]',
+            'qc-screen flex min-h-0 min-w-0 flex-col border-qc-line bg-qc-panel md:w-[340px] md:shrink-0 md:border-e lg:w-[372px]',
             openId ? 'max-md:hidden' : 'max-md:flex-1'
           )}
         >
           {sidebar}
         </div>
-        <main className={cx('min-h-0 min-w-0 flex-1', openId ? 'flex' : 'hidden md:flex')}>
+        <main key={openId ?? 'none'} className={cx('min-h-0 min-w-0 flex-1', openId ? 'qc-push flex' : 'hidden md:flex')}>
           {openId ? (
             <ConversationView key={openId} id={openId} target={target} onBack={closeConversation} />
           ) : (
@@ -473,7 +476,7 @@ function Inner({ embedded, navigate, onSignOut, lang, setLang, linkSearch, appTa
 
   return (
     <ChatContext.Provider value={context}>
-      <div ref={setRoot} className={cx('qc-root relative flex h-full min-h-0 w-full overflow-hidden max-md:flex-col', !embedded && !openId && status === 'ready' && 'qc-docked')} data-theme={resolvedTheme} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+      <div ref={setRoot} className={cx('qc-root relative flex h-full min-h-0 w-full overflow-hidden max-md:flex-col', !embedded && !openId && status === 'ready' && 'qc-docked')} data-theme={resolvedTheme} data-motion={motion} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
         <OverlayRootContext.Provider value={root}>
           <ToastHost>
           <NotifyBridge bind={(toast) => (toastRef.current = toast)} />

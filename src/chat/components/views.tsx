@@ -13,6 +13,7 @@ import { useChatContext } from '../context';
 import type { ChatTask, Message, Settings, TaskStatus } from '../types';
 import { SearchResults } from './DetailsPanel';
 import { NotificationsSection, RemindersSection } from './AppTabs';
+import { motionChoice, setMotionChoice, type MotionChoice } from '../motion';
 import { Avatar, Button, cx, EmptyState, Field, Modal, Pill, Segmented, Spinner, Switch, TextInput, useToast } from './ui';
 
 function ViewHeader({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -167,6 +168,7 @@ export function SettingsView() {
   const settings = useChat((state) => state.settings);
   const capabilities = useChat((state) => state.capabilities);
   const [permission, setPermission] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied');
+  const [motion, setMotion] = useState<MotionChoice>(motionChoice);
   if (!settings) return null;
 
   const update = async (patch: Partial<Settings>) => {
@@ -279,6 +281,20 @@ export function SettingsView() {
             <div className="flex items-center justify-between gap-3 py-2.5">
               <span className="text-[13px] text-qc-text">{t('theme')}</span>
               <Segmented value={theme} onChange={setTheme} options={[{ value: 'light', label: t('themeLight') }, { value: 'dark', label: t('themeDark') }, { value: 'system', label: t('themeSystem') }]} />
+            </div>
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <span className="text-[13px] text-qc-text">
+                {t('motion')}
+                <span className="block text-[12px] text-qc-faint">{t('motionHint')}</span>
+              </span>
+              <Segmented<MotionChoice>
+                value={motion}
+                onChange={(value) => {
+                  setMotion(value);
+                  setMotionChoice(value);
+                }}
+                options={[{ value: 'auto', label: t('motionAuto') }, { value: 'full', label: t('motionFull') }, { value: 'lite', label: t('motionLite') }]}
+              />
             </div>
             {setLang && (
               <div className="flex items-center justify-between gap-3 py-2.5">
