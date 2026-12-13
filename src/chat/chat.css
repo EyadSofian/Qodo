@@ -256,9 +256,12 @@
   position: absolute;
   top: 6px;
   bottom: 6px;
+  inset-inline-start: 6px;
   z-index: 0;
   pointer-events: none;
-  transition: inset-inline-start 0.5s cubic-bezier(0.34, 1.45, 0.64, 1);
+  /* Moved by transform (compositor only) — never by inset, which re-runs layout every frame. */
+  transform: translate3d(calc(var(--qc-pill-i, 0) * 100% * var(--qc-dir)), 0, 0);
+  transition: transform 0.45s cubic-bezier(0.34, 1.45, 0.64, 1);
 }
 .qc-dock-pill > span {
   display: block;
@@ -281,3 +284,70 @@
   .qc-dock-pill { transition: none; }
   .qc-dock-pill > span { animation: none; }
 }
+
+/* ── Motion (src/chat/motion.ts) ───────────────────────────────────────
+ * Tokens after Material 3: short moves 120–220 ms, screens 300 ms, an
+ * emphasized-decelerate curve for things arriving. Only transform and opacity
+ * ever animate. data-motion="lite" (weak phones) keeps the fades, drops the
+ * blur, the stagger and the growing bars; "off" is the phone's reduced motion. */
+.qc-root {
+  --qc-dir: 1;
+  --qc-ease: cubic-bezier(0.2, 0, 0, 1);
+  --qc-ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --qc-d1: 120ms;
+  --qc-d2: 220ms;
+  --qc-d3: 300ms;
+}
+.qc-root[dir='rtl'] { --qc-dir: -1; }
+.qc-root[data-motion='lite'] { --qc-d2: 160ms; --qc-d3: 200ms; }
+
+@keyframes qc-fade-in { from { opacity: 0; } }
+@keyframes qc-screen-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
+@keyframes qc-push-in { from { opacity: 0; transform: translate3d(calc(28px * var(--qc-dir)), 0, 0); } }
+@keyframes qc-sheet-in { from { transform: translate3d(0, 100%, 0); } }
+@keyframes qc-pop-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes qc-grow-x { from { transform: scaleX(0); } }
+@keyframes qc-arrive { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); } }
+
+/* A tab's screen settles in from just below. */
+.qc-screen { animation: qc-screen-in var(--qc-d3) var(--qc-ease-out) both; }
+/* An opened conversation slides in from the side it lives on. */
+@media (max-width: 767px) {
+  .qc-push { animation: qc-push-in var(--qc-d3) var(--qc-ease-out) both; }
+}
+/* Dialogs: a sheet from the bottom on phones, a soft pop on wider screens. */
+.qc-backdrop { animation: qc-fade-in var(--qc-d2) linear both; }
+.qc-sheet { animation: qc-sheet-in var(--qc-d3) var(--qc-ease-out) both; }
+@media (min-width: 640px) {
+  .qc-sheet { animation-name: qc-pop-in; animation-duration: var(--qc-d2); }
+}
+/* A new message (one that arrived while the chat was open). */
+.qc-arrive { animation: qc-arrive var(--qc-d2) var(--qc-ease-out) both; }
+/* Cards one after another. */
+.qc-stagger > * { animation: qc-arrive var(--qc-d3) var(--qc-ease-out) both; animation-delay: calc(min(var(--qc-i, 0), 6) * 45ms); }
+/* Bars and progress fill from their start. */
+.qc-grow { transform-origin: left center; animation: qc-grow-x 0.6s var(--qc-ease-out) both; animation-delay: calc(min(var(--qc-i, 0), 8) * 50ms + 80ms); }
+.qc-root[dir='rtl'] .qc-grow { transform-origin: right center; }
+/* Press: things you tap give way a little. */
+.qc-press { transition: transform var(--qc-d1) var(--qc-ease); }
+.qc-press:active { transform: scale(0.96); }
+@media (max-width: 767px) {
+  .qc-dock button:active > span:first-child { transform: scale(0.9); transition-duration: 80ms; }
+}
+
+/* Weak phones: no blur over scrolling content, one light shadow, no stagger, bars appear at once. */
+.qc-root[data-motion='lite'] .qc-dock,
+.qc-root[data-motion='off'] .qc-dock {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(var(--qc-panel) / 0.98);
+  box-shadow: 0 0 0 1px rgb(var(--qc-shadow) / 0.06), 0 6px 18px -8px rgb(var(--qc-shadow) / 0.28);
+}
+.qc-root[data-motion='lite'] .qc-stagger > * { animation-name: qc-fade-in; animation-delay: 0ms; }
+.qc-root[data-motion='lite'] .qc-grow { animation: none; }
+.qc-root[data-motion='lite'] .qc-screen,
+.qc-root[data-motion='lite'] .qc-push { animation-name: qc-fade-in; }
+.qc-root[data-motion='lite'] .qc-dock-pill > span { animation: none; }
+.qc-root[data-motion='off'] :is(.qc-screen, .qc-push, .qc-sheet, .qc-backdrop, .qc-arrive, .qc-grow, .qc-dock-pill > span),
+.qc-root[data-motion='off'] .qc-stagger > * { animation: none; }
+.qc-root[data-motion='off'] :is(.qc-press, .qc-dock-pill) { transition: none; }

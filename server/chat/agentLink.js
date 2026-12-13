@@ -42,8 +42,22 @@ export function notLinkedText(email) {
   );
 }
 
+const WIRE_TYPES = new Set(['image/png', 'application/pdf']);
+
 export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = globalThis.fetch, log = console } = {}) {
   const queues = new Map();
+
+  /** Report files (PNG/PDF) the workspace sent as base64 → stored in this person's Mosaed chat → ids to attach. */
+  async function attach(user, conversationId, files) {
+    const ids = [];
+    for (const file of (Array.isArray(files) ? files : []).slice(0, 3)) {
+      if (!WIRE_TYPES.has(file?.mime) || typeof file?.data !== 'string') continue;
+      const bytes = Buffer.from(file.data, 'base64');
+      if (!bytes.length) continue;
+      ids.push((await chat.files.upload(user, conversationId, { bytes, name: String(file.name || 'report').slice(0, 120), type: file.mime })).id);
+    }
+    return ids;
+  }
 
   function enqueue(userId, work) {
     const previous = queues.get(userId) ?? Promise.resolve();
@@ -55,8 +69,10 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     return run;
   }
 
-  const reply = (user, conversationId, body, meta = {}) =>
-    chat.service.sendMessage(user, conversationId, { body }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
+  const reply = async (user, conversationId, body, meta = {}, files = []) => {
+    const fileIds = await attach(user, conversationId, files);
+    return chat.service.sendMessage(user, conversationId, { body, ...(fileIds.length ? { fileIds } : {}) }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
+  };
 
   async function answer(user, conversationId, text) {
     const typing = setInterval(() => chat.realtime.publish([user.id], 'typing', { conversationId, userId: ASSISTANT_ID }), 3000);
@@ -77,7 +93,7 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
       if (out.template) await reply(user, conversationId, '', { template: out.template });
       else {
         const blocks = cleanBlocks(out.blocks);
-        await reply(user, conversationId, String(out.text || '…'), { ...(out.pendingAction ? { pendingAction: true } : {}), ...(blocks.length ? { blocks } : {}) });
+        await reply(user, conversationId, String(out.text || '…'), { ...(out.pendingAction ? { pendingAction: true } : {}), ...(blocks.length ? { blocks } : {}) }, out.files);
       }
     } catch (error) {
       log.warn('[chat] agent bridge failed —', error?.message);
@@ -102,7 +118,8 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
    * to one account here (the daily check-in). Mounted before the JSON parser.
    */
   const deliveryRoute = [
-    express.json({ limit: '32kb', verify: keepRawBody }),
+    // Up to three report files (PNG/PDF, base64) ride along with a scheduled report.
+    express.json({ limit: '24mb', verify: keepRawBody }),
     async (req, res) => {
       const email = await verifyBridgeRequest(config.secret, { audience: CHAT_BRIDGE_AUDIENCE, authorization: req.get('authorization'), rawBody: req.rawBody });
       if (!email) return res.status(401).json({ error: 'unauthorized' });
@@ -117,7 +134,8 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
         const given = req.body?.meta && typeof req.body.meta === 'object' ? req.body.meta : null;
         const blocks = given ? cleanBlocks(given.blocks) : [];
         const meta = given ? { checkin: String(given.checkin || ''), day: String(given.day || ''), ...(blocks.length ? { blocks } : {}) } : {};
-        const message = await chat.service.sendMessage(user, conversationId, { body }, { asAssistant: true, internal: true, meta });
+        const fileIds = await attach(user, conversationId, req.body?.files);
+        const message = await chat.service.sendMessage(user, conversationId, { body, ...(fileIds.length ? { fileIds } : {}) }, { asAssistant: true, internal: true, meta });
         res.json({ conversationId, messageId: message.id });
       } catch (error) {
         log.warn('[chat] bridge delivery failed —', error?.message);

@@ -33,3 +33,10 @@ ai/qodo-model/scripts/__pycache__/
 !ai/qodo-model/data/golden.jsonl
 !ai/qodo-model/data/tools.json
 ai/qodo-model/data/generated/
+
+# The Mosaed Android app: only twa-manifest.json is source; the key never enters Git.
+android/*
+!android/twa-manifest.json
+!android/README.md
+*.keystore
+*.jks

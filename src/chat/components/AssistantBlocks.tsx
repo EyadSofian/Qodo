@@ -25,12 +25,12 @@ const numberFormat = (value: number) => new Intl.NumberFormat('en-US', { maximum
 
 function Stats({ block }: { block: StatsBlock }) {
   return (
-    <div className={cx('grid gap-2', block.items.length === 1 ? 'grid-cols-1' : block.items.length === 2 ? 'grid-cols-2' : block.items.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3')}>
+    <div className={cx('qc-stagger grid gap-2', block.items.length === 1 ? 'grid-cols-1' : block.items.length === 2 ? 'grid-cols-2' : block.items.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3')}>
       {block.items.map((item, index) => {
         const up = (item.change ?? 0) > 0;
         const down = (item.change ?? 0) < 0;
         return (
-          <div key={index} className="rounded-xl border border-qc-line bg-qc-sunken/60 px-3 py-2.5">
+          <div key={index} className="rounded-xl border border-qc-line bg-qc-sunken/60 px-3 py-2.5" style={{ ['--qc-i' as string]: index }}>
             <p className="truncate text-[11.5px] font-medium text-qc-muted" dir="auto">{item.label}</p>
             <p className="mt-0.5 text-[17px] font-bold leading-tight text-qc-text tabular-nums" dir="auto">{item.value}</p>
             {item.change !== undefined && (
@@ -60,7 +60,7 @@ function Progress({ block }: { block: ProgressBlock }) {
               <span className="shrink-0 font-bold tabular-nums text-qc-text" dir="ltr">{item.value}%</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-qc-line" role="progressbar" aria-valuenow={item.value} aria-valuemin={0} aria-valuemax={100} aria-label={item.label}>
-              <div className={cx('h-full rounded-full', tone)} style={{ width: `${Math.min(item.value, 100)}%` }} />
+              <div className={cx('qc-grow h-full rounded-full', tone)} style={{ width: `${Math.min(item.value, 100)}%`, ['--qc-i' as string]: index }} />
             </div>
             {item.caption && <p className="mt-0.5 text-[11px] text-qc-faint" dir="auto">{item.caption}</p>}
           </div>
@@ -84,7 +84,7 @@ function Bars({ block }: { block: BarsBlock }) {
               <span className="truncate" dir="auto" title={item.label}>{item.label}</span>
             </span>
             <span className="h-3 overflow-hidden rounded-md bg-qc-line/60">
-              <span className={cx('block h-full rounded-md', index === 0 ? 'bg-qc-primary' : 'bg-qc-primary/55')} style={{ width: `${Math.max((item.value / max) * 100, 2)}%` }} />
+              <span className={cx('qc-grow block h-full rounded-md', index === 0 ? 'bg-qc-primary' : 'bg-qc-primary/55')} style={{ width: `${Math.max((item.value / max) * 100, 2)}%`, ['--qc-i' as string]: index }} />
             </span>
             <span className="shrink-0 font-semibold tabular-nums text-qc-text" dir="ltr">
               {item.display ?? `${numberFormat(item.value)}${block.unit ? ` ${block.unit}` : ''}`}

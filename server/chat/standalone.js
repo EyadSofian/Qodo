@@ -18,6 +18,7 @@ import { createChatModule } from './module.js';
 import { createStandaloneAdapter } from './adapters/standalone.js';
 import { createAgentLink } from './agentLink.js';
 import { createAppLink } from './appLink.js';
+import { mountDownloads } from './download.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', '..', 'dist-chat');
@@ -75,6 +76,8 @@ if (appLink.config.enabled) {
   chat.adapter.taskSystemName = 'qodo-tasks';
 }
 app.use('/api/chat', chat.router);
+// «مساعد» on phones: the download page, the APK link, and Android's assetlinks.json.
+mountDownloads(app);
 app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'qodo-chat', uptime: Math.round(process.uptime()) }));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
 

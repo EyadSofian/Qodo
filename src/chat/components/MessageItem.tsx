@@ -520,6 +520,11 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
   const [picker, setPicker] = useState(false);
   // Touch screens have no hover: a tap on the message shows its actions.
   const [toolsOpen, setToolsOpen] = useState(false);
+  // A message that arrived while the chat was open eases in; history loads still.
+  const [arrived] = useState(() => {
+    const age = Date.now() - new Date(message.createdAt).getTime();
+    return !message.pending && age < 4000 && age > -120_000;
+  });
   const pressTimer = useRef<number | null>(null);
   const pressStart = useRef<{ x: number; y: number } | null>(null);
   const longPressed = useRef(false);
@@ -785,7 +790,8 @@ export const MessageItem = memo(function MessageItem({ message, conversation, me
         grouped ? 'pt-0.5' : 'pt-3',
         mine ? 'flex-row-reverse' : 'flex-row',
         flash && 'qc-flash',
-        message.pending && 'qc-rise'
+        message.pending && 'qc-rise',
+        arrived && 'qc-arrive'
       )}
       data-seq={message.seq}
       data-message-id={message.id}
