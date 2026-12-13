@@ -1,0 +1,82 @@
+# Builds the «مساعد» Android app (a Trusted Web Activity over the Mosaed web app)
+# and publishes it as the «mosaed-android» release, which /download/android links to.
+#
+# Run it from Actions → "Mosaed Android" → Run workflow, after raising
+# appVersionCode in android/twa-manifest.json. Web changes never need it:
+# the app shows the live site.
+#
+# Secrets (Settings → Secrets → Actions):
+#   MOSAED_KEYSTORE_B64     base64 of the signing keystore (PKCS12). The same key forever —
+#                           a different one and installed phones refuse the update.
+#   MOSAED_KEYSTORE_PASSWORD
+name: Mosaed Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Android project
+        run: |
+          mkdir -p "$RUNNER_TEMP/bubblewrap" && cd "$RUNNER_TEMP/bubblewrap"
+          npm init -y > /dev/null && npm install --no-audit --no-fund @bubblewrap/core@1.28.1
+          cd "$GITHUB_WORKSPACE"
+          BUBBLEWRAP_HOME="$RUNNER_TEMP/bubblewrap" node scripts/mosaed-android.mjs android/build
+
+      - name: Android SDK pieces
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Build
+        working-directory: android/build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          ls -la app/build/outputs/apk/release/
+
+      - name: Sign
+        env:
+          KEYSTORE_B64: ${{ secrets.MOSAED_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MOSAED_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "::error::Set the MOSAED_KEYSTORE_B64 secret first"; exit 1; }
+          KS="$RUNNER_TEMP/mosaed.keystore"
+          echo "$KEYSTORE_B64" | base64 -d > "$KS"
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOLS/zipalign" -f -p 4 android/build/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-key-alias mosaed --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out android/mosaed.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --print-certs android/mosaed.apk | tee "$RUNNER_TEMP/certs.txt"
+          FP=$(keytool -list -v -keystore "$KS" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias mosaed | awk '/SHA256:/ {print $2; exit}')
+          echo "FINGERPRINT=$FP" >> "$GITHUB_ENV"
+          rm -f "$KS"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./android/twa-manifest.json').appVersion")
+          NOTES="مساعد للأندرويد ${VERSION}. يتنصّب من /download على موقع مساعد.
+          بصمة شهادة التوقيع (MOSAED_ANDROID_SHA256 على خدمة qodo-chat): ${FINGERPRINT}"
+          gh release delete mosaed-android --yes --cleanup-tag 2>/dev/null || true
+          gh release create mosaed-android android/mosaed.apk --title "مساعد — Android ${VERSION}" --notes "$NOTES" --latest=false
+          {
+            echo "### مساعد Android ${VERSION}"
+            echo "Set on the qodo-chat service: \`MOSAED_ANDROID_SHA256=${FINGERPRINT}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
