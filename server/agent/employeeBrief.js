@@ -47,6 +47,7 @@ const WHEN = /\s*(?:النهارده|انهارده|امبارح|دلوقتي|ا
 const TRAIL = /\s+(?:ايه|اي|كده|بقى|بقي|لو سمحت|من فضلك|please)$/i;
 const ABOUT = /^(?:عن|مع|بتاع|بتاعة|بتاعت|على|علي)\s+/;
 const FILLER_NAME = /^(?:ال)?(?:موظف|زميل|استاذ|أستاذ|بشمهندس|م)\s+/;
+const NOT_A_NAME = /(?:^|\s)(?:ازيك|ازيكم|ازيكو|اهلا|هاي|هلو|السلام|سلام|صباح|مساء|مساعد|mosaed|انت|انتي|انتو|انتم|احنا|انا|الدنيا|الحال|الاحوال|الجو|يا|يابا|يسطا|حبيبي|حبيبتي|حضرتك|بقولك)(?:\s|$)/i;
 
 /**
  * Just a name («Abdel-Rahman Tarek», «سلاف علي»): one to four words, letters
@@ -67,7 +68,8 @@ export function briefIntent(text) {
   const value = norm(text);
   if (!value || value.length > 80) return null;
   const day = /امبارح|yesterday/i.test(value) ? 'yesterday' : 'today';
-  const found = value.match(LEAD) ?? value.match(CHECK_ON) ?? value.match(TAIL) ?? value.match(NEWS_TAIL);
+  const strict = value.match(LEAD) ?? value.match(CHECK_ON);
+  const found = strict ?? value.match(TAIL) ?? value.match(NEWS_TAIL);
   let name = found?.[1] ?? null;
   if (!name) return null;
   // Peel what sits around the name, in any order: «اخبار محمد عطيه النهارده ايه».
@@ -77,13 +79,16 @@ export function briefIntent(text) {
   }
   // A name is one to four words, not a sentence or a thing («تفاصيل المشروع الجديد بتاع الحملات»).
   if (!name || name.split(' ').length > 4 || /مشروع|حمل|تاسك|مهم|كورس|فريق|قسم|شركه|شركة|مبيعات|الشهر|السنه|شغل|الدنيا|الموضوع|السيستم|العملا|التارجت|البيع|الاداره|الادارة/.test(name)) return null;
+  // A greeting, or talking to Mosaed itself, is not a name: «ازيك يا مساعد عامل ايه», «انت عامل ايه», «الحال ايه».
+  if (NOT_A_NAME.test(name)) return null;
   // The same words as typed: normalising keeps the word count, so the name sits at the same place.
   const words = value.split(' ');
   const typed = original.replace(/[ـ]/g, '').split(' ');
   const parts = name.split(' ');
   const at = words.findIndex((_, index) => parts.every((part, offset) => words[index + offset] === part));
   const raw = at >= 0 && typed.length === words.length ? typed.slice(at, at + parts.length).join(' ') : name;
-  return { name, raw, day };
+  // «X عامل ايه» / «X اخباره ايه» are loose: when nobody is called X, Mosaed answers, not «مش لاقي حد».
+  return { name, raw, day, ...(strict ? {} : { loose: true }) };
 }
 
 /* ── wording ──────────────────────────────────────────────────────── */
@@ -298,7 +303,7 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   // a person: say so at once and offer the closest names. One word may not be
   // a person at all («تفاصيل الاجتماع») — the agent answers that.
   if (!person && !biboResult.who && !snapshot) {
-    if (intent.raw.split(' ').length < 2) return null;
+    if (intent.raw.split(' ').length < 2 || intent.loose) return null;
     const close = await (deps.suggest ?? suggestNames)(viewer, intent.raw, bibo).catch(() => []);
     return {
       text: `مش لاقي حد اسمه «${intent.raw}» في BiBo ولا في ملفات HR.${close.length ? `\nيمكن تقصد:\n${close.map((name) => `• ${name}`).join('\n')}` : '\nاكتب الاسم زي ما هو متسجّل.'}`,

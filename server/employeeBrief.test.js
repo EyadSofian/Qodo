@@ -15,10 +15,11 @@ delete process.env.DATABASE_URL;
 
 const { bareName, briefIntent, employeeBrief, payrollPart } = await import('./agent/employeeBrief.js');
 const { biboPersonFor, __test } = await import('./biboAi.js');
+const { wallClock } = await import('./agent/checkins.js');
 
 test('asking about one person is recognised, with the spelling typed; other questions are not', () => {
   assert.deepEqual(briefIntent('تفاصيل إياد'), { name: 'اياد', raw: 'إياد', day: 'today' });
-  assert.deepEqual(briefIntent('سلاف بتعمل إيه النهارده؟'), { name: 'سلاف', raw: 'سلاف', day: 'today' });
+  assert.deepEqual(briefIntent('سلاف بتعمل إيه النهارده؟'), { name: 'سلاف', raw: 'سلاف', day: 'today', loose: true });
   assert.equal(briefIntent('ملخص مي امبارح').day, 'yesterday');
   assert.equal(briefIntent('ايه اخبار عمر حسن').raw, 'عمر حسن');
   // However the owner asks for someone's news (production, 2026-12-09: «اي اخبار محمد عطيه اليوم» reached the agent).
@@ -27,12 +28,17 @@ test('asking about one person is recognised, with the spelling typed; other ques
   }
   for (const text of ['ايه اخبار الشغل', 'اخبارك ايه', 'ايه الاخبار', 'اي اخبار الفريق النهارده']) assert.equal(briefIntent(text), null, text);
   for (const text of ['تفاصيل المشروع الجديد', 'مهامي', 'المبيعات عاملة ايه', 'تفاصيل الحملة دي', 'اعمل مهمة لعمر']) assert.equal(briefIntent(text), null, text);
+  // Production, 2026-12-13: «إزيك يا مساعد، عامل إيه؟» was answered «مش لاقي حد اسمه "إزيك يا مساعد"».
+  for (const text of ['إزيك يا مساعد، عامل إيه؟', 'انت عامل ايه', 'الدنيا عاملة ايه النهارده', 'يا عمر عامل ايه', 'صباح الخير يا مساعد', 'حضرتك عامل ايه']) assert.equal(briefIntent(text), null, text);
+  assert.equal(briefIntent('تفاصيل إياد سفيان').loose, undefined, '«تفاصيل X» is explicit');
+  assert.equal(briefIntent('محمد عطيه عامل ايه').loose, true);
 });
 
 const owner = { id: 'o1', role: 'admin', name: 'Owner' };
 const omar = { id: 'u-omar', name: 'عمر حسن', email: 'omar@engosoft.test', title: 'Backend Developer' };
 const biboDay = {
-  day: '2026-12-09',
+  // «today» on the day the tests run, as BiBo reports it (it was pinned to 2026-12-09 and failed after that day).
+  day: wallClock().day,
   final: false,
   employee: { user_id: 'b-1', name_ar: 'عمر حسن', job: 'Backend Developer', department: 'IT', manager: 'Hany' },
   metrics: { verdict: 'on_track', score: 82, active_hours: 4.2, focus_pct: 91, idle_pct: 18, core_hours: 3.1, non_work_hours: 0.1, first_activity: '09:10', last_activity: '14:02' },
@@ -105,6 +111,8 @@ test('two people by that name: it asks which one (in Qodo or in BiBo); nobody by
   assert.equal(fullName.text, 'مش لاقي حد اسمه «سعد عبد الله زكي» في BiBo ولا في ملفات HR.\nيمكن تقصد:\n• عبد الله محمد فتحي زكي', 'a full name nobody has: said at once, with the closest names');
   const nobody = await employeeBrief(owner, 'تفاصيل زياد', { deps: deps({ findPeople: async () => ({ matches: [], ambiguous: false }), hrCodeFor: async () => null, bibo: { config: { enabled: true }, personFor: async () => null, day: async () => null } }) });
   assert.equal(nobody, null);
+  const loose = await employeeBrief(owner, 'سعد عبد الله زكي عامل ايه', { deps: deps({ findPeople: async () => ({ matches: [], ambiguous: false }), hrCodeFor: async () => null, bibo: { config: { enabled: true }, personFor: async () => null, day: async () => null }, suggest: async () => ['x'] }) });
+  assert.equal(loose, null, '«X عامل ايه» with no such person: the agent answers, not «مش لاقي حد»');
 });
 
 test('BiBo person: exact e-mail first, then the name in each alef spelling', async () => {
