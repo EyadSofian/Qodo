@@ -359,6 +359,11 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
   },
   parent_not_found: { ar: 'المهمة الأصلية غير موجودة.', en: 'The parent task no longer exists.' },
   cannot_be_own_parent: { ar: 'المهمة لا يمكن أن تكون أصل نفسها.', en: 'A task cannot be its own parent.' },
+  password_reset_invalid: {
+    ar: 'رابط التعيين غير صالح أو انتهت مدته. اطلب رابطًا جديدًا من مسؤول النظام.',
+    en: 'The reset link is invalid or has expired. Ask your administrator for a new one.',
+  },
+  password_too_long: { ar: 'كلمة المرور طويلة جدًا. اختر كلمة أقصر.', en: 'The password is too long. Choose a shorter one.' },
   invalid_credentials: {
     ar: 'الإيميل أو كلمة المرور غير صحيحة.',
     en: 'That email or password is not correct.',

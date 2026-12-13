@@ -16,6 +16,7 @@ import { canOpenApp, isActiveUser, publicUser } from '../../shared/permissions.j
 import { getSession, liveSessionsOf, publicSession, revokeSession } from '../sessions.js';
 import { visiblePeople } from '../taskAccess.js';
 import { organizationOf } from '../../shared/organization.js';
+import { completePasswordReset } from '../passwordRecovery.js';
 
 const router = Router();
 
@@ -88,11 +89,14 @@ router.post('/login', async (req, res) => {
 
   attempts.delete(key);
   const store = await getStore();
-  await store.update('users', user.id, { lastLoginAt: new Date().toISOString() });
-  await issueSession(res, user, req);
+  const fresh = await store.update('users', user.id, { lastLoginAt: new Date().toISOString() }, user)
+    ?? await store.get('users', user.id);
+  if (!isActiveUser(fresh) || fresh.passwordHash !== user.passwordHash) {
+    return res.status(401).json({ error: 'invalid_credentials' });
+  }
+  await issueSession(res, fresh, req);
   await logActivity({ actorId: user.id, action: 'login', subject: 'session', subjectId: user.id });
 
-  const fresh = await findOne('users', (u) => u.id === user.id);
   res.json({ user: publicUser(fresh) });
 });
 
@@ -183,6 +187,27 @@ router.post('/sessions/revoke-others', requireAuth, async (req, res) => {
 
 router.get('/me', (req, res) => {
   res.json({ user: publicUser(req.user) });
+});
+
+router.post('/password/reset', async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  const key = 'password-reset|' + req.ip;
+  if (tooManyAttempts(key)) return res.status(429).json({ error: 'too_many_attempts' });
+  const { password, token } = req.body ?? {};
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'weak_password', minLength: 8 });
+  }
+  if (Buffer.byteLength(password) > 72) return res.status(400).json({ error: 'password_too_long' });
+
+  recordFailure(key);
+  try {
+    if (!(await completePasswordReset(token, password))) {
+      return res.status(400).json({ error: 'password_reset_invalid' });
+    }
+    return res.json({ ok: true });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.post('/password', requireAuth, async (req, res) => {

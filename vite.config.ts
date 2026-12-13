@@ -1,11 +1,12 @@
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { entryRecovery } from './vite.entryRecovery';
 
 const API_PORT = process.env.PORT || 3000;
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), entryRecovery()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -6,9 +6,10 @@
  */
 
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { mountLoadReports, serveWebApp } from './webApp.js';
 import { createAgentRouter } from './routes/agent.js';
 import { createChatAgentHandler } from './agent/chatAgent.js';
 import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
@@ -73,6 +74,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // Railway terminates TLS in front of us.
+mountLoadReports(app, 'workspace');
 
 // E-Learning Production autosaves a whole outline or script at once, which a
 // long lesson outgrows at 256 KB. Parsed here first, so the workspace-wide
@@ -179,32 +181,7 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'server_error' });
 });
 
-if (fs.existsSync(DIST)) {
-  app.use(
-    express.static(DIST, {
-      setHeaders: (res, filePath) => {
-        // Hashed bundles are immutable; index.html must never be cached or a
-        // deploy leaves people on the old app.
-        if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
-        else if (/[\\/]assets[\\/]/.test(filePath)) {
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        }
-      },
-    })
-  );
-  // A bundle that is not here belongs to an older deploy. Answering with the
-  // app's HTML made the browser fail to load it as a script and blanked the
-  // page; a plain 404 lets the app reload itself into the new version.
-  app.use('/assets', (_req, res) => res.status(404).type('text/plain').send('not_found'));
-  app.get('*', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
-} else {
-  app.get('*', (_req, res) =>
-    res
-      .status(503)
-      .type('text/plain; charset=utf-8')
-      .send('لسه مفيش build. شغّل: npm run build  (أو npm run dev للتطوير)')
-  );
-}
+serveWebApp(app, DIST, 'لسه مفيش build. شغّل: npm run build  (أو npm run dev للتطوير)');
 
 const store = await seed();
 

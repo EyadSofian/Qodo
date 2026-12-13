@@ -9,13 +9,14 @@
 
 import { Component, StrictMode, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { reloadApp, reportLoadFailure } from '../../lib/appRecovery';
 import './standalone.css';
 import '../chat.css';
 import { ChatApp } from '../ChatApp';
 import { ChatApiError, chatApi, onChatUnauthorized } from '../api';
 import { makeT, useChatLang } from '../i18n';
 
-type Session = 'checking' | 'in' | 'out';
+type Session = 'checking' | 'in' | 'out' | 'unavailable';
 
 function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [lang, setLang] = useChatLang();
@@ -235,14 +236,6 @@ function InstallBanner({ lang }: { lang: 'ar' | 'en' }) {
   );
 }
 
-/**
- * One broken message or tab must not leave a white screen that only closing
- * the app clears (what "the app keeps crashing" looked like on iPhone). The
- * error is caught here, a calm card offers to reload, and a second failure
- * within a minute reloads past any cached bundle.
- */
-const CRASH_KEY = 'qodo.chat.lastCrash';
-
 class CrashGuard extends Component<{ lang: 'ar' | 'en'; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
@@ -252,22 +245,8 @@ class CrashGuard extends Component<{ lang: 'ar' | 'en'; children: ReactNode }, {
 
   componentDidCatch(error: unknown) {
     console.error('[mosaed] screen failed —', error);
+    reportLoadFailure('render');
   }
-
-  reload = () => {
-    let recent = false;
-    try {
-      recent = Date.now() - Number(sessionStorage.getItem(CRASH_KEY) || 0) < 60_000;
-      sessionStorage.setItem(CRASH_KEY, String(Date.now()));
-    } catch {
-      /* private mode */
-    }
-    if (recent && 'caches' in window) {
-      void caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))).finally(() => window.location.reload());
-    } else {
-      window.location.reload();
-    }
-  };
 
   render() {
     if (!this.state.failed) return this.props.children;
@@ -277,7 +256,7 @@ class CrashGuard extends Component<{ lang: 'ar' | 'en'; children: ReactNode }, {
         <img src="/mosaed-icon.svg" alt="" className="h-14 w-14 rounded-[22%]" />
         <p className="text-[16px] font-bold text-qc-text">{t('crashTitle')}</p>
         <p className="max-w-xs text-[13.5px] text-qc-muted">{t('crashBody')}</p>
-        <button type="button" onClick={this.reload} className="h-11 rounded-full bg-qc-primary px-6 text-[14px] font-bold text-qc-on-primary">
+        <button type="button" onClick={() => reloadApp('render', true)} className="h-11 rounded-full bg-qc-primary px-6 text-[14px] font-bold text-qc-on-primary">
           {t('crashReload')}
         </button>
       </div>
@@ -287,18 +266,46 @@ class CrashGuard extends Component<{ lang: 'ar' | 'en'; children: ReactNode }, {
 
 function Standalone() {
   const [session, setSession] = useState<Session>('checking');
+  const [sessionRetry, setSessionRetry] = useState(0);
   const [lang] = useChatLang();
 
   useEffect(() => {
+    const controller = new AbortController();
+    const unsubscribe = onChatUnauthorized(() => setSession('out'));
     chatApi
-      .get('/unread')
+      .get('/unread', controller.signal)
       .then(() => setSession('in'))
-      .catch((error: ChatApiError) => setSession(error.status === 401 ? 'out' : 'in'));
-    return onChatUnauthorized(() => setSession('out'));
-  }, []);
+      .catch((error: ChatApiError) => {
+        if (controller.signal.aborted) return;
+        if (error.status === 401) {
+          setSession('out');
+        } else {
+          reportLoadFailure('session');
+          setSession('unavailable');
+        }
+      });
+    return () => {
+      controller.abort();
+      unsubscribe();
+    };
+  }, [sessionRetry]);
 
   if (session === 'checking') return <div className="qc-root min-h-[100dvh] bg-qc-bg" />;
   if (session === 'out') return <Login onSignedIn={() => setSession('in')} />;
+  if (session === 'unavailable') {
+    const t = makeT(lang);
+    return (
+      <div className="qc-root grid min-h-[100dvh] place-content-center gap-4 bg-qc-bg px-6 text-center" role="alert">
+        <p className="text-qc-text">{t('sessionUnavailable')}</p>
+        <button type="button" className="h-11 rounded-full bg-qc-primary px-6 font-bold text-qc-on-primary" onClick={() => {
+          setSession('checking');
+          setSessionRetry((count) => count + 1);
+        }}>
+          {t('crashReload')}
+        </button>
+      </div>
+    );
+  }
   return (
     <CrashGuard lang={lang}>
     <div className="flex h-[100dvh] flex-col">
@@ -324,6 +331,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
+window.qodoLoadRecovery?.started();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Standalone />

@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ui';
 import { Shell } from './components/Shell';
 import { LogoMark } from './components/Brand';
 import { Login } from './pages/Login';
+import { ResetPassword } from './pages/ResetPassword';
 import { Join } from './pages/Join';
 import { Launcher } from './pages/Launcher';
 import { AppFrame } from './pages/AppFrame';
@@ -213,6 +214,8 @@ function Gate() {
       </Routes>
     );
   }
+
+  if (location.pathname === '/reset-password') return <ResetPassword />;
 
   if (loading) return <Splash />;
   if (!user) return <Login />;
