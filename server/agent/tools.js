@@ -32,6 +32,7 @@ import { reminderTools } from './reminders.js';
 import { scheduleTools } from './schedules.js';
 import { reportFileTools } from './reportFile.js';
 import { peopleTools } from './people.js';
+import { annotateToolOutput, nameDirectory, nameTools } from './names.js';
 
 /**
  * When a tool fails, what else answers the same question. Appended to the error
@@ -104,8 +105,32 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   definitions.push(...scheduleTools());
   definitions.push(...reportFileTools());
   definitions.push(...peopleTools());
+  definitions.push(...nameTools());
   // A task created for someone else is also announced in their Qodo Assistant chat.
-  return withAssigneeNotice(definitions, { chat, user }).map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
+  return withRightNames(withAssigneeNotice(definitions, { chat, user })).map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
+}
+
+/**
+ * BiBo knows people by English names (its Arabic is a guess): every BiBo
+ * answer gets each person's right Arabic and English name beside theirs
+ * (./names.js), so the model never spells a name on its own.
+ */
+function withRightNames(definitions) {
+  return definitions.map((definition) => {
+    if (!definition.name.startsWith('bibo_')) return definition;
+    return {
+      ...definition,
+      run: async (args, ctx) => {
+        const output = await definition.run(args, ctx);
+        try {
+          const directory = await nameDirectory(ctx.user);
+          return annotateToolOutput(unwrap(output), directory);
+        } catch {
+          return output;
+        }
+      },
+    };
+  });
 }
 
 /** How a refusal reads, in a tool's error (so the eval and the logs tell "not yours to see" from "broken"). */

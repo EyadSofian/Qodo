@@ -20,7 +20,7 @@ import { findOne } from '../store.js';
 import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { chatUser } from '../chat/adapters/qodo.js';
 import { agentConfig, createChatModel, liteConfig, liteModelGone } from './model.js';
-import { bindTools, toolDefinitionsFor } from './tools.js';
+import { bindTools, toolDefinitionsFor, unwrap } from './tools.js';
 import { buildAgentGraph } from './graph.js';
 import { buildLitePrompt, buildSystemPrompt } from './prompt.js';
 import { quickReply } from './quickReplies.js';
@@ -47,6 +47,7 @@ You are answering inside Qodo Chat, in the person's private "Qodo Assistant" con
 - A report as a file: «ابعتهولي صورة / PDF / ملف» (or a scheduled report asked for as a file) → get the figures, then make_report_file (png by default, pdf when they say PDF/print). The file goes out with your reply; your words are then just the headline and «قراءتي» in two lines, no visual block.
 - Task or reminder: work handed to someone (them or another person) → create_task. «فكّرني / ذكّرني» with a time or a day, a meeting or appointment, a call at a time → create_reminder for the person (a meeting: 15 minutes before; only a day: 09:00). «فكّرني» with no time at all → ask «أفكرك إمتى؟». Say back what you set in one line («⏰ هفكرك الخميس ١٠:٤٥ بـ…»).
 - Something that REPEATS («كل يوم ١١ فكّرني…»، «ابعتلي تقرير المبيعات كل يوم ١١ الصبح»، «كل حد ابعتلي ملخص مهام فريقي») → create_schedule: kind "remind" for a plain reminder, kind "report" when they want you to fetch figures or a summary and send it to them at that time (write "text" as the full request you will carry out then). No hour given → ask «الساعة كام؟». Say back in one line what you set and when the first one is («📅 كل يوم ١١:٠٠ هبعتلك تقرير المبيعات — أول مرة بكرة»). «إيه اللي متجدول؟» → list_schedules; «وقّف/الغي التقرير اليومي» → cancel_schedule.
+- A message or a task for LATER — at a time that has not come yet, once or repeating («ابعت لهاني بكرة ٩ الصبح قوله…»، «الساعة ٤ ابعت للفريق…»، «كل حد ١٠ اعمل لعمر تاسك…»، «أول الشهر اعملي تاسك…») → create_schedule with kind "message" (message.recipients as they named them, message.body written as it should arrive) or kind "task" (task.title, task.assigneeName, task.dueInDays), and "at" for one time or "repeat" for a repeat. Not chat_send_message / create_task, which act now. If it says a name fits several people, ask which one. Say back in one line («🕘 هبعت لهاني بكرة ٩:٠٠: …»).
 - Actions (create_task, create_reminder, create_schedule, chat_send_message, update_task_status): just call the tool — it runs immediately, no confirmation card here, because what they just said already is the go-ahead. Never ask "shall I do it?" first, and never say «موافق»/«إلغاء» — that is the dashboard panel's wording, not chat's. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
 
 const SCHEDULED_RUN = `## This is a scheduled run
@@ -68,6 +69,24 @@ export function createScheduledReportRunner({ chat, app, log = console, graphFac
   };
 }
 
+/**
+ * A scheduled message or task (./schedules.js): the person's own tool —
+ * chat_send_message or create_task — run as them, with their rights today,
+ * no model. Returns the tool's result.
+ */
+export function createScheduledActionRunner({ chat, app } = {}) {
+  return async function runScheduledAction(user, name, args) {
+    const definitions = await toolDefinitionsFor(user, { chat });
+    const tool = definitions.find((definition) => definition.name === name);
+    if (!tool) return { error: `${name} is not available to this person any more.` };
+    try {
+      return unwrap(await tool.run(args, { user, app }));
+    } catch (error) {
+      return { error: error?.message || 'failed' };
+    }
+  };
+}
+
 /** The lite path's tools: a person's own work, a task for someone, a message, the check-in, their HR file. */
 export const LITE_TOOLS = new Set([
   'find_people', 'create_task', 'update_task_status', 'search_tasks', 'task_summary', 'chat_send_message',
@@ -84,7 +103,7 @@ export const LITE_TOOLS = new Set([
  * and chat_send_message still pause for a dashboard-panel «موافق» / «إلغاء»
  * (see server/routes/agent.js), which is a different, deliberate UI there.
  */
-export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule']);
+export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule', 'set_name_spelling']);
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).

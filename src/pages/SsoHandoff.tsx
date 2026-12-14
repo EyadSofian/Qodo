@@ -68,6 +68,8 @@ export default function SsoHandoff() {
           <form ref={form} method="post" action={handoff.action} className="hidden">
             <input type="hidden" name="token" value={handoff.token} />
             {appId === 'insights' && <input type="hidden" name="next" value={search.get('next') || '/'} />}
+            {/* «مساعد» on an iPhone Home Screen: this sign-in is paired with the app, which claims its own session. */}
+            {appId === 'chat' && search.get('state') && <input type="hidden" name="state" value={search.get('state') ?? ''} />}
           </form>
         )}
       </div>

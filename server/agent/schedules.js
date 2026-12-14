@@ -8,6 +8,12 @@
  *                     until?: 'YYYY-MM-DD', nextAt (ISO, UTC), nextLocal ('YYYY-MM-DD HH:MM', Cairo),
  *                     lastRunAt, lastStatus, runs, createdAt, cancelledAt | null }
  *
+ * kind 'message' sends a chat message the person wrote to the people they
+ * named («ابعت لهاني بكرة ٩ الصبح: …»), and kind 'task' creates a task
+ * («كل حد الساعة ١٠ اعمل لعمر تاسك يراجع التقارير») — both fixed when the
+ * person set them (who, what), run as that person with their own rights, no
+ * model at send time; `repeat.every: 'once'` (or `at`) is a single time.
+ *
  * kind 'remind' sends a template («⏰ فكرتك: …»), no model. kind 'report' runs
  * Mosaed in the background, as that person — the same tools and the same
  * permissions as when they ask in chat — but read-only: nobody is watching to
@@ -26,6 +32,8 @@ import { create, createIfAbsent, find, findOne, getStore } from '../store.js';
 import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { sendAsAssistant, TIMEZONE } from './checkins.js';
 import { cairoInstant } from './reminders.js';
+import { findPeople } from './people.js';
+import { PERMISSIONS, can } from '../../shared/permissions.js';
 
 export const SCHEDULES = 'agentSchedules';
 const RUNS = 'agentScheduleRuns';
@@ -37,7 +45,9 @@ const LATE_MS = 10 * 60_000;
 const STALE_MS = 6 * 60 * 60_000;
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const EVERY = new Set(['day', 'workdays', 'week', 'month']);
+const EVERY = new Set(['once', 'day', 'workdays', 'week', 'month']);
+const KINDS = ['remind', 'report', 'message', 'task'];
+const LOCAL_AT = /^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}:\d{2})$/;
 /** Egypt's working week: Sunday to Thursday. */
 const WORKDAYS = [0, 1, 2, 3, 4];
 export const DAY_NAMES = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -69,6 +79,8 @@ const lastDayOfMonth = (day) => {
 /** Whether `day` is one of the repeat's days. */
 function onDay(repeat, day) {
   switch (repeat.every) {
+    case 'once':
+      return day === repeat.date;
     case 'day':
       return true;
     case 'workdays':
@@ -87,10 +99,15 @@ function onDay(repeat, day) {
 /** Checks and tidies what the model passed. Throws a short code on bad input. */
 export function normaliseRepeat(raw = {}) {
   const every = String(raw.every || '').trim();
-  if (!EVERY.has(every)) throw fail('schedule_bad_repeat', 'every must be one of: day, workdays, week, month.');
+  if (!EVERY.has(every)) throw fail('schedule_bad_repeat', 'every must be one of: once, day, workdays, week, month.');
   const match = TIME.exec(String(raw.time || '').trim());
   if (!match) throw fail('schedule_bad_time', 'Give "time" as HH:MM on Cairo time (24h).');
   const repeat = { every, time: `${match[1].padStart(2, '0')}:${match[2]}` };
+  if (every === 'once') {
+    const date = String(raw.date || '').trim();
+    if (!DATE.test(date)) throw fail('schedule_bad_date', 'A one-time schedule needs "date" as YYYY-MM-DD.');
+    repeat.date = date;
+  }
   if (every === 'week') {
     const days = [...new Set((Array.isArray(raw.days) ? raw.days : []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
     if (!days.length) throw fail('schedule_bad_days', 'A weekly schedule needs "days" (0 = Sunday … 6 = Saturday).');
@@ -129,6 +146,8 @@ function localOf(at, timeZone = TIMEZONE) {
 export function describeRepeat(repeat) {
   const at = `الساعة ${repeat.time}`;
   switch (repeat.every) {
+    case 'once':
+      return `يوم ${DAY_NAMES[weekday(repeat.date)]} ${repeat.date} ${at}`;
     case 'day':
       return `كل يوم ${at}`;
     case 'workdays':
@@ -142,12 +161,58 @@ export function describeRepeat(repeat) {
   }
 }
 
+/** A message or task schedule's fixed action, checked and tidied. Throws a short code on bad input. */
+export function normaliseAction(kind, { message, task } = {}) {
+  if (kind === 'message') {
+    const recipients = [...new Set((Array.isArray(message?.recipients) ? message.recipients : [message?.recipients]).map((value) => String(value || '').trim()).filter(Boolean))].slice(0, 20);
+    if (!recipients.length) throw fail('schedule_recipients_required', 'A scheduled message needs "message.recipients" (who it goes to).');
+    const body = String(message?.body || '').trim().slice(0, 2000);
+    if (!body) throw fail('schedule_body_required', 'A scheduled message needs "message.body" (the text to send, as they want it sent).');
+    return { message: { recipients, body, ...(message?.asAssistant === false ? { asAssistant: false } : message?.asAssistant === true ? { asAssistant: true } : {}) } };
+  }
+  if (kind === 'task') {
+    const title = clip(task?.title, 200);
+    if (!title) throw fail('schedule_task_title_required', 'A scheduled task needs "task.title".');
+    const dueInDays = task?.dueInDays === undefined || task?.dueInDays === null || task?.dueInDays === '' ? null : Number(task.dueInDays);
+    if (dueInDays !== null && (!Number.isInteger(dueInDays) || dueInDays < 0 || dueInDays > 60)) throw fail('schedule_bad_due', '"task.dueInDays" is 0–60 (0 = due the day it is created).');
+    const priority = ['low', 'normal', 'high', 'urgent'].includes(task?.priority) ? task.priority : null;
+    return {
+      task: {
+        title,
+        ...(task?.description ? { description: clip(task.description, 1000) } : {}),
+        ...(task?.assigneeEmail ? { assigneeEmail: String(task.assigneeEmail).trim().toLowerCase() } : {}),
+        ...(task?.assigneeName ? { assigneeName: clip(task.assigneeName, 120) } : {}),
+        ...(dueInDays !== null ? { dueInDays } : {}),
+        ...(priority ? { priority } : {}),
+      },
+    };
+  }
+  return {};
+}
+
+/** What a message / task schedule does, in a line for lists and confirmations. */
+function actionText(kind, action) {
+  if (kind === 'message') return `رسالة لـ ${action.message.recipients.join('، ')}: «${clip(action.message.body, 140)}»`;
+  if (kind === 'task') return `تاسك${action.task.assigneeName || action.task.assigneeEmail ? ` لـ ${action.task.assigneeName || action.task.assigneeEmail}` : ''}: «${action.task.title}»`;
+  return '';
+}
+
 /** A schedule for `user`. Throws a short code on bad input. */
-export async function createSchedule(user, { kind = 'remind', text, repeat, until, startDate } = {}, { now = new Date() } = {}) {
-  const what = clip(text, 600);
+export async function createSchedule(user, { kind = 'remind', text, repeat, at, until, startDate, message, task } = {}, { now = new Date() } = {}) {
+  if (!KINDS.includes(kind)) throw fail('schedule_bad_kind', 'kind must be remind, report, message or task.');
+  if (kind === 'task' && !can(user, PERMISSIONS.TASKS_CREATE)) throw fail('schedule_task_not_allowed', 'This person cannot create tasks, so a scheduled task would fail.');
+  const action = normaliseAction(kind, { message, task });
+  const what = clip(text, 600) || actionText(kind, action);
   if (!what) throw fail('schedule_text_required', 'Say what to do or remind them of.');
-  if (!['remind', 'report'].includes(kind)) throw fail('schedule_bad_kind', 'kind must be remind or report.');
-  const rule = normaliseRepeat(repeat);
+  // «بكرة الساعة ٩» once: `at` is the short way to say repeat { every: 'once' }.
+  let wanted = repeat;
+  if (!wanted && at) {
+    const parts = LOCAL_AT.exec(String(at).trim());
+    if (!parts) throw fail('schedule_bad_at', 'Give "at" as "YYYY-MM-DD HH:MM" (Cairo).');
+    wanted = { every: 'once', date: parts[1], time: parts[2] };
+  }
+  if (!wanted) throw fail('schedule_when_required', 'Say when: "repeat" for something that repeats, or "at" for one time.');
+  const rule = normaliseRepeat(wanted);
   const end = until ? String(until).trim() : null;
   if (end && !DATE.test(end)) throw fail('schedule_bad_until', 'Give "until" as YYYY-MM-DD.');
   const start = startDate ? String(startDate).trim() : null;
@@ -166,6 +231,7 @@ export async function createSchedule(user, { kind = 'remind', text, repeat, unti
     userId: user.id,
     kind,
     text: what,
+    ...action,
     repeat: rule,
     ...(end ? { until: end } : {}),
     nextAt: nextAt.toISOString(),
@@ -222,14 +288,49 @@ export function reportPrompt(doc, { late = false, due } = {}) {
   ].filter(Boolean).join('\n');
 }
 
+function addDaysTo(day, count) {
+  return addDays(day, count);
+}
+
+/**
+ * Carry out a message or task schedule as the person: `runAction(user, tool,
+ * args)` is their own tool (chat_send_message, create_task), with their own
+ * rights. Returns { ok, line } — the line the person reads about it.
+ */
+async function runFixedAction(doc, user, runAction, now) {
+  if (doc.kind === 'message') {
+    const out = await runAction(user, 'chat_send_message', { recipients: doc.message.recipients, body: doc.message.body, ...(doc.message.asAssistant !== undefined ? { asAssistant: doc.message.asAssistant } : {}) });
+    const sent = Array.isArray(out?.sent) ? out.sent : [];
+    const failed = Array.isArray(out?.failed) ? out.failed : [];
+    if (out?.error || !sent.length) return { ok: false, line: `⚠️ الرسالة المجدولة لـ ${doc.message.recipients.join('، ')} ما اتبعتتش${out?.error ? `: ${clip(out.error, 160)}` : failed.length ? `: ${failed.map((item) => `${item.to} (${item.error})`).join('، ')}` : '.'}` };
+    return { ok: !failed.length, line: `✅ بعتّ رسالتك المجدولة لـ ${sent.join('، ')}${failed.length ? ` — وما وصلتش لـ ${failed.map((item) => item.to).join('، ')}` : ''}.` };
+  }
+  const today = dayIn(now);
+  const out = await runAction(user, 'create_task', {
+    title: doc.task.title,
+    ...(doc.task.description ? { description: doc.task.description } : {}),
+    ...(doc.task.assigneeEmail ? { assigneeEmail: doc.task.assigneeEmail } : doc.task.assigneeName ? { assigneeName: doc.task.assigneeName } : {}),
+    ...(doc.task.dueInDays !== undefined ? { dueDate: addDaysTo(today, doc.task.dueInDays) } : {}),
+    ...(doc.task.priority ? { priority: doc.task.priority } : {}),
+    // One task per occurrence, even if this run is retried.
+    externalRef: `schedule:${doc.id}:${doc.nextAt ?? today}`.slice(0, 160),
+  });
+  if (!out?.created && !out?.duplicate) return { ok: false, line: `⚠️ التاسك المجدول «${doc.task.title}» ما اتعملش${out?.error ? `: ${clip(out.error, 160)}` : '.'}` };
+  const who = doc.task.assigneeName || doc.task.assigneeEmail;
+  return { ok: true, line: `✅ عملت التاسك المجدول «${doc.task.title}»${who ? ` لـ ${who}` : ''}.` };
+}
+
 /**
  * The background runner. `runReport(user, prompt, doc)` → { text, blocks? }:
  * in production, Mosaed's own graph, read-only (server/agent/chatAgent.js).
+ * `runAction(user, tool, args)` → the tool's result, for message and task
+ * schedules (chatAgent.js createScheduledActionRunner).
  */
-export function createScheduleEngine({ chat, runReport, log = console, deps = {} } = {}) {
+export function createScheduleEngine({ chat, runReport, runAction, log = console, deps = {} } = {}) {
   const deliver = deps.deliver ?? ((user, body, meta, files) => sendAsAssistant(chat, user, body, meta, { files }));
   const clock = deps.now ?? (() => new Date());
   const run = deps.runReport ?? runReport;
+  const act = deps.runAction ?? runAction;
 
   async function advance(doc, now) {
     const next = nextOccurrence(doc.repeat, now, { until: doc.until ?? null });
@@ -267,6 +368,21 @@ export function createScheduleEngine({ chat, runReport, log = console, deps = {}
       }
       const late = lateBy > LATE_MS;
       try {
+        if (doc.kind === 'message' || doc.kind === 'task') {
+          if (!act) throw new Error('action runner unavailable');
+          const done = await runFixedAction(doc, user, act, now);
+          // A one-time one is confirmed; a repeating one speaks up only when it failed.
+          if (!done.ok || doc.repeat.every === 'once') {
+            await deliver(user, `${done.line}${late && dueLocal ? ` (كان ميعادها ${dueLocal.slice(11)})` : ''}`, { schedule: doc.id }).catch(() => {});
+          }
+          if (!done.ok) {
+            await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'failed' });
+            continue;
+          }
+          sent += 1;
+          await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'sent', runs: (doc.runs ?? 0) + 1 });
+          continue;
+        }
         if (doc.kind === 'report') {
           if (!run) throw new Error('report runner unavailable');
           const out = await run(user, reportPrompt(doc, { late, due: dueLocal }), doc);
@@ -283,6 +399,8 @@ export function createScheduleEngine({ chat, runReport, log = console, deps = {}
         // Say so, rather than leave silence where a report was promised.
         if (doc.kind === 'report') {
           await deliver(user, `📊 ${doc.text}\n\nمقدرتش أجهّز التقرير المجدول المرة دي (حصلت مشكلة عندي). هحاول تاني في ميعاده الجاي، أو اطلبه مني دلوقتي.`, { schedule: doc.id }).catch(() => {});
+        } else if (doc.kind === 'message' || doc.kind === 'task') {
+          await deliver(user, `⚠️ ${doc.kind === 'message' ? 'الرسالة المجدولة' : 'التاسك المجدول'} (${doc.text}) ما اتنفذش المرة دي — حصلت مشكلة عندي.`, { schedule: doc.id }).catch(() => {});
         }
       }
     }
@@ -293,8 +411,8 @@ export function createScheduleEngine({ chat, runReport, log = console, deps = {}
 }
 
 /** Every 30 seconds (server/index.js). Costs one read while nothing is due. */
-export function startSchedules({ chat, runReport, log = console, ...options } = {}) {
-  const engine = createScheduleEngine({ chat, runReport, log, ...options });
+export function startSchedules({ chat, runReport, runAction, log = console, ...options } = {}) {
+  const engine = createScheduleEngine({ chat, runReport, runAction, log, ...options });
   let running = false;
   const timer = setInterval(async () => {
     if (running) return;
@@ -315,7 +433,8 @@ const REPEAT_SCHEMA = {
   type: 'object',
   description: 'When it repeats, on Cairo time.',
   properties: {
-    every: { type: 'string', enum: ['day', 'workdays', 'week', 'month'], description: 'day = every day; workdays = Sunday–Thursday; week = on "days"; month = on "dayOfMonth".' },
+    every: { type: 'string', enum: ['once', 'day', 'workdays', 'week', 'month'], description: 'once = one time on "date"; day = every day; workdays = Sunday–Thursday; week = on "days"; month = on "dayOfMonth".' },
+    date: { type: 'string', description: 'For every=once: YYYY-MM-DD (from the list of next days).' },
     time: { type: 'string', description: 'HH:MM, 24h, Cairo («١١ الصبح» → 11:00, «٣ العصر» → 15:00, «٩ بالليل» → 21:00).' },
     days: { type: 'array', items: { type: 'integer' }, description: 'For every=week: 0 = Sunday (الأحد), 1 = Monday, … 4 = Thursday, 5 = Friday, 6 = Saturday.' },
     dayOfMonth: { type: 'integer', description: 'For every=month: 1–31 (a short month uses its last day).' },
@@ -324,36 +443,112 @@ const REPEAT_SCHEMA = {
   additionalProperties: false,
 };
 
+/**
+ * Who a scheduled message or task is for, checked now — not at send time,
+ * when nobody is there to say which «مي». Names become the exact name (or
+ * e-mail) the directory holds. Returns { action } or { error, ambiguous? }.
+ */
+export async function resolveActionPeople(user, kind, action, { lookup = findPeople } = {}) {
+  const resolveOne = async (name) => {
+    if (/^[^\s@]+@[^\s@]+$/.test(name)) return { value: name.toLowerCase() };
+    const { matches, ambiguous } = await lookup(user, name);
+    if (!matches.length) return { error: `Nobody you can reach goes by «${name}».` };
+    if (ambiguous && matches.length > 1) return { error: `«${name}» fits more than one person: ${matches.slice(0, 5).map((match) => match.user.name).join('، ')} — ask which one.`, ambiguous: true };
+    return { value: matches[0].user.email || matches[0].user.name, name: matches[0].user.name };
+  };
+  if (kind === 'message') {
+    const recipients = [];
+    const names = [];
+    for (const name of action.message.recipients) {
+      const found = await resolveOne(name);
+      if (found.error) return found;
+      recipients.push(found.value);
+      names.push(found.name ?? found.value);
+    }
+    return { action: { message: { ...action.message, recipients } }, names };
+  }
+  if (kind === 'task' && (action.task.assigneeName || action.task.assigneeEmail)) {
+    const found = await resolveOne(action.task.assigneeEmail || action.task.assigneeName);
+    if (found.error) return found;
+    const { assigneeName: _name, assigneeEmail: _email, ...rest } = action.task;
+    return { action: { task: { ...rest, ...(found.value.includes('@') ? { assigneeEmail: found.value } : {}), assigneeName: found.name ?? found.value } }, names: [found.name ?? found.value] };
+  }
+  return { action, names: [] };
+}
+
 /** The agent's tools: set, list and cancel the person's own recurring schedules. */
 export function scheduleTools() {
   return [
     {
       name: 'create_schedule',
       write: true,
-      title: 'Schedule something that repeats',
+      title: 'Schedule a message, a task, a reminder or a report',
       description:
-        'Sets something that REPEATS for the signed-in person («كل يوم»، «كل أسبوع»، «كل حد»، «أول كل شهر»، «يوميًا»). ' +
-        'kind "remind": at each time Mosaed writes «⏰ فكرتك: …» (e.g. «فكّرني كل يوم ١١ أراجع الإيميلات»). ' +
-        'kind "report": at each time Mosaed itself runs in the background as this person and sends them the answer — a report, figures, a summary of tasks ' +
-        '(e.g. «ابعتلي تقرير المبيعات كل يوم ١١ الصبح», «كل حد ٩ ابعتلي ملخص مهام فريقي»); "text" is then the request as Mosaed should carry it out — keep «PDF» / «صورة» in it when they want the report as a file. ' +
-        'Background runs only read: never use a schedule to create tasks or send messages to others. ' +
-        'One time only (no repeat) → create_reminder instead. No time given → ask «الساعة كام؟».',
+        'Sets something to happen LATER at a set time — once («بكرة الساعة ٩»: at) or repeating («كل يوم»، «كل حد»، «أول كل شهر»: repeat). ' +
+        'kind "message": at that time Mosaed sends a chat message to the people named, as this person (e.g. «ابعت لهاني بكرة ٩ الصبح: متنساش الاجتماع», «كل خميس ٤ ابعت للفريق يسلّموا التقارير») — message.recipients (names as said, or e-mails), message.body (the text to send, written as it should arrive). ' +
+        'kind "task": at that time a task is created (e.g. «كل حد الساعة ١٠ اعمل لعمر تاسك يراجع تقارير الأسبوع», «يوم ١ في الشهر اعملي تاسك أقفل المرتبات») — task.title, task.assigneeName (or nobody = themselves), task.dueInDays (0 = due that same day). ' +
+        'kind "remind": «⏰ فكرتك: …» to the person themselves on a repeat (one time → create_reminder). ' +
+        'kind "report": Mosaed runs in the background as this person and sends them the answer — figures, a summary of tasks ' +
+        '(e.g. «ابعتلي تقرير المبيعات كل يوم ١١ الصبح»); "text" is then the request in full — keep «PDF» / «صورة» in it when they want a file. A report only reads. ' +
+        'Who and what are fixed now: names are checked now, and a name that fits several people comes back as a question. Something to send or create RIGHT NOW is chat_send_message / create_task, not this. No time given → ask «الساعة كام؟».',
       inputSchema: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['remind', 'report'] },
-          text: { type: 'string', description: 'remind: what to remind them of, short, in their words. report: the request in full («تقرير المبيعات النهارده: التحصيل والأوردرات مقابل التارجت لكل وحدة»).' },
+          kind: { type: 'string', enum: ['message', 'task', 'remind', 'report'] },
+          text: { type: 'string', description: 'remind: what to remind them of, short, in their words. report: the request in full («تقرير المبيعات النهارده: التحصيل والأوردرات مقابل التارجت لكل وحدة»). message/task: optional, a short label.' },
+          at: { type: 'string', description: 'One time: "YYYY-MM-DD HH:MM" on Cairo time (dates from the list of next days).' },
           repeat: REPEAT_SCHEMA,
+          message: {
+            type: 'object',
+            description: 'For kind "message".',
+            properties: {
+              recipients: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20, description: 'Each person by name as they said it, or work e-mail.' },
+              body: { type: 'string', description: 'The message exactly as it should arrive, in the recipients\' language.' },
+              asAssistant: { type: 'boolean', description: 'Admins: send as Mosaed (default) or false to send as themselves.' },
+            },
+            required: ['recipients', 'body'],
+            additionalProperties: false,
+          },
+          task: {
+            type: 'object',
+            description: 'For kind "task".',
+            properties: {
+              title: { type: 'string' },
+              description: { type: 'string' },
+              assigneeName: { type: 'string', description: 'Who it is for, as they said it; leave out for themselves.' },
+              dueInDays: { type: 'integer', description: 'Due this many days after it is created (0 = the same day).' },
+              priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] },
+            },
+            required: ['title'],
+            additionalProperties: false,
+          },
           until: { type: 'string', description: 'Optional last day, YYYY-MM-DD («لحد آخر الشهر»).' },
           startDate: { type: 'string', description: 'Optional first day, YYYY-MM-DD («من الأسبوع الجاي»).' },
         },
-        required: ['kind', 'text', 'repeat'],
+        required: ['kind'],
         additionalProperties: false,
       },
       async run(args, { user }) {
         try {
-          const doc = await createSchedule(user, args);
-          return { set: true, id: doc.id, kind: doc.kind, repeat: describeRepeat(doc.repeat), first: doc.nextLocal, text: doc.text };
+          let input = args;
+          let names = [];
+          if (args.kind === 'message' || args.kind === 'task') {
+            const resolved = await resolveActionPeople(user, args.kind, normaliseAction(args.kind, args));
+            if (resolved.error) return { set: false, error: resolved.error, ...(resolved.ambiguous ? { ambiguous: true } : {}) };
+            input = { ...args, ...resolved.action };
+            names = resolved.names;
+          }
+          const doc = await createSchedule(user, input);
+          return {
+            set: true,
+            id: doc.id,
+            kind: doc.kind,
+            repeat: describeRepeat(doc.repeat),
+            first: doc.nextLocal,
+            text: doc.text,
+            ...(names.length ? { to: names } : {}),
+            ...(doc.repeat.every === 'once' ? { note: 'One time: they get a ✅ line in their Mosaed chat when it is done.' } : {}),
+          };
         } catch (error) {
           return { set: false, error: error.message };
         }
@@ -362,7 +557,7 @@ export function scheduleTools() {
     {
       name: 'list_schedules',
       title: 'My schedules',
-      description: "The signed-in person's repeating reminders and scheduled reports, with the next time each runs.",
+      description: "The signed-in person's scheduled messages and tasks, repeating reminders and scheduled reports, with the next time each runs.",
       inputSchema: { type: 'object', properties: {} },
       async run(_args, { user }) {
         return { schedules: await listSchedules(user) };
@@ -372,7 +567,7 @@ export function scheduleTools() {
       name: 'cancel_schedule',
       write: true,
       title: 'Stop a schedule',
-      description: 'Stops one of the person’s own repeating reminders or scheduled reports (id from list_schedules).',
+      description: 'Stops one of the person’s own scheduled messages, tasks, repeating reminders or reports (id from list_schedules).',
       inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
       async run(args, { user }) {
         return { cancelled: await cancelSchedule(user, String(args.id || '')) };

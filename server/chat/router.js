@@ -46,8 +46,10 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
     try {
       req.chatUser = await adapter.authenticate(req, res);
     } catch (error) {
+      // The session could not be checked (the database blinked): that is not
+      // "signed out". A 401 here sent people to the login screen for a hiccup.
       log.warn('[chat] authenticate failed —', error.message);
-      req.chatUser = null;
+      return res.status(503).json({ error: 'chat_storage_unavailable' });
     }
     if (!req.chatUser) return res.status(401).json({ error: 'unauthenticated' });
     if (!db.isAvailable()) return res.status(503).json({ error: 'chat_storage_unavailable' });
