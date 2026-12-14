@@ -30,6 +30,7 @@
  * so two server instances or a restart never send the same message twice.
  */
 
+import { activeTelegram } from '../telegram.js';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { createIfAbsent, find, getStore } from '../store.js';
 import { organizationState } from '../hrModule.js';
@@ -468,6 +469,9 @@ export async function sendAsAssistant(chat, user, body, meta, { files = [], fetc
       return { standalone: true, ...(await response.json()) };
     })(),
   ]);
+  // A linked Telegram gets it too (server/telegram.js) — best effort, never in place of the app.
+  const telegram = activeTelegram();
+  if (telegram) await telegram.deliver(user, body, { files, blocks: meta?.blocks ?? [] }).catch(() => {});
   const delivered = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
   if (!delivered.length) throw new Error(results.map((result) => result.reason?.message).join('; '));
   return { ...delivered[0], channels: delivered.map((entry) => (entry.standalone ? 'standalone' : 'workspace')) };

@@ -33,6 +33,7 @@ import { scheduleTools } from './schedules.js';
 import { reportFileTools } from './reportFile.js';
 import { peopleTools } from './people.js';
 import { annotateToolOutput, nameDirectory, nameTools } from './names.js';
+import { telegramTools } from '../telegram.js';
 
 /**
  * When a tool fails, what else answers the same question. Appended to the error
@@ -106,6 +107,7 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   definitions.push(...reportFileTools());
   definitions.push(...peopleTools());
   definitions.push(...nameTools());
+  definitions.push(...telegramTools());
   // A task created for someone else is also announced in their Qodo Assistant chat.
   return withRightNames(withAssigneeNotice(definitions, { chat, user })).map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
 }

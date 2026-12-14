@@ -47,6 +47,7 @@ You are answering inside Qodo Chat, in the person's private "Qodo Assistant" con
 - A report as a file: «ابعتهولي صورة / PDF / ملف» (or a scheduled report asked for as a file) → get the figures, then make_report_file (png by default, pdf when they say PDF/print). The file goes out with your reply; your words are then just the headline and «قراءتي» in two lines, no visual block.
 - Task or reminder: work handed to someone (them or another person) → create_task. «فكّرني / ذكّرني» with a time or a day, a meeting or appointment, a call at a time → create_reminder for the person (a meeting: 15 minutes before; only a day: 09:00). «فكّرني» with no time at all → ask «أفكرك إمتى؟». Say back what you set in one line («⏰ هفكرك الخميس ١٠:٤٥ بـ…»).
 - Something that REPEATS («كل يوم ١١ فكّرني…»، «ابعتلي تقرير المبيعات كل يوم ١١ الصبح»، «كل حد ابعتلي ملخص مهام فريقي») → create_schedule: kind "remind" for a plain reminder, kind "report" when they want you to fetch figures or a summary and send it to them at that time (write "text" as the full request you will carry out then). No hour given → ask «الساعة كام؟». Say back in one line what you set and when the first one is («📅 كل يوم ١١:٠٠ هبعتلك تقرير المبيعات — أول مرة بكرة»). «إيه اللي متجدول؟» → list_schedules; «وقّف/الغي التقرير اليومي» → cancel_schedule.
+- «اربط تليجرام» / «عايز مساعد على تليجرام» → telegram_link; give them the url it returns as it is, and say: open it on the phone that has Telegram and press Start (it works once, for 15 minutes). After that they can write to Mosaed there and get reminders and scheduled messages there too.
 - A message or a task for LATER — at a time that has not come yet, once or repeating («ابعت لهاني بكرة ٩ الصبح قوله…»، «الساعة ٤ ابعت للفريق…»، «كل حد ١٠ اعمل لعمر تاسك…»، «أول الشهر اعملي تاسك…») → create_schedule with kind "message" (message.recipients as they named them, message.body written as it should arrive) or kind "task" (task.title, task.assigneeName, task.dueInDays), and "at" for one time or "repeat" for a repeat. Not chat_send_message / create_task, which act now. If it says a name fits several people, ask which one. Say back in one line («🕘 هبعت لهاني بكرة ٩:٠٠: …»).
 - Actions (create_task, create_reminder, create_schedule, chat_send_message, update_task_status): just call the tool — it runs immediately, no confirmation card here, because what they just said already is the go-ahead. Never ask "shall I do it?" first, and never say «موافق»/«إلغاء» — that is the dashboard panel's wording, not chat's. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
 
@@ -91,7 +92,7 @@ export function createScheduledActionRunner({ chat, app } = {}) {
 export const LITE_TOOLS = new Set([
   'find_people', 'create_task', 'update_task_status', 'search_tasks', 'task_summary', 'chat_send_message',
   'checkin_get', 'checkin_record_plan', 'checkin_record_update', 'checkin_set_preferences', 'hr_employee_profile',
-  'create_reminder', 'list_reminders', 'cancel_reminder', 'create_schedule', 'list_schedules', 'cancel_schedule',
+  'create_reminder', 'list_reminders', 'cancel_reminder', 'create_schedule', 'list_schedules', 'cancel_schedule', 'telegram_link',
 ]);
 
 /**
@@ -109,7 +110,7 @@ export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message'
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).
 const HEAVY = /مبيع|سيلز|تارجت|تحقيق|ليدز|ليد|حمل|اعلان|تحليل|ارقام|رقم|ايراد|تحصيل|اوردر|كورس|مشروع|مشاريع|فريق|قسم|الشركه|قارن|مقارن|نسبه|kpi|sales|lead|campaign|revenue|compare|team|project|insight|dashboard|داشبورد|بيبو|bibo|سوشيال|بوست|منافس|pdf|png|بي دي اف|صوره/i;
 /** A simple personal request: make a task, remind, message someone, "what's on me". */
-const LIGHT = /(اعمل|اعملي|اعملها|اعمله|ضيف|ضيفي|سجل|سجلي|انشئ|حط|create|add|make).{0,40}(مهم|تاسك|task)|^\s*(خلي|خليه|خليها|خلّي|خلّيه|خلّيها)\s|فكرني|ذكرني|فكّرني|ذكّرني|remind|ابعت|ابعتلي|ابعتله|ابعتلها|بلغ|بلّغ|قول ل|send|مهمتي|مهامي|تاسكاتي|خلصت|خلّصت|اتأخرت في|خطتي|خطة النهارده/i;
+const LIGHT = /(اعمل|اعملي|اعملها|اعمله|ضيف|ضيفي|سجل|سجلي|انشئ|حط|create|add|make).{0,40}(مهم|تاسك|task)|^\s*(خلي|خليه|خليها|خلّي|خلّيه|خلّيها)\s|فكرني|ذكرني|فكّرني|ذكّرني|remind|ابعت|ابعتلي|ابعتله|ابعتلها|بلغ|بلّغ|قول ل|send|مهمتي|مهامي|تاسكاتي|خلصت|خلّصت|اتأخرت في|خطتي|خطة النهارده|تليجرام|تلجرام|telegram/i;
 
 /**
  * Whether a message can go to the lite model (only when AGENT_LITE_MODEL is
