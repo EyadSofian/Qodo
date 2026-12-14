@@ -210,9 +210,27 @@ test('cards and charts reach Telegram as one image, the words as text', async ()
   calls.length = 0;
   await telegram.handle(message(8008, 'المبيعات'));
   const order = calls.filter((call) => call.method !== 'sendChatAction').map((call) => call.method);
-  assert.deepEqual(order, ['sendMessage', 'sendPhoto']);
-  assert.ok(!calls.find((call) => call.method === 'sendMessage').body.text.includes('• التحصيل'), 'the figures are in the image, not repeated as lines');
+  assert.deepEqual(order, ['sendPhoto'], 'one message: the words and the cards together');
+  const photo = calls.find((call) => call.method === 'sendPhoto').body;
+  assert.equal(photo.caption, '<b>المبيعات النهارده</b> ماشية كويس.');
+  assert.equal(photo.show_caption_above_media, 'true', 'the words above the cards, as in the app');
+  assert.equal(photo.parse_mode, 'HTML');
+  assert.ok(!photo.caption.includes('• التحصيل'), 'the figures are in the image, not repeated as lines');
   assert.equal(drawn.length, 1);
+
+  // Words longer than a caption: they go first, the cards right under them.
+  const long = createTelegram({ turn: async () => ({ ...out, text: 'أ'.repeat(1500) }), config, fetchImpl, log: quiet, renderCard: async () => Buffer.from('png') });
+  calls.length = 0;
+  await long.handle(message(8008, 'المبيعات'));
+  assert.deepEqual(calls.filter((call) => call.method !== 'sendChatAction').map((call) => call.method), ['sendMessage', 'sendPhoto']);
+  assert.equal(calls.find((call) => call.method === 'sendPhoto').body.caption, undefined);
+
+  // Waiting for «موافق»: the buttons ride on the same message.
+  const asking = createTelegram({ turn: async () => ({ ...out, pendingAction: true }), config, fetchImpl, log: quiet, renderCard: async () => Buffer.from('png') });
+  calls.length = 0;
+  await asking.handle(message(8008, 'المبيعات'));
+  const withButtons = calls.find((call) => call.method === 'sendPhoto').body;
+  assert.deepEqual(JSON.parse(withButtons.reply_markup).inline_keyboard[0].map((button) => button.callback_data), ['mosaed:approve', 'mosaed:refuse']);
 
   // No printer: the cards come as lines, as before.
   const plain = createTelegram({ turn: async () => out, config, fetchImpl, log: quiet, renderCard: async () => null });
