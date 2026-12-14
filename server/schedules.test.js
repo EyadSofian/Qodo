@@ -154,3 +154,98 @@ test('the background prompt says it is unattended and passes the request through
   assert.match(prompt, /«ملخص مهام فريقي»/);
   assert.match(prompt, /الميعاد كان 09:00/);
 });
+
+test('a message for later («ابعت لعمر بكرة ٩: …»): sent once at its time, as the person, and confirmed to them', async () => {
+  const [create] = scheduleTools();
+  // Names are checked when it is set, not at 9 tomorrow when nobody can say which one.
+  const nobody = await create.run({ kind: 'message', at: '2026-12-15 09:00', message: { recipients: ['زياد'], body: 'x' } }, { user: sara });
+  assert.equal(nobody.set, false);
+  assert.match(nobody.error, /Nobody/);
+  const missing = await create.run({ kind: 'message', at: '2026-12-15 09:00', message: { recipients: ['Omar'], body: '' } }, { user: sara });
+  assert.equal(missing.set, false);
+
+  const set = await create.run({ kind: 'message', at: '2026-12-15 09:00', message: { recipients: ['عمر'], body: 'متنساش اجتماع العميل الساعة ١١' } }, { user: sara });
+  assert.equal(set.set, true, set.error);
+  assert.deepEqual(set.to, ['Omar Nabil']);
+  assert.equal(set.first, '2026-12-15 09:00');
+  assert.match(set.repeat, /^يوم التلات 2026-12-15 الساعة 09:00$/);
+  const doc = await store.findOne(SCHEDULES, (item) => item.id === set.id);
+  assert.deepEqual(doc.message.recipients, ['omar@engosoft.test'], 'stored as the e-mail the directory holds');
+
+  const actions = [];
+  const sent = [];
+  let clock = new Date('2026-12-15T06:59:00Z');
+  const engine = createScheduleEngine({
+    deps: {
+      now: () => clock,
+      deliver: async (user, body, meta) => sent.push({ to: user.id, body, meta }),
+      runAction: async (user, name, args) => {
+        actions.push({ user: user.id, name, args });
+        return { sent: ['Omar Nabil'], failed: [], asAssistant: false };
+      },
+    },
+  });
+  assert.deepEqual(await engine.tick(), { sent: 0, skipped: 0 }, 'not yet');
+  clock = new Date('2026-12-15T07:00:10Z');
+  assert.deepEqual(await engine.tick(), { sent: 1, skipped: 0 });
+  assert.deepEqual(actions, [{ user: 'u-sara', name: 'chat_send_message', args: { recipients: ['omar@engosoft.test'], body: 'متنساش اجتماع العميل الساعة ١١' } }]);
+  assert.equal(sent[0].to, 'u-sara');
+  assert.equal(sent[0].body, '✅ بعتّ رسالتك المجدولة لـ Omar Nabil.');
+  clock = new Date('2026-12-16T07:00:10Z');
+  assert.deepEqual(await engine.tick(), { sent: 0, skipped: 0 }, 'one time only');
+  assert.equal((await listSchedules(sara)).some((item) => item.id === set.id), false, 'ended');
+});
+
+test('a task every Sunday at 10 for someone: created as the person, due when asked, once per occurrence; failures are said', async () => {
+  const [create] = scheduleTools();
+  const notAllowed = await create.run({ kind: 'task', repeat: { every: 'week', days: [0], time: '10:00' }, task: { title: 'x' } }, { user: sara });
+  assert.equal(notAllowed.set, false, 'a member cannot create tasks, so it is refused now, not every Sunday');
+
+  const set = await create.run({ kind: 'task', repeat: { every: 'week', days: [0], time: '10:00' }, task: { title: 'مراجعة تقارير الأسبوع', assigneeName: 'سارة', dueInDays: 1 } }, { user: omar });
+  assert.equal(set.set, true, set.error);
+  assert.match(set.text, /^تاسك لـ Sara Adel: «مراجعة تقارير الأسبوع»$/);
+
+  const actions = [];
+  const sent = [];
+  let result = { created: true, task: { id: 't1' } };
+  const doc = await store.findOne(SCHEDULES, (item) => item.id === set.id);
+  let clock = new Date(Date.parse(doc.nextAt) + 5_000);
+  const engine = createScheduleEngine({
+    deps: {
+      now: () => clock,
+      deliver: async (user, body) => sent.push({ to: user.id, body }),
+      runAction: async (user, name, args) => {
+        actions.push({ user: user.id, name, args });
+        return result;
+      },
+    },
+  });
+  assert.equal((await engine.tick()).sent, 1);
+  const day = doc.nextLocal.slice(0, 10);
+  const due = new Date(`${day}T12:00:00Z`);
+  due.setUTCDate(due.getUTCDate() + 1);
+  assert.equal(actions[0].name, 'create_task');
+  assert.equal(actions[0].user, 'u-omar');
+  assert.deepEqual({ ...actions[0].args, externalRef: undefined }, { title: 'مراجعة تقارير الأسبوع', assigneeEmail: 'sara@engosoft.test', dueDate: due.toISOString().slice(0, 10), externalRef: undefined });
+  assert.equal(actions[0].args.externalRef, `schedule:${doc.id}:${doc.nextAt}`);
+  assert.equal(sent.length, 0, 'a repeating task that worked says nothing');
+
+  // Next Sunday the task fails: the person hears why, and the schedule goes on.
+  const next = await store.findOne(SCHEDULES, (item) => item.id === set.id);
+  clock = new Date(Date.parse(next.nextAt) + 5_000);
+  result = { error: 'لا يوجد شخص بهذا الاسم' };
+  assert.equal((await engine.tick()).sent, 0); // (an earlier test's report for Omar may be skipped as stale here)
+  assert.match(sent[0].body, /^⚠️ التاسك المجدول «مراجعة تقارير الأسبوع» ما اتعملش: لا يوجد شخص بهذا الاسم/);
+  const after = await store.findOne(SCHEDULES, (item) => item.id === set.id);
+  assert.equal(after.lastStatus, 'failed');
+  assert.ok(after.nextAt > next.nextAt, 'still scheduled');
+  await cancelSchedule(omar, set.id);
+});
+
+test('one time: "at" is checked and a past time is refused', async () => {
+  assert.deepEqual(normaliseRepeat({ every: 'once', date: '2026-12-20', time: '9:30' }), { every: 'once', time: '09:30', date: '2026-12-20' });
+  assert.throws(() => normaliseRepeat({ every: 'once', time: '09:30' }), /date/);
+  await assert.rejects(createSchedule(sara, { kind: 'remind', text: 'x', at: '2026-12-01 09:00' }, { now: new Date('2026-12-13T10:00:00Z') }), /no time left/);
+  await assert.rejects(createSchedule(sara, { kind: 'remind', text: 'x', at: 'بكرة' }), /YYYY-MM-DD HH:MM/);
+  await assert.rejects(createSchedule(sara, { kind: 'remind', text: 'x' }), /Say when/);
+});
