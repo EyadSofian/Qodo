@@ -178,20 +178,30 @@ function lastAnswer(messages) {
  * need. Both write to the same thread. Exported so the lite evaluation
  * (./liteEval.js) runs exactly this.
  */
-export async function buildChatGraph({ user, now = nowClock(), lite = false, readOnly = false, chat, app, log = console, checkpointer, observe = {} } = {}) {
+/**
+ * Telegram (server/telegram.js) speaks Modern Standard Arabic — the owner's
+ * call, 2026-12-14 — while the «مساعد» app keeps its Egyptian Arabic.
+ */
+export const FUSHA = `## Language on this channel
+This conversation is on Telegram. Write in Modern Standard Arabic (العربية الفصحى): clear, simple, professional and warm — not Egyptian dialect («تمام» → «حسنًا»، «إيه» → «ما»، «عايز» → «تريد»، «النهارده» → «اليوم»، «بكرة» → «غدًا»). This overrides any instruction above to write in Egyptian Arabic; every other rule (length, bullets, bold, figures, tools) stays. Names, product names and figures stay exactly as the tools give them.`;
+
+export async function buildChatGraph({ user, now = nowClock(), lite = false, readOnly = false, dialect = null, chat, app, log = console, checkpointer, observe = {} } = {}) {
   const all = await toolDefinitionsFor(user, { chat });
   const cheap = lite ? liteConfig() : null;
   const config = cheap ?? agentConfig();
   // A scheduled run in the background: nobody is there to say yes, so it only reads.
   const usable = readOnly ? all.filter((definition) => !definition.write) : all;
   const definitions = cheap ? usable.filter((definition) => LITE_TOOLS.has(definition.name)) : usable;
-  const systemPrompt = cheap
-    ? [buildLitePrompt(user), await checkinPromptSection(user, { now })].join('\n\n')
-    : [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, readOnly ? SCHEDULED_RUN : '', readOnly ? '' : await checkinPromptSection(user, { now })].filter(Boolean).join('\n\n');
+  const systemPrompt = [
+    ...(cheap
+      ? [buildLitePrompt(user), await checkinPromptSection(user, { now })]
+      : [await buildSystemPrompt(user, { path: '/chat' }), CHAT_SURFACE, readOnly ? SCHEDULED_RUN : '', readOnly ? '' : await checkinPromptSection(user, { now })]),
+    dialect === 'fusha' ? FUSHA : '',
+  ].filter(Boolean).join('\n\n');
   // Files a tool made this turn (a report as PNG/PDF) — they go out with the reply.
   const outbox = [];
   const graph = buildAgentGraph({
-    model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}` }),
+    model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}${dialect === 'fusha' ? ':fusha' : ''}` }),
     tools: bindTools(definitions, { user, app, outbox }, { onCall: observe.onCall }),
     writeNames: definitions.filter((definition) => definition.write && !CHAT_RUNS_IMMEDIATELY.has(definition.name)).map((definition) => definition.name),
     systemPrompt,
@@ -252,9 +262,9 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     return chat.service.sendMessage(identity, conversationId, { body, ...(fileIds.length ? { fileIds } : {}) }, { asAssistant: true, internal: true, meta: { ...meta, assistantReply: true, agent: true } });
   }
 
-  async function graphFor(user, now, { lite = false } = {}) {
-    if (graphFactory) return graphFactory(user, now, { lite });
-    return buildChatGraph({ user, now, lite, chat, app, log });
+  async function graphFor(user, now, { lite = false, dialect = null } = {}) {
+    if (graphFactory) return graphFactory(user, now, { lite, dialect });
+    return buildChatGraph({ user, now, lite, dialect, chat, app, log });
   }
 
   /** Which path each thread's last turn took, so a «موافق» resumes on the same one. */
@@ -266,7 +276,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
    * to an old conversation picks up where it left off. Without a conversation
    * (an older standalone chat) it is one thread per person per day.
    */
-  async function turn(user, text, { conversationId } = {}) {
+  async function turn(user, text, { conversationId, dialect = null } = {}) {
     const now = nowClock();
     let threadId;
     if (typeof conversationId === 'string' && /^[0-9a-f-]{36}$/i.test(conversationId)) threadId = `${user.id}:chat:c:${conversationId}`;
@@ -279,7 +289,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     // A bare graph (no tools, no prompt) is enough to read the thread: the
     // instant replies must not wait for the agent's tools and prompt to be built.
     const probe = graphFactory ? null : buildAgentGraph({ model: null, tools: [], writeNames: [], systemPrompt: '', checkpointer: await agentCheckpointer() });
-    let graph = probe ?? (await graphFor(user, now, { lite }));
+    let graph = probe ?? (await graphFor(user, now, { lite, dialect }));
     const waiting = pendingInterrupt(await graph.getState(config));
     if (!waiting) {
       // "مهامي" / "رصيد اجازاتي" / "بصمتي" / «تفاصيل فلان»: answered from the data, no model, no tokens.
@@ -294,10 +304,10 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
       const wanted = Boolean(liteConfig()) && wantsLite(text, { checkinWaiting });
       if (wanted !== lite || graph === probe) {
         lite = wanted;
-        graph = await graphFor(user, now, { lite });
+        graph = await graphFor(user, now, { lite, dialect });
       }
     } else if (graph === probe) {
-      graph = await graphFor(user, now, { lite });
+      graph = await graphFor(user, now, { lite, dialect });
     }
     if (tiers.size > 5000) tiers.clear();
     tiers.set(threadId, lite);
@@ -320,7 +330,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
         if (!lite || !liteModelGone(error)) throw error;
         lite = false;
         tiers.set(threadId, false);
-        graph = await graphFor(user, now, { lite: false });
+        graph = await graphFor(user, now, { lite: false, dialect });
         result = await graph.invoke({ messages: [new HumanMessage(text)], steps: 0 }, config);
       }
     }

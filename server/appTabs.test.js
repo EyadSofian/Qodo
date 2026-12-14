@@ -355,3 +355,38 @@ test('«مهامي» in Qodo Assistant is answered from the board with no model 
   assert.match(seen, /مهامي/, 'the quick question is in its history');
   assert.match(seen, /تصميم شاشة الدخول/, 'and so is the quick answer');
 });
+
+test('Telegram turns run in فصحى; the app keeps its Egyptian Arabic', async () => {
+  const { createChatAgentHandler, FUSHA } = await import('./agent/chatAgent.js');
+  const { buildAgentGraph } = await import('./agent/graph.js');
+  const { MemorySaver } = await import('@langchain/langgraph');
+  const { BaseChatModel } = await import('@langchain/core/language_models/chat_models');
+  class Echo extends BaseChatModel {
+    _llmType() {
+      return 'echo';
+    }
+    bindTools() {
+      return this;
+    }
+    async _generate() {
+      return { generations: [{ message: new AIMessage('حسنًا.'), text: '' }] };
+    }
+  }
+  const asked = [];
+  const checkpointer = new MemorySaver();
+  const handler = createChatAgentHandler({
+    chat: { service: { people: async () => new Map(), sendMessage: async () => ({ id: 'x' }) }, realtime: { publish() {} } },
+    log: { warn() {}, log() {} },
+    graphFactory: async (_user, _now, options) => {
+      asked.push(options.dialect ?? null);
+      return buildAgentGraph({ model: new Echo({}), tools: [], writeNames: [], systemPrompt: options.dialect === 'fusha' ? FUSHA : 'test', checkpointer });
+    },
+  });
+  const nour = { id: 'u-nour', name: 'Nour', email: 'nour@engosoft.test', role: 'member', department: 'it', status: 'active' };
+  await store.create('users', nour);
+  await handler.turn(nour, 'اشرحلي خطة الأسبوع بالتفصيل', { conversationId: '00000000-0000-4000-8000-0000000000f1', dialect: 'fusha' });
+  await handler.turn(nour, 'اشرحلي خطة الأسبوع بالتفصيل', { conversationId: '00000000-0000-4000-8000-0000000000f2' });
+  assert.deepEqual([...new Set(asked)], ['fusha', null]);
+  assert.match(FUSHA, /Modern Standard Arabic/);
+  assert.match(FUSHA, /overrides any instruction above to write in Egyptian Arabic/);
+});
