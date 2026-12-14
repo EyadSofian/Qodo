@@ -106,6 +106,46 @@ const clip = (value, max) => (String(value).length > max ? `${String(value).slic
 
 /* ── the two halves ───────────────────────────────────────────────── */
 
+/**
+ * Was the person off on `day`? Odoo first: approved leave covering the day
+ * (an «away» type — mission, from home — is not off), then a leave request
+ * still waiting for approval, then the fingerprint's own verdict for today
+ * (weekly day off, public holiday), then Egypt's weekend (Friday, Saturday).
+ * An idle day in BiBo is read against this before anyone is called idle.
+ */
+export function offOn(snapshot, day, { today = wallClock().day } = {}) {
+  const timeOff = snapshot?.timeOff ?? {};
+  const approved = [timeOff.onLeaveToday, ...(timeOff.takenThisYear ?? []), ...(timeOff.upcoming ?? [])].filter(Boolean);
+  const covers = (leave) => leave.from && leave.to && leave.from <= day && leave.to >= day;
+  const leave = approved.find((entry) => covers(entry) && !entry.away);
+  if (leave) return { kind: 'leave', type: leave.type, from: leave.from, to: leave.to };
+  const away = approved.find((entry) => covers(entry) && entry.away);
+  if (away) return { kind: 'away', type: away.type, from: away.from, to: away.to };
+  const pending = (timeOff.pending ?? []).find(covers);
+  if (pending) return { kind: 'pending', type: pending.type, from: pending.from, to: pending.to };
+  const effective = day === today ? snapshot?.attendance?.today?.effective : null;
+  if (effective === 'leave') return { kind: 'leave', type: '' };
+  if (effective === 'away') return { kind: 'away', type: '' };
+  if (effective === 'holiday') return { kind: 'holiday' };
+  if (effective === 'off') return { kind: 'weekend' };
+  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+  if (weekday === 5 || weekday === 6) return { kind: 'weekend' };
+  return null;
+}
+
+const range = (off) => (off.from && off.to && off.to !== off.from ? ` (${off.from} → ${off.to})` : '');
+
+/** What an empty BiBo day means, once Odoo has been asked. */
+function idleReason(off, label, { checked }) {
+  const when = label === 'النهارده' ? 'النهارده' : `يوم ${label}`;
+  if (off?.kind === 'leave') return `• BiBo ${label}: مفيش شغل على الجهاز — وده طبيعي: **في إجازة ${when}**${off.type ? ` (${off.type})` : ''}${range(off)} حسب Odoo.`;
+  if (off?.kind === 'pending') return `• BiBo ${label}: مفيش شغل على الجهاز — وعنده **طلب إجازة لليوم ده لسه مستني موافقة** في Odoo${off.type ? ` (${off.type})` : ''}${range(off)}.`;
+  if (off?.kind === 'away') return `• BiBo ${label}: مفيش شغل على الجهاز — ومسجّل له **${off.type || 'مأمورية / من البيت'}** ${when} في Odoo.`;
+  if (off?.kind === 'holiday') return `• BiBo ${label}: مفيش شغل على الجهاز — ${when} **عطلة رسمية**.`;
+  if (off?.kind === 'weekend') return `• BiBo ${label}: مفيش شغل على الجهاز — ${when} **إجازة أسبوعية**.`;
+  return `• BiBo ${label}: مفيش نشاط كفاية على الجهاز${checked ? ` — **ومش متسجّل له إجازة ${when} في Odoo**` : ''}.`;
+}
+
 /** An app worked in, by name: never a page, a link or a screen. */
 const appsOf = (task) => [...new Set((Array.isArray(task.evidence) ? task.evidence : []).filter((item) => !item.url && item.kind === 'app').map((item) => item.source || item.title).filter(Boolean))].slice(0, 3);
 
@@ -115,7 +155,7 @@ const appsOf = (task) => [...new Set((Array.isArray(task.evidence) ? task.eviden
  * job, each activity (when, what, in which app) and the highlights. What they
  * worked on only: no links and no screenshots (the owner's call, 2026-12-09).
  */
-function biboPart(day) {
+function biboPart(day, { off = null, checked = false } = {}) {
   const lines = [];
   const blocks = [];
   if (!day) return { lines: ['• BiBo: مش موجود في BiBo (مفيش جهاز متتبَّع بالاسم أو الإيميل ده).'], blocks };
@@ -124,8 +164,18 @@ function biboPart(day) {
   const analysis = day.analysis ?? null;
   const verdict = metrics.verdict;
   const label = day.day === wallClock().day ? 'النهارده' : day.day;
-  if (verdict === 'insufficient_data' || !metrics.active_hours) {
-    lines.push(`• BiBo ${label}: مفيش نشاط كفاية على الجهاز${day.final ? '' : ' لسه'}.${label === 'النهارده' ? ' (تقدر تسأل عن «امبارح»)' : ''}`);
+  // Idle all day: before saying so, Odoo is asked whether they were off (offOn).
+  const idleDay = verdict === 'insufficient_data' || !metrics.active_hours || Number(metrics.active_hours) < 0.5 || (Number(metrics.idle_pct) >= 85 && Number(metrics.active_hours) < 2);
+  if (idleDay && (off || checked)) {
+    lines.push(`${idleReason(off, label, { checked })}${!off && label === 'النهارده' ? ' (تقدر تسأل عن «امبارح»)' : ''}`);
+    return { lines, blocks };
+  }
+  if (idleDay) {
+    if (label === 'النهارده' && !day.final) {
+      lines.push(`• BiBo ${label}: مفيش نشاط كفاية على الجهاز لسه. (تقدر تسأل عن «امبارح»)`);
+    } else {
+      lines.push(`${idleReason(null, label, { checked })}${label === 'النهارده' ? ' (تقدر تسأل عن «امبارح»)' : ''}`);
+    }
     return { lines, blocks };
   }
   const window = metrics.first_activity ? ` · من ${clock(metrics.first_activity)} لـ ${clock(metrics.last_activity)}` : '';
@@ -170,7 +220,10 @@ function biboPart(day) {
     for (const item of highlights) lines.push(`• ${item}`);
   }
   const concerns = (analysis?.concerns ?? []).slice(0, 2);
-  if (concerns.length) blocks.push({ type: 'note', tone: 'warning', text: clip(concerns.join(' — '), 380) });
+  if (off?.kind === 'leave' || off?.kind === 'pending') {
+    // Worked on a day off: say that, not «low score».
+    blocks.push({ type: 'note', tone: 'info', text: off.kind === 'leave' ? `اليوم ده مسجّل له إجازة في Odoo${off.type ? ` (${off.type})` : ''} — والجهاز عليه شغل.` : `عنده طلب إجازة لليوم ده لسه مستني موافقة في Odoo — والجهاز عليه شغل.` });
+  } else if (concerns.length) blocks.push({ type: 'note', tone: 'warning', text: clip(concerns.join(' — '), 380) });
   else if (VERDICT_TONE[verdict] === 'bad') blocks.push({ type: 'note', tone: 'bad', text: `درجة اليوم ${VERDICT[verdict]}.` });
   return { headline, lines, blocks };
 }
@@ -329,11 +382,14 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   const manager = employee?.manager || hrSnapshot?.job?.manager;
   const head = `**${name}**${role ? ` — ${role}` : ''}`;
 
+  // Before an idle day is called idle: was this person off that day in Odoo?
+  const askedDay = date ?? wallClock().day;
+  const off = hrSnapshot ? offOn(hrSnapshot, askedDay) : null;
   const biboHalf = biboResult.off
     ? { lines: ['• BiBo مش متوصّل هنا.'], blocks: [] }
     : biboResult.error
       ? { lines: ['• BiBo مش بيرد دلوقتي — جرّب كمان شوية.'], blocks: [] }
-      : biboPart(biboResult.day);
+      : biboPart(biboResult.day, { off, checked: Boolean(hrSnapshot?.timeOff?.connected) });
   const hrHalf = hrPart(hrSnapshot);
   // Paragraph 1 (name, BiBo headline) → the cards and the chart → the summary and points → attendance and leave.
   const first = [head, biboHalf.headline ?? biboHalf.lines.shift()].filter(Boolean).join('\n');

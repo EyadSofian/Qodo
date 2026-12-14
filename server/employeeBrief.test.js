@@ -13,7 +13,7 @@ import path from 'node:path';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qodo-brief-'));
 delete process.env.DATABASE_URL;
 
-const { bareName, briefIntent, employeeBrief, payrollPart } = await import('./agent/employeeBrief.js');
+const { bareName, briefIntent, employeeBrief, offOn, payrollPart } = await import('./agent/employeeBrief.js');
 const { biboPersonFor, __test } = await import('./biboAi.js');
 const { wallClock } = await import('./agent/checkins.js');
 
@@ -190,4 +190,48 @@ test('salary: the payroll sheet and the latest closing, only for those who may s
   assert.match(out.lines[1], /^• تقفيل 2026-12 \(مسودة\): صافي \*\*9,003 ج\.م\*\* — خصومات: غياب 333 ج\.م، تأمين طبي 367 ج\.م، تأمينات 297 ج\.م\.$/);
   assert.deepEqual(out.blocks[0].items.map((item) => item.label), ['الأساسي', 'إجمالي المرتب', 'صافي 2026-12']);
   assert.equal(await payrollPart({ id: 'v', role: 'viewer', organizationId: 'org' }, '545', { deps: fakes }), null);
+});
+
+test('an idle BiBo day is read against Odoo first: on leave, a request waiting, a day off — or plainly not on leave', async () => {
+  const today = wallClock().day;
+  const shift = (days) => {
+    const date = new Date(`${today}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  const idle = { config: { enabled: true }, personFor: async () => ({ user_id: 'b-1' }), day: async (_id, { date } = {}) => ({ ...biboDay, day: date ?? today, final: Boolean(date), metrics: { verdict: 'low', active_hours: 0.2, idle_pct: 96 }, work: { tasks: [] }, analysis: null }) };
+  const withTimeOff = (timeOff, attendanceToday = { effective: 'absent' }) => async () => ({ ...snapshot, attendance: { ...snapshot.attendance, today: attendanceToday }, timeOff: { connected: true, balances: [], upcoming: [], pending: [], takenThisYear: [], onLeaveToday: null, ...timeOff } });
+
+  // Approved leave in Odoo covering today: «إجازة», not idle, and no «ضعيف».
+  const leave = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({ onLeaveToday: { type: 'Annual', from: today, to: shift(1), state: 'validate' } }) }) });
+  assert.match(leave.text, /مفيش شغل على الجهاز — وده طبيعي: \*\*في إجازة النهارده\*\* \(Annual\)/);
+  assert.ok(!leave.blocks.some((block) => block.tone === 'bad'));
+
+  // Yesterday: a leave already taken covers it.
+  const yesterday = await employeeBrief(owner, 'ملخص عمر امبارح', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({ takenThisYear: [{ type: 'Sick', from: shift(-1), to: shift(-1), state: 'validate' }] }) }) });
+  assert.match(yesterday.text, new RegExp(`\\*\\*في إجازة يوم ${shift(-1)}\\*\\* \\(Sick\\)`));
+
+  // A request still waiting for approval.
+  const pending = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({ pending: [{ type: 'Annual', from: today, to: today, state: 'confirm' }] }) }) });
+  assert.match(pending.text, /طلب إجازة لليوم ده لسه مستني موافقة/);
+
+  // Nothing in Odoo: said plainly that they are not on leave.
+  const none = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({}) }) });
+  assert.match(none.text, /مفيش نشاط كفاية على الجهاز — \*\*ومش متسجّل له إجازة النهارده في Odoo\*\*/);
+
+  // Worked on a day of approved leave: noted, not scored «ضعيف».
+  const worked = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps({ employeeSnapshot: withTimeOff({ onLeaveToday: { type: 'Annual', from: today, to: today, state: 'validate' } }) }) });
+  assert.ok(worked.blocks.some((block) => block.type === 'note' && /مسجّل له إجازة في Odoo/.test(block.text)));
+});
+
+test('offOn: leave beats a mission, then a pending request, then holiday and the Friday–Saturday weekend', () => {
+  const base = { timeOff: { takenThisYear: [], upcoming: [], pending: [], onLeaveToday: null } };
+  assert.equal(offOn(base, '2026-12-14', { today: '2026-12-14' }), null, 'a Monday with nothing');
+  assert.equal(offOn(base, '2026-12-18', { today: '2026-12-14' }).kind, 'weekend', 'Friday');
+  assert.equal(offOn(base, '2026-12-19', { today: '2026-12-14' }).kind, 'weekend', 'Saturday');
+  assert.equal(offOn({ ...base, attendance: { today: { effective: 'holiday' } } }, '2026-12-14', { today: '2026-12-14' }).kind, 'holiday');
+  const mission = { type: 'Mission', away: true, from: '2026-12-14', to: '2026-12-14' };
+  assert.equal(offOn({ timeOff: { ...base.timeOff, upcoming: [mission] } }, '2026-12-14', { today: '2026-12-13' }).kind, 'away');
+  const both = { timeOff: { ...base.timeOff, upcoming: [mission, { type: 'Annual', from: '2026-12-13', to: '2026-12-15' }] } };
+  assert.deepEqual(offOn(both, '2026-12-14', { today: '2026-12-13' }), { kind: 'leave', type: 'Annual', from: '2026-12-13', to: '2026-12-15' });
 });
