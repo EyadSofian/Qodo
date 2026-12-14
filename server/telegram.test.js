@@ -97,13 +97,13 @@ test('an unlinked chat is told how to link; the one-time link ties it to the acc
   assert.match(url, /^https:\/\/t\.me\/mosa3d_engosoft_bot\?start=[\w-]{20,}$/);
 
   await telegram.handle(message(1001, `/start ${code}`));
-  assert.match(sent().at(-1).text, /أهلًا <b>Sara Adel<\/b>/);
+  assert.match(sent().at(-1).text, /مرحبًا <b>Sara Adel<\/b>/);
   const link = await store.findOne(LINKS, (item) => item.id === '1001');
   assert.equal(link.userId, 'u-sara');
 
   // The same link from another Telegram does nothing.
   await telegram.handle(message(2002, `/start ${code}`));
-  assert.match(sent().at(-1).text, /خلص أو اتستخدم/);
+  assert.match(sent().at(-1).text, /انتهت صلاحية/);
   assert.equal(await store.findOne(LINKS, (item) => item.id === '2002'), null);
 });
 
@@ -117,6 +117,7 @@ test('a linked chat talks to Mosaed as that person; approvals come as buttons; /
   await telegram.handle(message(3003, 'اعمل مهمة لعمر'));
   assert.equal(turns[0].user, 'u-sara');
   assert.match(turns[0].options.conversationId, /^[0-9a-f-]{36}$/);
+  assert.equal(turns[0].options.dialect, 'fusha', 'Telegram speaks فصحى');
   const ask = sent().at(-1);
   assert.equal(ask.parse_mode, 'HTML');
   assert.deepEqual(ask.reply_markup.inline_keyboard[0].map((button) => button.callback_data), ['mosaed:approve', 'mosaed:refuse']);
@@ -145,7 +146,7 @@ test('groups are ignored; voice is for management only', async () => {
   const { url } = await telegram.linkFor(sara);
   await telegram.handle(message(5005, `/start ${new URL(url).searchParams.get('start')}`));
   await telegram.handle(message(5005, '', { voice: { file_id: 'f1', mime_type: 'audio/ogg' } }));
-  assert.match(sent().at(-1).text, /للإدارة بس/);
+  assert.match(sent().at(-1).text, /للإدارة فقط/);
   assert.equal(turns.length, 0);
 });
 

@@ -12,7 +12,8 @@
  * they say «اربط تليجرام»; the telegram_link tool gives a one-time link
  * t.me/<bot>?start=<code> (15 minutes, one use). Opening it sends «/start
  * <code>», which ties that Telegram chat to their Qodo account. /stop unlinks.
- * Only private chats are answered; groups are ignored.
+ * Only private chats are answered; groups are ignored. Telegram speaks
+ * Modern Standard Arabic (فصحى), the owner's call; the app keeps Egyptian.
  *
  *   TELEGRAM_BOT_TOKEN       the token BotFather gave
  *   TELEGRAM_WEBHOOK_SECRET  checked on every update (Telegram's secret_token)
@@ -126,7 +127,7 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     if (text) await sendText(chatId, text, keyboard);
     for (const file of (out?.files ?? []).slice(0, 3)) await sendFile(chatId, file).catch((error) => log.warn('[telegram] file not sent —', error?.message));
     if (!text && !(out?.files ?? []).length) {
-      const template = out?.template === 'rate_limited' ? 'بعتّلي رسايل كتير ورا بعض — استنى شوية وابعت تاني.' : 'حصلت مشكلة عندي ومقدرتش أرد — جرّب تاني كمان شوية.';
+      const template = out?.template === 'rate_limited' ? 'أرسلتَ رسائل كثيرة متتالية — انتظر قليلًا ثم أعد المحاولة.' : 'حدثت مشكلة ولم أتمكن من الرد — حاول مرة أخرى بعد قليل.';
       await sendText(chatId, template);
     }
   }
@@ -151,12 +152,12 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
   async function link(chatId, from, code) {
     const doc = code ? await findOne(CODES, (item) => item.id === code) : null;
     if (!doc || doc.usedAt || Date.now() - Date.parse(doc.createdAt) > CODE_MS) {
-      await sendText(chatId, 'اللينك ده خلص أو اتستخدم قبل كده. افتح «مساعد» واكتب «اربط تليجرام» وهديك لينك جديد.');
+      await sendText(chatId, 'انتهت صلاحية هذا الرابط أو سبق استخدامه. افتح «مساعد» واكتب «اربط تليجرام» لتحصل على رابط جديد.');
       return;
     }
     const user = await findOne('users', (candidate) => candidate.id === doc.userId);
     if (!user || !isActiveUser(user) || hrWorkspaceOnly(user)) {
-      await sendText(chatId, 'الحساب ده مش متاح يتربط.');
+      await sendText(chatId, 'هذا الحساب غير متاح للربط.');
       return;
     }
     const store = await getStore();
@@ -168,7 +169,7 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     if (existing) await store.update(LINKS, existing.id, record);
     else await create(LINKS, { id: String(chatId), ...record });
     log.info?.(`[telegram] linked ${user.id}`);
-    await sendText(chatId, `أهلًا **${user.name}** 👋\nتليجرام بقى مربوط بحسابك في Qodo. اكتبلي هنا أي حاجة زي ما بتكتبها في «مساعد» — مهامك، إجازتك، تفكير بميعاد، أو تقرير.\nهبعتلك هنا كمان التفكيرات والرسايل المجدولة. عشان تفك الربط: /stop`);
+    await sendText(chatId, `مرحبًا **${user.name}** 👋\nتم ربط تليجرام بحسابك في Qodo. اكتب لي هنا ما تحتاجه كما تكتبه في «مساعد»: مهامك، إجازاتك، تذكيرًا بموعد، أو تقريرًا.\nسأرسل إليك هنا أيضًا التذكيرات والرسائل المجدولة. لإلغاء الربط: /stop`);
   }
 
   async function unlink(chatId) {
@@ -177,15 +178,15 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
       const store = await getStore();
       await store.remove(LINKS, existing.id);
     }
-    await sendText(chatId, existing ? 'تمام، فكّيت الربط. مش هبعت هنا حاجة تاني.' : 'تليجرام ده مش مربوط بحساب.');
+    await sendText(chatId, existing ? 'تم إلغاء الربط، ولن أرسل إليك شيئًا هنا بعد الآن.' : 'هذا الحساب على تليجرام غير مرتبط بأي حساب في Qodo.');
   }
 
   async function ask(chatId, user, text) {
     await call('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
     const typing = setInterval(() => call('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {}), 4500);
     try {
-      // Its own memory, one thread a day, apart from the app's conversations.
-      const out = await turn(user, text, { conversationId: threadIdFor(chatId) });
+      // Its own memory, one thread a day, apart from the app's conversations — and in فصحى (the owner's call).
+      const out = await turn(user, text, { conversationId: threadIdFor(chatId), dialect: 'fusha' });
       await sendAnswer(chatId, out);
     } finally {
       clearInterval(typing);
@@ -224,13 +225,13 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
       if (start) {
         if (start[1]) return await link(chatId, message.from, start[1]);
         const user = await linkedUser(chatId);
-        await sendText(chatId, user ? `أهلًا **${user.name}** — اكتبلي اللي محتاجه.` : 'أهلًا 👋 أنا «مساعد» بتاع Engosoft.\nعشان أعرفك: افتح «مساعد» (أو Qodo) واكتب «اربط تليجرام» — هديك لينك تفتحه هنا مرة واحدة.');
+        await sendText(chatId, user ? `مرحبًا **${user.name}** — اكتب لي ما تحتاجه.` : 'مرحبًا 👋 أنا «مساعد»، المساعد الذكي لشركة Engosoft.\nلربط حسابك: افتح تطبيق «مساعد» (أو Qodo) واكتب «اربط تليجرام»، وسأعطيك رابطًا تفتحه هنا مرة واحدة.');
         return;
       }
       if (/^\/(stop|unlink)(?:@\w+)?$/.test(text)) return await unlink(chatId);
       const user = await linkedUser(chatId);
       if (!user) {
-        await sendText(chatId, 'تليجرام ده مش مربوط بحساب لسه. افتح «مساعد» واكتب «اربط تليجرام» وافتح اللينك اللي هديهولك.');
+        await sendText(chatId, 'هذا الحساب على تليجرام غير مرتبط بعد. افتح «مساعد» واكتب «اربط تليجرام»، ثم افتح الرابط الذي سأعطيك إياه.');
         return;
       }
       if (message.voice) {
@@ -238,16 +239,16 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
           log.warn('[telegram] voice failed —', error?.message);
           return { text: '' };
         });
-        if (heard.refused) return await sendText(chatId, 'الكلام بالصوت مع مساعد للإدارة بس — اكتبلي رسالتك.');
-        if (!heard.text) return await sendText(chatId, 'مسمعتش حاجة واضحة — ابعتها تاني أو اكتبها.');
+        if (heard.refused) return await sendText(chatId, 'المحادثة الصوتية مع «مساعد» متاحة للإدارة فقط — يُرجى كتابة رسالتك.');
+        if (!heard.text) return await sendText(chatId, 'لم أسمع شيئًا واضحًا — أعد الإرسال أو اكتب رسالتك.');
         return await ask(chatId, user, heard.text);
       }
-      if (!text) return await sendText(chatId, 'لسه بقرا الرسايل المكتوبة بس هنا — اكتبلي اللي محتاجه.');
+      if (!text) return await sendText(chatId, 'أستطيع قراءة الرسائل النصية فقط هنا — اكتب لي ما تحتاجه.');
       await ask(chatId, user, text.slice(0, 8000));
     } catch (error) {
       log.warn('[telegram] update failed —', error?.message);
       const chatId = update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id;
-      if (chatId) await sendText(chatId, 'حصلت مشكلة عندي ومقدرتش أرد — جرّب تاني كمان شوية.').catch(() => {});
+      if (chatId) await sendText(chatId, 'حدثت مشكلة ولم أتمكن من الرد — حاول مرة أخرى بعد قليل.').catch(() => {});
     }
   }
 
@@ -264,7 +265,7 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
   async function register() {
     if (!config.enabled || !config.base.startsWith('https://')) return false;
     await call('setWebhook', { url: `${config.base}/api/telegram/webhook`, secret_token: config.secret, allowed_updates: ['message', 'callback_query'] });
-    await call('setMyCommands', { commands: [{ command: 'start', description: 'ابدأ / اربط حسابك' }, { command: 'stop', description: 'فك ربط تليجرام' }] }).catch(() => {});
+    await call('setMyCommands', { commands: [{ command: 'start', description: 'ابدأ / اربط حسابك' }, { command: 'stop', description: 'إلغاء ربط تليجرام' }] }).catch(() => {});
     log.log?.(`[telegram] webhook on → ${config.base}/api/telegram/webhook (@${await botUsername().catch(() => '?')})`);
     return true;
   }
