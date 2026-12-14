@@ -2298,6 +2298,41 @@ test('reopening approved or signed-off work requires a new visible reason and ap
   }
 });
 
+test('Mai Mustafa can find and assign Marketing staff within her configured scope', async () => {
+  const admin = await login('admin@test.local', 'AdminPass123!');
+  const password = 'MarketingTest123!';
+  const { user: mai } = await create('/users', {
+    name: 'Mai Mustafa', email: 'mai.mostafa@engosoft.com', password,
+    role: 'manager', department: 'marketing', subteam: 'marketing_core',
+    visibilityScope: 'department',
+    permissions: ['tasks.view', 'tasks.view_team', 'tasks.create', 'tasks.assign'],
+  }, admin);
+  const { user: teammate } = await create('/users', {
+    name: 'Design teammate', email: 'design-teammate@test.local', password,
+    role: 'member', department: 'marketing', subteam: 'creative',
+  }, admin);
+  const { user: outsider } = await create('/users', {
+    name: 'Sales teammate', email: 'sales-teammate@test.local', password,
+    role: 'member', department: 'sales',
+  }, admin);
+  const cookie = await login(mai.email, password);
+
+  const directory = await request('/auth/directory', { cookie });
+  assert.equal(directory.status, 200);
+  assert.ok(directory.data.users.some(({ id }) => id === teammate.id));
+  assert.ok(directory.data.users.every(({ department }) => department === 'marketing'));
+
+  const taskInput = { title: 'Marketing assignment', department: 'marketing' };
+  const { task } = await create('/tasks', { ...taskInput, assigneeIds: [teammate.id] }, cookie);
+  assert.deepEqual(task.assigneeIds, [teammate.id]);
+
+  const rejected = await request('/tasks', {
+    method: 'POST', cookie, body: { ...taskInput, assigneeIds: [outsider.id] },
+  });
+  assert.equal(rejected.status, 400);
+  assert.equal(rejected.data.error, 'assignee_team_mismatch');
+});
+
 test('a viewer does the work they are named on, and nothing else', async () => {
   const admin = await login('admin@test.local', 'AdminPass123!');
   const { user: viewer } = await create('/users', {
