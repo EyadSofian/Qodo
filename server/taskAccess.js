@@ -159,7 +159,7 @@ export function canAssignUser(actor, assignee, department) {
 export function visiblePeople(user, people) {
   const sameTenant = people.filter((person) => organizationOf(person) === organizationOf(user));
   const scopedPeople = sameTenant.filter((person) => maySeePerson(user, person));
-  if (isMaiUser(user)) return scopedPeople;
+  if (hasLegacyPeopleRestriction(user)) return scopedPeople;
   switch (visibilityFor(user)) {
     case 'all':
       return scopedPeople;
@@ -175,9 +175,8 @@ export function visiblePeople(user, people) {
 }
 
 /**
- * Mai has a deliberately small people directory. Keep this restriction in the
- * shared access layer so the assignment API and every directory consumer agree,
- * rather than hiding three names only in one React picker.
+ * Keep the legacy shortlist for accounts that still use it. Mai Mustafa's
+ * Engosoft account follows its configured department and visibility scope.
  */
 const MAI_ALLOWED_NAMES = [
   'ابو العلا',
@@ -199,15 +198,17 @@ function normalisePersonName(value) {
     .trim();
 }
 
-function isMaiUser(user) {
+function hasLegacyPeopleRestriction(user) {
+  const address = normalisePersonName(user?.email);
+  if (organizationOf(user) === 'engosoft' && address === 'mai.mostafa@engosoft.com') return false;
   const name = normalisePersonName(user?.name);
   const firstName = name.split(' ')[0];
-  const email = normalisePersonName(user?.email).split('@')[0];
+  const email = address.split('@')[0];
   return ['ماي', 'mai', 'may'].includes(firstName) || email === 'mai' || email === 'may';
 }
 
 function maySeePerson(actor, person) {
-  if (!isMaiUser(actor)) return true;
+  if (!hasLegacyPeopleRestriction(actor)) return true;
   const name = normalisePersonName(person?.name).replace(/\s+/g, '');
   return MAI_ALLOWED_NAMES.some((allowed) =>
     name.includes(normalisePersonName(allowed).replace(/\s+/g, ''))
