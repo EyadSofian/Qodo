@@ -28,6 +28,7 @@ import express, { Router } from 'express';
 import { create, find, findOne, getStore } from './store.js';
 import { canUseVoiceAI, hrWorkspaceOnly, isActiveUser } from '../shared/permissions.js';
 import { blocksAsText } from '../shared/chat/blocks.js';
+import { cleanReport, renderFile, rendererConfig, reportHtml } from './agent/reportFile.js';
 
 export const LINKS = 'telegramLinks';
 export const CODES = 'telegramLinkCodes';
@@ -70,18 +71,67 @@ export function chunks(text, size = MAX_TEXT) {
   return out;
 }
 
+/**
+ * Telegram cannot draw the chat's cards and charts, so they are printed as
+ * one image — the same brand layout as Mosaed's PNG reports (Gotenberg) —
+ * and sent with the words. The «work» block (what someone worked on) goes
+ * as bars of minutes, with its summary as a note.
+ */
+export function cardReport(out) {
+  const blocks = [];
+  for (const block of Array.isArray(out?.blocks) ? out.blocks : []) {
+    if (block?.type === 'work') {
+      if (block.summary) blocks.push({ type: 'note', tone: 'info', text: block.summary });
+      blocks.push({ type: 'bars', title: block.title || 'اشتغل على إيه', unit: 'د', items: (block.items ?? []).map((item) => ({ label: item.title, value: item.minutes })) });
+    } else if (['stats', 'progress', 'bars', 'line', 'table', 'note'].includes(block?.type)) {
+      blocks.push(block);
+    }
+  }
+  if (!blocks.length) return null;
+  const firstLine = String(out?.text || '').split('\n').map((line) => line.replace(/\*\*/g, '').replace(/^[•\-\s]+/, '').trim()).find(Boolean) || 'مساعد';
+  try {
+    return cleanReport({ title: firstLine.slice(0, 110), blocks });
+  } catch {
+    return null;
+  }
+}
+
+async function defaultRenderCard(report) {
+  if (!rendererConfig().enabled) return null;
+  return renderFile(reportHtml(report, { format: 'png' }), 'png');
+}
+
+/** A dropped connection (fetch failed / reset), not an answer from Telegram: worth one more try. */
+const networkError = (error) => error instanceof TypeError || ['ECONNRESET', 'UND_ERR_SOCKET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', 'EAI_AGAIN'].includes(error?.cause?.code);
+
 const APPROVE = 'mosaed:approve';
 const REFUSE = 'mosaed:refuse';
 
-export function createTelegram({ turn, transcribe = null, config = telegramConfig(), fetchImpl = globalThis.fetch, log = console } = {}) {
+export function createTelegram({ turn, transcribe = null, config = telegramConfig(), fetchImpl = globalThis.fetch, renderCard = defaultRenderCard, log = console, retryDelayMs = 400 } = {}) {
   let me = null;
 
+  /**
+   * One Bot API call. A dropped connection is tried again (up to twice):
+   * after a quiet spell the pooled connection to Telegram is often already
+   * closed on their side, and the first send on it fails with «fetch failed»
+   * (production, 2026-12-14 — the welcome after linking was lost that way).
+   */
   async function call(method, body, { form = false } = {}) {
-    const response = await fetchImpl(`${API}/bot${config.token}/${method}`, {
-      method: 'POST',
-      ...(form ? { body } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
-      signal: AbortSignal.timeout(form ? 60_000 : 20_000),
-    });
+    let response;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        response = await fetchImpl(`${API}/bot${config.token}/${method}`, {
+          method: 'POST',
+          ...(form ? { body } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
+          signal: AbortSignal.timeout(form ? 60_000 : 20_000),
+        });
+        break;
+      } catch (error) {
+        if (attempt >= 2 || !networkError(error)) throw error;
+        log.warn?.(`[telegram] ${method}: connection dropped (${error?.cause?.code || error?.message}) — trying again`);
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+      }
+    }
     const out = await response.json().catch(() => ({}));
     if (!out.ok) throw Object.assign(new Error(out.description || `telegram_http_${response.status}`), { code: out.error_code ?? response.status });
     return out.result;
@@ -120,13 +170,26 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
 
   /** Mosaed's answer, in one or more messages, files after the words. */
   async function sendAnswer(chatId, out) {
-    const text = answerText(out);
+    // The cards as one image when the printer is there; otherwise as lines of text.
+    const report = cardReport(out);
+    let card = null;
+    if (report && renderCard) {
+      card = await renderCard(report).catch((error) => {
+        log.warn('[telegram] card not drawn —', error?.message);
+        return null;
+      });
+    }
+    const text = card ? String(out?.text || '').trim().replace(/^…$/, '') : answerText(out);
     const keyboard = out?.pendingAction
       ? { reply_markup: { inline_keyboard: [[{ text: 'موافق ✅', callback_data: APPROVE }, { text: 'إلغاء', callback_data: REFUSE }]] } }
       : {};
-    if (text) await sendText(chatId, text, keyboard);
+    if (text) await sendText(chatId, text, card ? {} : keyboard);
+    if (card) {
+      await sendFile(chatId, { bytes: card, mime: 'image/png', name: 'mosaed.png' }).catch((error) => log.warn('[telegram] card not sent —', error?.message));
+      if (out?.pendingAction) await sendText(chatId, 'أؤكد التنفيذ؟', keyboard);
+    }
     for (const file of (out?.files ?? []).slice(0, 3)) await sendFile(chatId, file).catch((error) => log.warn('[telegram] file not sent —', error?.message));
-    if (!text && !(out?.files ?? []).length) {
+    if (!text && !card && !(out?.files ?? []).length) {
       const template = out?.template === 'rate_limited' ? 'أرسلتَ رسائل كثيرة متتالية — انتظر قليلًا ثم أعد المحاولة.' : 'حدثت مشكلة ولم أتمكن من الرد — حاول مرة أخرى بعد قليل.';
       await sendText(chatId, template);
     }
@@ -169,7 +232,8 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     if (existing) await store.update(LINKS, existing.id, record);
     else await create(LINKS, { id: String(chatId), ...record });
     log.info?.(`[telegram] linked ${user.id}`);
-    await sendText(chatId, `مرحبًا **${user.name}** 👋\nتم ربط تليجرام بحسابك في Qodo. اكتب لي هنا ما تحتاجه كما تكتبه في «مساعد»: مهامك، إجازاتك، تذكيرًا بموعد، أو تقريرًا.\nسأرسل إليك هنا أيضًا التذكيرات والرسائل المجدولة. لإلغاء الربط: /stop`);
+    // Linked whatever happens next: a lost welcome must not read as a failed link.
+    await sendText(chatId, `مرحبًا **${user.name}** 👋\nتم ربط تليجرام بحسابك في Qodo. اكتب لي هنا ما تحتاجه كما تكتبه في «مساعد»: مهامك، إجازاتك، تذكيرًا بموعد، أو تقريرًا.\nسأرسل إليك هنا أيضًا التذكيرات والرسائل المجدولة. لإلغاء الربط: /stop`).catch((error) => log.warn('[telegram] welcome not sent —', error?.message));
   }
 
   async function unlink(chatId) {
@@ -246,7 +310,7 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
       if (!text) return await sendText(chatId, 'أستطيع قراءة الرسائل النصية فقط هنا — اكتب لي ما تحتاجه.');
       await ask(chatId, user, text.slice(0, 8000));
     } catch (error) {
-      log.warn('[telegram] update failed —', error?.message);
+      log.warn('[telegram] update failed —', error?.message, error?.cause?.code ?? '');
       const chatId = update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id;
       if (chatId) await sendText(chatId, 'حدثت مشكلة ولم أتمكن من الرد — حاول مرة أخرى بعد قليل.').catch(() => {});
     }

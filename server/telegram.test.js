@@ -160,3 +160,63 @@ test('Mosaed\'s own messages (reminders, schedules) reach a linked Telegram, and
   assert.equal(last.chat_id, '6006');
   assert.match(last.text, /تقرير المبيعات\n\n• التحصيل: \$1/);
 });
+
+test('a dropped connection to Telegram is tried again, so the welcome after linking is not lost', async () => {
+  let drops = 2;
+  const sent = [];
+  const fetchImpl = async (url, init) => {
+    const method = String(url).split('/').pop();
+    if (method === 'sendMessage' && drops > 0) {
+      drops -= 1;
+      throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_SOCKET' } });
+    }
+    if (method === 'getMe') return Response.json({ ok: true, result: { username: 'mosa3d_engosoft_bot' } });
+    if (method === 'sendMessage') sent.push(JSON.parse(init.body));
+    return Response.json({ ok: true, result: {} });
+  };
+  const telegram = createTelegram({ turn: async () => ({ text: 'x' }), config, fetchImpl, log: quiet, retryDelayMs: 1 });
+  const { url } = await telegram.linkFor(sara);
+  await telegram.handle(message(7007, `/start ${new URL(url).searchParams.get('start')}`));
+  assert.equal(sent.length, 1, 'sent on the third try');
+  assert.match(sent[0].text, /مرحبًا/);
+  assert.equal((await store.findOne(LINKS, (item) => item.id === '7007')).userId, 'u-sara');
+});
+
+test('cards and charts reach Telegram as one image, the words as text', async () => {
+  const { cardReport } = await import('./telegram.js');
+  const out = {
+    text: '**المبيعات النهارده** ماشية كويس.',
+    blocks: [
+      { type: 'stats', items: [{ label: 'التحصيل', value: '$12,649' }] },
+      { type: 'work', title: 'اشتغل على إيه', summary: 'شغال على الـAPI.', items: [{ title: 'API الدفع', minutes: 150, kind: 'core' }] },
+    ],
+  };
+  const report = cardReport(out);
+  assert.equal(report.title, 'المبيعات النهارده ماشية كويس.');
+  assert.deepEqual(report.blocks.map((block) => block.type), ['stats', 'note', 'bars']);
+  assert.equal(report.blocks[2].items[0].value, 150);
+  assert.equal(cardReport({ text: 'x' }), null, 'no cards, no image');
+
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ method: String(url).split('/').pop(), body: init.body instanceof FormData ? Object.fromEntries(init.body.entries()) : JSON.parse(init.body) });
+    return Response.json({ ok: true, result: {} });
+  };
+  const drawn = [];
+  const telegram = createTelegram({ turn: async () => out, config, fetchImpl, log: quiet, renderCard: async (given) => (drawn.push(given), Buffer.from('png')) });
+  const { url } = await telegram.linkFor(boss).catch(() => ({ url: null }));
+  assert.ok(url);
+  await telegram.handle(message(8008, `/start ${new URL(url).searchParams.get('start')}`));
+  calls.length = 0;
+  await telegram.handle(message(8008, 'المبيعات'));
+  const order = calls.filter((call) => call.method !== 'sendChatAction').map((call) => call.method);
+  assert.deepEqual(order, ['sendMessage', 'sendPhoto']);
+  assert.ok(!calls.find((call) => call.method === 'sendMessage').body.text.includes('• التحصيل'), 'the figures are in the image, not repeated as lines');
+  assert.equal(drawn.length, 1);
+
+  // No printer: the cards come as lines, as before.
+  const plain = createTelegram({ turn: async () => out, config, fetchImpl, log: quiet, renderCard: async () => null });
+  calls.length = 0;
+  await plain.handle(message(8008, 'المبيعات'));
+  assert.match(calls.find((call) => call.method === 'sendMessage').body.text, /• التحصيل: \$12,649/);
+});
