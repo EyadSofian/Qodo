@@ -29,13 +29,68 @@ export function onChatUnauthorized(listener: UnauthorizedListener) {
   };
 }
 
+/**
+ * How the page is open — the Home Screen / installed app or a browser tab —
+ * sent with every request so the server's session log (sessionEvents.js) can
+ * tell an iPhone Home Screen app from iPhone Safari.
+ */
+export function displayMode(): 'standalone' | 'browser' {
+  try {
+    const nav = navigator as Navigator & { standalone?: boolean };
+    if (nav.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: fullscreen)').matches) return 'standalone';
+  } catch {
+    /* older browsers */
+  }
+  return 'browser';
+}
+
+/** When a request last went through with a live session (for the drop report). */
+let lastOk = 0;
+export const lastSessionOk = () => lastOk;
+
+type DropReporter = (info: { path: string; sinceMs: number | null; confirmed: boolean }) => void;
+let reportDrop: DropReporter | null = null;
+/** The standalone app reports each time the server refuses a session it had (see main.tsx). */
+export function setDropReporter(reporter: DropReporter | null) {
+  reportDrop = reporter;
+}
+
+/**
+ * A 401 in the middle of using the app is checked once more before anyone is
+ * sent to the login screen: one stray refusal (a request racing a deploy, a
+ * proxy hiccup) used to sign people out. Only a second 401 on a fresh check
+ * means the session is really gone.
+ */
+let confirming: Promise<boolean> | null = null;
+function confirmSignedOut(path: string) {
+  confirming ??= (async () => {
+    const since = lastOk ? Date.now() - lastOk : null;
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    let gone = false;
+    try {
+      const check = await fetch(`${CHAT_API}/unread`, { credentials: 'same-origin', headers: { 'x-qc-display': displayMode() }, cache: 'no-store' });
+      gone = check.status === 401;
+      if (check.ok) lastOk = Date.now();
+    } catch {
+      gone = false; // offline is not signed out
+    }
+    reportDrop?.({ path, sinceMs: since, confirmed: gone });
+    return gone;
+  })().finally(() => {
+    setTimeout(() => {
+      confirming = null;
+    }, 3000);
+  });
+  return confirming;
+}
+
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${CHAT_API}${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: { 'x-qc-display': displayMode(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
@@ -50,9 +105,22 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     payload = {};
   }
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/auth/')) unauthorized.forEach((listener) => listener());
+    if (response.status === 401 && !path.startsWith('/auth/')) {
+      // Signed in a moment ago: make sure before showing the login screen.
+      if (lastOk) {
+        confirmSignedOut(path).then((gone) => {
+          if (gone) {
+            lastOk = 0;
+            unauthorized.forEach((listener) => listener());
+          }
+        });
+      } else {
+        unauthorized.forEach((listener) => listener());
+      }
+    }
     throw new ChatApiError(response.status, String(payload.error ?? `http_${response.status}`), payload.details);
   }
+  if (!path.startsWith('/auth/')) lastOk = Date.now();
   return payload as T;
 }
 

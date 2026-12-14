@@ -150,9 +150,20 @@ function mentionsMe(message: Message, meId: string) {
 
 /* ── loading ───────────────────────────────────────────────────────── */
 
+// A 401 on load is double-checked in api.ts before the login screen shows; if
+// that check found the session alive, load once more instead of waiting forever.
+let signedOutRetry = false;
+
 export async function bootstrap() {
   try {
     const data = await chatApi.get<Bootstrap>('/bootstrap');
+    signedOutRetry = false;
+    try {
+      // Which account this phone was signed in as: the drop report names it when the cookie is gone.
+      localStorage.setItem('qc.account', data.me.id);
+    } catch {
+      /* private mode */
+    }
     set((current) => ({
       ...current,
       status: 'ready',
@@ -172,6 +183,12 @@ export async function bootstrap() {
       status: apiError.status === 401 ? 'signedOut' : apiError.status === 503 ? 'unavailable' : 'error',
       error: apiError.code ?? 'error',
     }));
+    if (apiError.status === 401 && !signedOutRetry) {
+      signedOutRetry = true;
+      setTimeout(() => {
+        if (state.status === 'signedOut') void bootstrap();
+      }, 4000);
+    }
   }
 }
 

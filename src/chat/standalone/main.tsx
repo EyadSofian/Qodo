@@ -7,13 +7,13 @@
  * workspace embeds.
  */
 
-import { Component, StrictMode, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Component, StrictMode, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { reloadApp, reportLoadFailure } from '../../lib/appRecovery';
 import './standalone.css';
 import '../chat.css';
 import { ChatApp } from '../ChatApp';
-import { ChatApiError, chatApi, onChatUnauthorized } from '../api';
+import { ChatApiError, chatApi, displayMode, lastSessionOk, onChatUnauthorized, setDropReporter } from '../api';
 import { makeT, useChatLang } from '../i18n';
 
 type Session = 'checking' | 'in' | 'out' | 'unavailable';
@@ -29,6 +29,70 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [ssoUrl, setSsoUrl] = useState<string | null>(null);
   // A failed handoff from the workspace comes back as /?sso=<code>.
   const [ssoError] = useState(() => new URLSearchParams(window.location.search).get('sso'));
+  const [pairing, setPairing] = useState(false);
+  const pairingStop = useRef<(() => void) | null>(null);
+  useEffect(() => () => pairingStop.current?.(), []);
+
+  /**
+   * From the Home Screen app, «Sign in with Engosoft» opens the workspace in
+   * a sheet that has its own cookies, so the session must not be set there:
+   * the server pairs that sign-in with this app (/auth/sso/start → claim).
+   */
+  const startPairing = async (event: MouseEvent<HTMLAnchorElement>) => {
+    if (displayMode() !== 'standalone') return; // a browser tab: the plain link works
+    event.preventDefault();
+    let started: { state: string; claim: string; url: string };
+    try {
+      started = await chatApi.post('/auth/sso/start');
+    } catch {
+      setError(t('ssoFailed'));
+      return;
+    }
+    setPairing(true);
+    window.open(started.url, '_blank');
+    let stopped = false;
+    let timer = 0;
+    const until = Date.now() + 10 * 60_000;
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const result = await chatApi.post<{ ready: boolean }>('/auth/sso/claim', { state: started.state, claim: started.claim });
+        if (result.ready) {
+          stop();
+          onSignedIn();
+          return;
+        }
+      } catch (failure) {
+        if ((failure as ChatApiError).status && (failure as ChatApiError).status !== 0) {
+          stop();
+          setPairing(false);
+          setError(t('ssoFailed'));
+          return;
+        }
+      }
+      if (Date.now() > until) {
+        stop();
+        setPairing(false);
+        return;
+      }
+      timer = window.setTimeout(poll, 2000);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        window.clearTimeout(timer);
+        void poll();
+      }
+    };
+    const stop = () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      pairingStop.current = null;
+    };
+    pairingStop.current = stop;
+    document.addEventListener('visibilitychange', onVisible);
+    timer = window.setTimeout(poll, 2000);
+  };
 
   useEffect(() => {
     chatApi
@@ -78,15 +142,36 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
             <p className="text-[16px] font-bold text-qc-text">{t('signIn')}</p>
             <p className="mt-0.5 text-[12.5px] text-qc-muted">{t('signInHint')}</p>
           </div>
-          {ssoError && (
+          {ssoError === 'paired' ? (
+            <p className="rounded-xl bg-qc-primary/10 px-3 py-2 text-[12.5px] font-semibold text-qc-primary" role="status">
+              {t('ssoPaired')}
+            </p>
+          ) : ssoError ? (
             <p className="rounded-xl bg-qc-danger/10 px-3 py-2 text-[12.5px] text-qc-danger" role="alert">
               {ssoError === 'account_disabled' ? t('ssoDisabled') : ssoError === 'no_account' ? t('ssoNoAccount') : t('ssoFailed')}
             </p>
+          ) : null}
+          {pairing && (
+            <div className="flex items-center gap-3 rounded-xl bg-qc-primary/10 px-3 py-2.5 text-[12.5px] text-qc-text" role="status">
+              <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-qc-line border-t-qc-primary" aria-hidden="true" />
+              <span className="flex-1">{t('ssoPairing')}</span>
+              <button
+                type="button"
+                className="font-bold text-qc-primary"
+                onClick={() => {
+                  pairingStop.current?.();
+                  setPairing(false);
+                }}
+              >
+                {t('ssoPairingCancel')}
+              </button>
+            </div>
           )}
           {ssoUrl && (
             <>
               <a
                 href={ssoUrl}
+                onClick={startPairing}
                 className="flex h-12 w-full items-center justify-center gap-2.5 rounded-full border border-qc-line bg-qc-panel text-[15px] font-bold text-qc-text transition-colors hover:border-qc-primary hover:text-qc-primary md:h-11 md:text-[14px]"
               >
                 <img src="/engosoft-mark.svg" alt="" className="h-5 w-5" />
@@ -264,6 +349,41 @@ class CrashGuard extends Component<{ lang: 'ar' | 'en'; children: ReactNode }, {
   }
 }
 
+const remembered = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const sinceStored = () => {
+  const at = Number(remembered('qc.lastOk'));
+  return at ? Date.now() - at : null;
+};
+
+/** One row in the server's session log (sessionEvents.js): this phone just lost its session. */
+function sendDrop(info: { path: string; sinceMs: number | null; confirmed: boolean; reason?: string }) {
+  void fetch('/api/chat/auth/dropped', {
+    method: 'POST',
+    credentials: 'same-origin',
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json', 'x-qc-display': displayMode() },
+    body: JSON.stringify({ account: remembered('qc.account'), path: info.path, sinceMs: info.sinceMs, reason: info.reason ?? (info.confirmed ? 'refused' : 'refused_once') }),
+  }).catch(() => {});
+}
+setDropReporter(sendDrop);
+// When the session last worked, kept across launches (at most once a minute).
+window.setInterval(() => {
+  const ok = lastSessionOk();
+  if (ok && Date.now() - ok < 70_000) {
+    try {
+      localStorage.setItem('qc.lastOk', String(ok));
+    } catch {
+      /* private mode */
+    }
+  }
+}, 60_000);
+
 function Standalone() {
   const [session, setSession] = useState<Session>('checking');
   const [sessionRetry, setSessionRetry] = useState(0);
@@ -278,6 +398,9 @@ function Standalone() {
       .catch((error: ChatApiError) => {
         if (controller.signal.aborted) return;
         if (error.status === 401) {
+          // This phone was signed in before and the app opened on the login
+          // screen: the cookie did not survive. Say so to the server's session log.
+          if (remembered('qc.account')) sendDrop({ path: '/unread', sinceMs: sinceStored(), confirmed: true, reason: 'opened_signed_out' });
           setSession('out');
         } else {
           reportLoadFailure('session');
@@ -315,6 +438,11 @@ function Standalone() {
         className="min-h-0 flex-1"
         onSignOut={async () => {
           await chatApi.post('/auth/logout').catch(() => {});
+          try {
+            localStorage.removeItem('qc.account');
+          } catch {
+            /* private mode */
+          }
           setSession('out');
         }}
       />

@@ -17,9 +17,10 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import express from 'express';
-import { SignJWT, jwtVerify } from 'jose';
+import { SignJWT, decodeJwt, jwtVerify } from 'jose';
 import { rateLimiter } from '../service.js';
 import { fail } from '../policy.js';
+import { createSessionEvents } from '../sessionEvents.js';
 
 const S = 'qodo_chat';
 const COOKIE = 'qodo_chat_session';
@@ -81,6 +82,21 @@ export function createStandaloneAdapter(env = process.env) {
     }
   })();
   const ssoLimiter = rateLimiter({ limit: 30, windowMs: 15 * 60_000 });
+  const dropLimiter = rateLimiter({ limit: 30, windowMs: 15 * 60_000 });
+  /**
+   * «Sign in with Engosoft» from the iPhone Home Screen app: the workspace is
+   * another site, so iOS opens it in a sheet with its own cookie jar, and the
+   * session the workspace hands back lands in that sheet — never in the app,
+   * which stays on the login screen (or drops back to it next time it opens).
+   * So the app starts the sign-in with a one-time `state` and keeps a private
+   * `claim`; the sheet's sign-in binds the state to the account, and the app
+   * claims its own session with the pair. Ten minutes, one use.
+   */
+  const pairings = new Map();
+  const PAIRING_MS = 10 * 60_000;
+  const prunePairings = () => {
+    for (const [state, entry] of pairings) if (Date.now() - entry.at > PAIRING_MS) pairings.delete(state);
+  };
 
   /**
    * Turn a workspace SSO token into this chat's account: verify it (issuer,
@@ -115,6 +131,7 @@ export function createStandaloneAdapter(env = process.env) {
   const secure = env.NODE_ENV === 'production';
   const loginLimiter = rateLimiter({ limit: 10, windowMs: 15 * 60_000 });
   let db = null;
+  let events = createSessionEvents({ db: null });
   let webpush = null;
   let directoryCache = null;
   let dummyHash = null;
@@ -144,19 +161,32 @@ export function createStandaloneAdapter(env = process.env) {
     });
   }
 
-  async function issue(res, row) {
+  async function issue(res, row, { req = null, how = 'password' } = {}) {
     await setSessionCookie(res, row);
     await db.query(`UPDATE ${S}.accounts SET last_login_at = now() WHERE id = $1`, [row.id]);
+    await events.record('sign_in', { accountId: row.id, reason: how, req });
+  }
+
+  /** Why a request carries no usable session — written down, then null. */
+  function refuse(req, reason, accountId = null) {
+    events.record('refused', { accountId, reason, req, detail: String(req?.path ?? '').slice(0, 80) }).catch(() => {});
+    return null;
   }
 
   async function authenticate(req, res) {
     const token = req.cookies?.[COOKIE];
-    if (!token) return null;
+    if (!token) return refuse(req, 'no_cookie');
     let payload;
     try {
       ({ payload } = await jwtVerify(token, sessionKey, { issuer: 'qodo-chat' }));
-    } catch {
-      return null;
+    } catch (error) {
+      let sub = null;
+      try {
+        sub = decodeJwt(token).sub ?? null;
+      } catch {
+        sub = null;
+      }
+      return refuse(req, error?.code === 'ERR_JWT_EXPIRED' ? 'expired' : 'bad_token', sub);
     }
     const cached = sessionCache.get(payload.sub);
     let row = cached && Date.now() - cached.at < 5000 ? cached.row : null;
@@ -165,7 +195,9 @@ export function createStandaloneAdapter(env = process.env) {
       sessionCache.set(payload.sub, { at: Date.now(), row });
     }
     // Disabling an account, or resetting its password, ends sessions already out.
-    if (!row || row.status !== 'active' || row.session_epoch !== payload.ep) return null;
+    if (!row) return refuse(req, 'no_account', payload.sub);
+    if (row.status !== 'active') return refuse(req, 'disabled', row.id);
+    if (row.session_epoch !== payload.ep) return refuse(req, 'password_changed', row.id);
     // Still in use: push the end out again (at most once an hour).
     if (res && !res.headersSent && typeof payload.iat === 'number' && Date.now() / 1000 - payload.iat > RENEW_AFTER_SECONDS) {
       await setSessionCookie(res, row).catch(() => {});
@@ -212,6 +244,7 @@ export function createStandaloneAdapter(env = process.env) {
 
     async init(database) {
       db = database;
+      events = createSessionEvents({ db });
       const count = await db.row(`SELECT count(*) AS n FROM ${S}.accounts WHERE org_id = $1`, [orgId]);
       if (count.n === 0 && env.CHAT_ADMIN_EMAIL && env.CHAT_ADMIN_PASSWORD) {
         await createAccount({
@@ -232,6 +265,10 @@ export function createStandaloneAdapter(env = process.env) {
     },
 
     authenticate,
+
+    /** The 90-day sweep of `session_events` (chat module's hourly sweeper). */
+    sweep: () => events.sweep(),
+    sessionSummary: (options) => events.summary(options),
 
     async directory(requestedOrg) {
       if (requestedOrg !== orgId) return [];
@@ -299,7 +336,7 @@ export function createStandaloneAdapter(env = process.env) {
         dummyHash ??= await bcrypt.hash(crypto.randomBytes(12).toString('hex'), 10);
         const ok = await bcrypt.compare(String(req.body?.password || ''), row?.password_hash || dummyHash);
         if (!row || !ok || row.status !== 'active') return res.status(401).json({ error: 'invalid_credentials' });
-        await issue(res, row);
+        await issue(res, row, { req, how: 'password' });
         res.json({ ok: true });
       });
 
@@ -308,7 +345,57 @@ export function createStandaloneAdapter(env = process.env) {
         if (!ssoLimiter(req.ip)) return res.status(429).json({ error: 'rate_limited' });
         const result = await accountFromSso(req.body?.token);
         if (result.error) return res.status(result.status).json({ error: result.error });
-        await issue(res, result.row);
+        await issue(res, result.row, { req, how: 'sso' });
+        res.json({ ok: true });
+      });
+
+      // The Home Screen app starts «Sign in with Engosoft» here (see `pairings`).
+      router.post('/auth/sso/start', (req, res) => {
+        if (!ssoKey || !ssoHub) return res.status(404).json({ error: 'not_found' });
+        if (!ssoLimiter(req.ip)) return res.status(429).json({ error: 'rate_limited' });
+        prunePairings();
+        if (pairings.size > 2000) return res.status(429).json({ error: 'rate_limited' });
+        const state = crypto.randomBytes(18).toString('base64url');
+        const claim = crypto.randomBytes(24).toString('base64url');
+        pairings.set(state, { claim, at: Date.now(), accountId: null });
+        res.set('Cache-Control', 'no-store').json({ state, claim, url: `${ssoHub}/sso/chat?state=${encodeURIComponent(state)}` });
+      });
+
+      // …and asks here, until the sheet has signed in, for its own session.
+      router.post('/auth/sso/claim', async (req, res) => {
+        prunePairings();
+        const state = String(req.body?.state || '');
+        const entry = pairings.get(state);
+        const digest = (value) => crypto.createHash('sha256').update(String(value)).digest();
+        if (!entry || !crypto.timingSafeEqual(digest(req.body?.claim || ''), digest(entry.claim))) {
+          return res.status(404).json({ error: 'expired' });
+        }
+        if (!entry.accountId) return res.json({ ready: false });
+        pairings.delete(state);
+        const row = await db.row(`SELECT * FROM ${S}.accounts WHERE id = $1`, [entry.accountId]);
+        if (!row || row.status !== 'active') return res.status(403).json({ error: 'account_disabled' });
+        await issue(res, row, { req, how: 'sso_app' });
+        res.json({ ready: true });
+      });
+
+      /**
+       * The app saying "I was signed in and the server just refused me" — the
+       * other half of the story when the cookie itself is gone (no account on
+       * the request): the last account this phone used, how long since, and
+       * which request it was. Public and rate-limited; it only writes a row.
+       */
+      router.post('/auth/dropped', async (req, res) => {
+        if (!dropLimiter(req.ip)) return res.status(429).json({ error: 'rate_limited' });
+        const claimed = String(req.body?.account || '').slice(0, 64);
+        const known = claimed ? await db.row(`SELECT id FROM ${S}.accounts WHERE id = $1`, [claimed]).catch(() => null) : null;
+        const reason = String(req.body?.reason || 'refused').replace(/[^a-z_]/g, '').slice(0, 30) || 'refused';
+        const since = Number(req.body?.sinceMs);
+        const detail = [
+          req.body?.path ? `path=${String(req.body.path).slice(0, 60)}` : '',
+          Number.isFinite(since) ? `last_ok=${Math.round(since / 60000)}m_ago` : '',
+          req.cookies?.[COOKIE] ? 'cookie=present' : 'cookie=missing',
+        ].filter(Boolean).join(' ');
+        await events.record('dropped', { accountId: known?.id ?? null, reason, req, detail });
         res.json({ ok: true });
       });
 
@@ -322,11 +409,26 @@ export function createStandaloneAdapter(env = process.env) {
         if (!ssoLimiter(req.ip)) return res.redirect(303, '/?sso=rate_limited');
         const result = await accountFromSso(req.body?.token);
         if (result.error) return res.redirect(303, `/?sso=${result.error}`);
-        await issue(res, result.row);
+        const pairing = req.body?.state ? pairings.get(String(req.body.state)) : null;
+        if (pairing && Date.now() - pairing.at <= PAIRING_MS) {
+          // Signed in from the Home Screen app: the app claims its own session;
+          // this sheet only says to go back to it.
+          pairing.accountId = result.row.id;
+          await events.record('sign_in', { accountId: result.row.id, reason: 'sso_sheet', req });
+          return res.redirect(303, '/?sso=paired');
+        }
+        await issue(res, result.row, { req, how: 'sso_form' });
         res.redirect(303, '/');
       });
 
-      router.post('/auth/logout', (_req, res) => {
+      router.post('/auth/logout', async (req, res) => {
+        let accountId = null;
+        try {
+          accountId = decodeJwt(req.cookies?.[COOKIE] ?? '').sub ?? null;
+        } catch {
+          accountId = null;
+        }
+        await events.record('sign_out', { accountId, reason: String(req.body?.reason || 'user').replace(/[^a-z_]/g, '').slice(0, 30) || 'user', req });
         res.clearCookie(COOKIE, { path: '/' });
         res.json({ ok: true });
       });
@@ -350,6 +452,12 @@ export function createStandaloneAdapter(env = process.env) {
       const adminOnly = (req) => {
         if (!req.chatUser.isAdmin) fail('forbidden', 403);
       };
+
+      // Who keeps landing on the login screen, on which device, and why (sessionEvents.js).
+      router.get('/admin/session-events', handle(async (req) => {
+        adminOnly(req);
+        return events.summary({ days: req.query?.days, accountId: req.query?.account ? String(req.query.account) : null });
+      }));
 
       router.get('/admin/accounts', handle(async (req) => {
         adminOnly(req);

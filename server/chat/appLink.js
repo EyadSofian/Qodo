@@ -25,23 +25,26 @@ export function createAppLink({ chat, config = agentLinkConfig(), fetchImpl = gl
   const router = Router();
   router.use(express.json({ limit: '32kb' }));
 
+  // `undefined`: the session could not be checked (storage hiccup) — a 503,
+  // never a 401, which the app reads as "signed out".
   async function person(req, res) {
     try {
       return await chat.adapter.authenticate(req, res);
     } catch {
-      return null;
+      return undefined;
     }
   }
+  const refuse = (res, user) => (user === undefined ? res.status(503).json({ error: 'chat_storage_unavailable' }) : res.status(401).json({ error: 'unauthenticated' }));
 
   router.get('/', async (req, res) => {
     const user = await person(req, res);
-    if (!user) return res.status(401).json({ error: 'unauthenticated' });
+    if (!user) return refuse(res, user);
     res.json({ enabled: config.enabled, operations: config.enabled ? [...OPERATIONS] : [] });
   });
 
   router.post('/:op', async (req, res) => {
     const user = await person(req, res);
-    if (!user) return res.status(401).json({ error: 'unauthenticated' });
+    if (!user) return refuse(res, user);
     if (!config.enabled) return res.status(503).json({ error: 'workspace_not_linked' });
     const op = String(req.params.op);
     if (!OPERATIONS.has(op)) return res.status(404).json({ error: 'unknown_operation' });
