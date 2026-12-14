@@ -13,6 +13,7 @@ import { mountLoadReports, serveWebApp } from './webApp.js';
 import { createAgentRouter } from './routes/agent.js';
 import { createChatAgentHandler, createScheduledActionRunner, createScheduledReportRunner } from './agent/chatAgent.js';
 import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
+import { createTelegram, setTelegram, telegramConfig } from './telegram.js';
 import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
 import { chatWatchHost } from './agent/groupWatch.js';
@@ -89,6 +90,17 @@ app.use('/api/agent-bridge', createAgentBridgeRouter({
   reset: (user) => chatAgent?.resetUser(user),
   transcribe: (audio, mimeType) => transcribeAudio(audio, mimeType),
 }));
+// «مساعد» on Telegram: the same turn, for a Telegram chat its owner linked (server/telegram.js).
+const telegram = telegramConfig().enabled
+  ? createTelegram({
+      turn: (user, text, options) => (chatAgent ? chatAgent.turn(user, text, options) : Promise.reject(new Error('agent_starting'))),
+      transcribe: transcriptionConfig().enabled ? (audio, mimeType) => transcribeAudio(audio, mimeType) : null,
+    })
+  : null;
+if (telegram) {
+  setTelegram(telegram);
+  app.use('/api/telegram', telegram.router);
+}
 // The Qodo Chat app's tabs (leave, attendance, tasks, reminders), signed the same way.
 app.use('/api/app-bridge', createAppBridgeRouter());
 app.use(express.json({ limit: '256kb' }));
@@ -256,6 +268,8 @@ void odooTimeOff({ wait: false });
 
 await initPush();
 startScheduler();
+// Tell Telegram where to post (every boot: the address or the secret may have changed).
+if (telegram) void telegram.register().catch((error) => console.warn('[telegram] webhook not registered —', error?.message));
 app.listen(PORT, () => {
   console.log(`[engosoft-workspace] API on :${PORT} — storage: ${store.kind}`);
   if (!fs.existsSync(DIST)) console.log('[engosoft-workspace] no dist/ yet — dev mode');

@@ -156,6 +156,11 @@ export const COLLECTIONS = [
   'agentUsage',
   // Each person's notification choices per kind (server/notificationPrefs.js).
   'notificationPrefs',
+  // How each person's name is spelled in Arabic and English, as the owner or HR corrected it (server/agent/names.js).
+  'personNames',
+  // «مساعد» on Telegram (server/telegram.js): which Telegram chat is whose, and the one-time link codes.
+  'telegramLinks',
+  'telegramLinkCodes',
 ];
 
 export const newId = () => crypto.randomUUID();
