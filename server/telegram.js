@@ -35,6 +35,8 @@ export const CODES = 'telegramLinkCodes';
 const CODE_MS = 15 * 60_000;
 const API = 'https://api.telegram.org';
 const MAX_TEXT = 4000;
+/** Telegram's limit for a photo's caption (counted without the markup). */
+export const MAX_CAPTION = 1024;
 
 export function telegramConfig(env = process.env) {
   const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -157,15 +159,33 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     }
   }
 
-  /** A report file (PNG as a photo, anything else as a document). */
-  async function sendFile(chatId, file) {
+  /**
+   * A report file (PNG as a photo, anything else as a document). `caption`:
+   * the words written with it, above the image — the answer and its cards in
+   * one message, as in the app. HTML first, plain if Telegram refuses the markup.
+   */
+  async function sendFile(chatId, file, { caption = '', extra = {} } = {}) {
     const bytes = file.bytes ?? Buffer.from(String(file.data || ''), 'base64');
     if (!bytes?.length) return;
-    const form = new FormData();
-    form.set('chat_id', String(chatId));
     const photo = file.mime === 'image/png';
-    form.set(photo ? 'photo' : 'document', new Blob([bytes], { type: file.mime || 'application/octet-stream' }), file.name || (photo ? 'report.png' : 'report.pdf'));
-    await call(photo ? 'sendPhoto' : 'sendDocument', form, { form: true });
+    const build = (html) => {
+      const form = new FormData();
+      form.set('chat_id', String(chatId));
+      form.set(photo ? 'photo' : 'document', new Blob([bytes], { type: file.mime || 'application/octet-stream' }), file.name || (photo ? 'report.png' : 'report.pdf'));
+      if (caption) {
+        form.set('caption', html ? toTelegramHtml(caption) : caption.replace(/\*\*/g, ''));
+        if (html) form.set('parse_mode', 'HTML');
+        if (photo) form.set('show_caption_above_media', 'true');
+      }
+      if (extra.reply_markup) form.set('reply_markup', JSON.stringify(extra.reply_markup));
+      return form;
+    };
+    try {
+      await call(photo ? 'sendPhoto' : 'sendDocument', build(true), { form: true });
+    } catch (error) {
+      if (!caption || error.code !== 400) throw error;
+      await call(photo ? 'sendPhoto' : 'sendDocument', build(false), { form: true });
+    }
   }
 
   /** Mosaed's answer, in one or more messages, files after the words. */
@@ -183,10 +203,20 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     const keyboard = out?.pendingAction
       ? { reply_markup: { inline_keyboard: [[{ text: 'موافق ✅', callback_data: APPROVE }, { text: 'إلغاء', callback_data: REFUSE }]] } }
       : {};
-    if (text) await sendText(chatId, text, card ? {} : keyboard);
-    if (card) {
-      await sendFile(chatId, { bytes: card, mime: 'image/png', name: 'mosaed.png' }).catch((error) => log.warn('[telegram] card not sent —', error?.message));
-      if (out?.pendingAction) await sendText(chatId, 'أؤكد التنفيذ؟', keyboard);
+    const image = { bytes: card, mime: 'image/png', name: 'mosaed.png' };
+    // One message, as in the app: the words above the cards — when they fit a caption.
+    const oneBubble = card && text && text.replace(/\*\*/g, '').length <= MAX_CAPTION;
+    if (oneBubble) {
+      try {
+        await sendFile(chatId, image, { caption: text, extra: keyboard });
+      } catch (error) {
+        log.warn('[telegram] card not sent —', error?.message);
+        await sendText(chatId, answerText(out), keyboard);
+      }
+    } else {
+      if (text) await sendText(chatId, text, card ? {} : keyboard);
+      // Words too long for a caption: they go first, the cards (and the buttons) right under.
+      if (card) await sendFile(chatId, image, { extra: keyboard }).catch((error) => log.warn('[telegram] card not sent —', error?.message));
     }
     for (const file of (out?.files ?? []).slice(0, 3)) await sendFile(chatId, file).catch((error) => log.warn('[telegram] file not sent —', error?.message));
     if (!text && !card && !(out?.files ?? []).length) {
