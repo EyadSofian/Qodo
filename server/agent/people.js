@@ -20,6 +20,7 @@ import { organizationOf } from '../../shared/organization.js';
 import { DEFAULT_DEPARTMENT, getDepartment } from '../../shared/departments.js';
 import { matchPeople } from '../../shared/personMatch.js';
 import { searchPeople } from '../hr/attendance.js';
+import { nameDirectory, personByName } from './names.js';
 
 /** Everyone the viewer may see, each with every name they go by. */
 export async function peopleDirectory(viewer) {
@@ -58,8 +59,15 @@ export function peopleTools() {
       async run(args, { user }) {
         const showEmail = can(user, PERMISSIONS.USERS_VIEW);
         const { matches, ambiguous } = await findPeople(user, String(args?.name ?? '').slice(0, 120));
+        const directory = await nameDirectory(user).catch(() => null);
+        // How the name is written in each language (HR's spelling, or the owner's correction): never transliterate it yourself.
+        const spelled = (query) => {
+          const person = personByName(directory, query);
+          return person ? { ...(person.ar ? { nameAr: person.ar } : {}), ...(person.en ? { nameEn: person.en } : {}) } : {};
+        };
         const people = matches.map((match) => ({
           name: match.user.name,
+          ...spelled({ userId: match.user.id }),
           otherNames: match.names.filter((name) => name !== match.user.name && !String(name).includes('@')),
           department: getDepartment(match.user.department ?? DEFAULT_DEPARTMENT)?.ar ?? '',
           title: match.user.title ?? '',
@@ -77,6 +85,7 @@ export function peopleTools() {
             .filter((row) => row.score >= top - 2 && !(row.linkedUserId && linked.has(row.linkedUserId)))
             .map((row) => ({
               name: row.nameArabic || row.nameEnglish,
+              ...spelled({ code: row.employeeCode, name: row.nameEnglish || row.nameArabic }),
               otherNames: [row.nameEnglish, row.nameArabic].filter((name) => name && name !== (row.nameArabic || row.nameEnglish)),
               department: row.department ?? '',
               title: row.title ?? '',

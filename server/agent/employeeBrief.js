@@ -26,6 +26,7 @@ import { closingAmounts } from '../../shared/payrollClosing.js';
 import { PERMISSIONS, can } from '../../shared/permissions.js';
 import { find } from '../store.js';
 import { wallClock } from './checkins.js';
+import { arabicNameOf, nameDirectory, personByName } from './names.js';
 
 const norm = (text) =>
   String(text || '')
@@ -325,12 +326,16 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   }
   const person = matches[0]?.user ?? null;
   const date = intent.day === 'yesterday' ? shiftDay(wallClock().day, -1) : undefined;
+  // Each person's Arabic and English names (./names.js): BiBo is searched by the English one.
+  const directory = await (deps.nameDirectory ?? nameDirectory)(viewer).catch(() => null);
+  const known = person ? personByName(directory, { userId: person.id }) : personByName(directory, { name: intent.raw });
 
   const [biboResult, snapshot] = await Promise.all([
     bibo.config.enabled
       ? (async () => {
           // The full name Qodo knows comes first, so «مي» does not land on another Mai in BiBo.
-          const who = await bibo.personFor({ email: person?.email, names: person ? [person.name, intent.raw] : [intent.raw] });
+          const names = [person?.name, known?.en, known?.ar, intent.raw].filter(Boolean);
+          const who = await bibo.personFor({ email: person?.email ?? known?.emails?.[0], names: [...new Set(names)] });
           if (who?.ambiguous) return { who: null, day: null, ambiguous: who.ambiguous };
           if (!who) return { who: null, day: null };
           return { who, day: await bibo.day(who.user_id, { date }) };
@@ -350,7 +355,7 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
 
   // Several people by that name in BiBo, and Qodo could not say which: ask, never guess.
   if (!person && biboResult.ambiguous?.length) {
-    return { text: `فيه أكتر من حد بالاسم ده — تقصد مين؟\n${biboResult.ambiguous.map((row) => `• ${row.name_ar || row.name}${row.job ? ` — ${row.job}` : ''}${row.department ? ` (${row.department})` : ''}`).join('\n')}\nاكتب الاسم بالكامل.` };
+    return { text: `فيه أكتر من حد بالاسم ده — تقصد مين؟\n${biboResult.ambiguous.map((row) => `• ${arabicNameOf(directory, { biboId: row.user_id, email: row.email, name: row.name }, row.name_ar || row.name)}${row.job ? ` — ${row.job}` : ''}${row.department ? ` (${row.department})` : ''}`).join('\n')}\nاكتب الاسم بالكامل.` };
   }
   // Nobody by that name anywhere. A full name (two words or more) is clearly
   // a person: say so at once and offer the closest names. One word may not be
@@ -377,10 +382,18 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   const salary = hrSnapshot ? await (deps.payrollPart ?? payrollPart)(viewer, hrSnapshot.employeeCode).catch(() => null) : null;
 
   const employee = biboResult.day?.employee ?? biboResult.who ?? null;
-  const name = person?.name || employee?.name_ar || employee?.name || hrSnapshot?.name?.arabic || hrSnapshot?.name?.english || intent.name;
+  // The heading: the person's Arabic name as HR (or the owner) spells it — never BiBo's guess when HR knows better.
+  const spelled =
+    known ??
+    personByName(directory, { biboId: employee?.user_id, email: employee?.email }) ??
+    (hrSnapshot?.employeeCode ? personByName(directory, { code: hrSnapshot.employeeCode }) : null);
+  const arabic = spelled?.ar || hrSnapshot?.name?.arabic || (/[\u0600-\u06ff]/.test(person?.name ?? '') ? person.name : '') || employee?.name_ar || '';
+  const english = spelled?.en || hrSnapshot?.name?.english || employee?.name || (person?.name && !/[\u0600-\u06ff]/.test(person.name) ? person.name : '');
+  const name = arabic || english || person?.name || intent.name;
+  const otherName = arabic && english && arabic !== english ? english : '';
   const role = [employee?.job || person?.title || hrSnapshot?.job?.title, employee?.department || hrSnapshot?.job?.department].filter(Boolean).join(' · ');
   const manager = employee?.manager || hrSnapshot?.job?.manager;
-  const head = `**${name}**${role ? ` — ${role}` : ''}`;
+  const head = `**${name}**${otherName ? ` · ${otherName}` : ''}${role ? ` — ${role}` : ''}`;
 
   // Before an idle day is called idle: was this person off that day in Odoo?
   const askedDay = date ?? wallClock().day;

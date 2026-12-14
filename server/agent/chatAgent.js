@@ -84,7 +84,7 @@ export const LITE_TOOLS = new Set([
  * and chat_send_message still pause for a dashboard-panel «موافق» / «إلغاء»
  * (see server/routes/agent.js), which is a different, deliberate UI there.
  */
-export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule']);
+export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule', 'set_name_spelling']);
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).
