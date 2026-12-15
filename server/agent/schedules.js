@@ -14,6 +14,9 @@
  * person set them (who, what), run as that person with their own rights, no
  * model at send time; `repeat.every: 'once'` (or `at`) is a single time.
  *
+ * A 'report' with `template` (one of ./fixedReports) runs that set report
+ * instead: figures computed in code, sent as pictures, no model.
+ *
  * kind 'remind' sends a template («⏰ فكرتك: …»), no model. kind 'report' runs
  * Mosaed in the background, as that person — the same tools and the same
  * permissions as when they ask in chat — but read-only: nobody is watching to
@@ -34,6 +37,7 @@ import { sendAsAssistant, TIMEZONE } from './checkins.js';
 import { cairoInstant } from './reminders.js';
 import { findPeople } from './people.js';
 import { PERMISSIONS, can } from '../../shared/permissions.js';
+import { FIXED_REPORT_IDS, FIXED_REPORT_NAMES } from './fixedReports/ids.js';
 
 export const SCHEDULES = 'agentSchedules';
 const RUNS = 'agentScheduleRuns';
@@ -198,8 +202,11 @@ function actionText(kind, action) {
 }
 
 /** A schedule for `user`. Throws a short code on bad input. */
-export async function createSchedule(user, { kind = 'remind', text, repeat, at, until, startDate, message, task } = {}, { now = new Date() } = {}) {
+export async function createSchedule(user, { kind = 'remind', text, repeat, at, until, startDate, message, task, template } = {}, { now = new Date() } = {}) {
   if (!KINDS.includes(kind)) throw fail('schedule_bad_kind', 'kind must be remind, report, message or task.');
+  const fixed = template ? String(template).trim() : null;
+  if (fixed && (kind !== 'report' || !FIXED_REPORT_IDS.includes(fixed))) throw fail('schedule_bad_template', `template is for kind "report", one of: ${FIXED_REPORT_IDS.join(', ')}.`);
+  if (fixed && !text) text = FIXED_REPORT_NAMES[fixed];
   if (kind === 'task' && !can(user, PERMISSIONS.TASKS_CREATE)) throw fail('schedule_task_not_allowed', 'This person cannot create tasks, so a scheduled task would fail.');
   const action = normaliseAction(kind, { message, task });
   const what = clip(text, 600) || actionText(kind, action);
@@ -232,6 +239,7 @@ export async function createSchedule(user, { kind = 'remind', text, repeat, at, 
     kind,
     text: what,
     ...action,
+    ...(fixed ? { template: fixed } : {}),
     repeat: rule,
     ...(end ? { until: end } : {}),
     nextAt: nextAt.toISOString(),
@@ -251,6 +259,7 @@ export function scheduleSummary(doc) {
     id: doc.id,
     kind: doc.kind,
     text: doc.text,
+    ...(doc.template ? { template: doc.template } : {}),
     repeat: describeRepeat(doc.repeat),
     next: doc.nextLocal ?? null,
     ...(doc.until ? { until: doc.until } : {}),
@@ -331,6 +340,13 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
   const clock = deps.now ?? (() => new Date());
   const run = deps.runReport ?? runReport;
   const act = deps.runAction ?? runAction;
+  // A set report: computed in code, its pictures sent as files (./fixedReports).
+  const runFixed =
+    deps.runFixed ??
+    (async (user, doc, now) => {
+      const { runFixedReport } = await import('./fixedReports/index.js');
+      return runFixedReport(doc.template, { user, now, chat });
+    });
 
   async function advance(doc, now) {
     const next = nextOccurrence(doc.repeat, now, { until: doc.until ?? null });
@@ -383,7 +399,11 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
           await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'sent', runs: (doc.runs ?? 0) + 1 });
           continue;
         }
-        if (doc.kind === 'report') {
+        if (doc.kind === 'report' && doc.template) {
+          const out = await runFixed(user, doc, now);
+          const head = `📊 ${FIXED_REPORT_NAMES[doc.template] ?? doc.text}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
+          await deliver(user, [head, String(out?.text || '').trim()].filter(Boolean).join('\n\n'), { schedule: doc.id }, out?.files ?? []);
+        } else if (doc.kind === 'report') {
           if (!run) throw new Error('report runner unavailable');
           const out = await run(user, reportPrompt(doc, { late, due: dueLocal }), doc);
           const body = [`📊 ${doc.text}`, String(out?.text || '').trim() || 'مقدرتش أجهّز التقرير المرة دي.'].join('\n\n');
@@ -495,6 +515,11 @@ export function scheduleTools() {
         type: 'object',
         properties: {
           kind: { type: 'string', enum: ['message', 'task', 'remind', 'report'] },
+          template: {
+            type: 'string',
+            enum: FIXED_REPORT_IDS,
+            description: `kind "report" only: one of the set daily reports, sent as pictures with figures computed in code (no "text" needed) — ${FIXED_REPORT_IDS.map((id) => `${id} = ${FIXED_REPORT_NAMES[id]}`).join('; ')}. Use it whenever the report they want is one of these.`,
+          },
           text: { type: 'string', description: 'remind: what to remind them of, short, in their words. report: the request in full («تقرير المبيعات النهارده: التحصيل والأوردرات مقابل التارجت لكل وحدة»). message/task: optional, a short label.' },
           at: { type: 'string', description: 'One time: "YYYY-MM-DD HH:MM" on Cairo time (dates from the list of next days).' },
           repeat: REPEAT_SCHEMA,
@@ -543,6 +568,7 @@ export function scheduleTools() {
             set: true,
             id: doc.id,
             kind: doc.kind,
+            ...(doc.template ? { template: doc.template } : {}),
             repeat: describeRepeat(doc.repeat),
             first: doc.nextLocal,
             text: doc.text,
