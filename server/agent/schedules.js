@@ -338,7 +338,7 @@ async function runFixedAction(doc, user, runAction, now) {
  * `runAction(user, tool, args)` → the tool's result, for message and task
  * schedules (chatAgent.js createScheduledActionRunner).
  */
-export function createScheduleEngine({ chat, runReport, runAction, log = console, deps = {} } = {}) {
+export function createScheduleEngine({ chat, runReport, runAction, log = console, deps = {}, background = false } = {}) {
   const deliver = deps.deliver ?? ((user, body, meta, files) => sendAsAssistant(chat, user, body, meta, { files }));
   const clock = deps.now ?? (() => new Date());
   const run = deps.runReport ?? runReport;
@@ -381,7 +381,35 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
     await store.update(SCHEDULES, doc.id, patch);
   }
 
+  let slow = Promise.resolve();
+
+  /** One set report: built, checked, sent (or held, or failed) and recorded. → true when sent. */
+  async function runTemplate(doc, user, now, { late, dueLocal }) {
+    try {
+      const out = await runFixed(user, doc, now);
+      if (out?.held) {
+        // A source did not answer: send nothing now, try again in 20 minutes (three times), and say so to whoever looks after the reports.
+        const tries = (doc.heldFor === doc.nextAt ? doc.heldTries ?? 0 : 0) + 1;
+        const retry = tries <= HOLD_TRIES ? new Date(now.getTime() + HOLD_RETRY_MS) : null;
+        await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'held', heldFor: retry ? retry.toISOString() : null, heldTries: retry ? tries : 0, ...(retry ? { nextAt: retry.toISOString(), nextLocal: localOf(retry) } : {}) });
+        await alertFailedChecks(doc, user, { ...out, failed: [...(out.failed ?? []), { id: 'retry', detail: retry ? `هحاول تاني ${localOf(retry).slice(11)} (محاولة ${tries} من ${HOLD_TRIES})` : 'وقفت المحاولات النهارده — التقرير ما اتبعتش' }] }).catch(() => {});
+        return false;
+      }
+      const head = `${out?.video ? '🎬' : '📊'} ${FIXED_REPORT_NAMES[doc.template] ?? doc.text}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
+      await deliver(user, [head, String(out?.text || '').trim()].filter(Boolean).join('\n\n'), { schedule: doc.id }, out?.files ?? []);
+      if (out && out.video === false) await alertFailedChecks(doc, user, out).catch(() => {});
+      await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'sent', runs: (doc.runs ?? 0) + 1 });
+      return true;
+    } catch (error) {
+      log.warn('[schedules] set report failed —', error?.message);
+      await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'failed' }).catch(() => {});
+      await deliver(user, `📊 ${doc.text}\n\nمقدرتش أجهّز التقرير المجدول المرة دي (حصلت مشكلة عندي). هحاول تاني في ميعاده الجاي، أو اطلبه مني دلوقتي.`, { schedule: doc.id }).catch(() => {});
+      return false;
+    }
+  }
+
   async function tick() {
+    let queued = 0;
     const now = clock();
     const due = await find(SCHEDULES, (item) => !item.cancelledAt && item.nextAt && Date.parse(item.nextAt) <= now.getTime());
     let sent = 0;
@@ -421,18 +449,14 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
           continue;
         }
         if (doc.kind === 'report' && doc.template) {
-          const out = await runFixed(user, doc, now);
-          if (out?.held) {
-            // A source did not answer: send nothing now, try again in 20 minutes (three times), and say so to whoever looks after the reports.
-            const tries = (doc.heldFor === doc.nextAt ? doc.heldTries ?? 0 : 0) + 1;
-            const retry = tries <= HOLD_TRIES ? new Date(now.getTime() + HOLD_RETRY_MS) : null;
-            await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'held', heldFor: retry ? retry.toISOString() : null, heldTries: retry ? tries : 0, ...(retry ? { nextAt: retry.toISOString(), nextLocal: localOf(retry) } : {}) });
-            await alertFailedChecks(doc, user, { ...out, failed: [...(out.failed ?? []), { id: 'retry', detail: retry ? `هحاول تاني ${localOf(retry).slice(11)} (محاولة ${tries} من ${HOLD_TRIES})` : 'وقفت المحاولات النهارده — التقرير ما اتبعتش' }] }).catch(() => {});
-            continue;
-          }
-          const head = `${out?.video ? '🎬' : '📊'} ${FIXED_REPORT_NAMES[doc.template] ?? doc.text}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
-          await deliver(user, [head, String(out?.text || '').trim()].filter(Boolean).join('\n\n'), { schedule: doc.id }, out?.files ?? []);
-          if (out && out.video === false) await alertFailedChecks(doc, user, out).catch(() => {});
+          // A set report can take minutes (a video): in production it runs on its own queue,
+          // so everyone else's reminders and messages are not kept waiting behind it.
+          const job = () => runTemplate(doc, user, now, { late, dueLocal });
+          if (background) {
+            slow = slow.then(job, job);
+            queued += 1;
+          } else if (await job()) sent += 1;
+          continue;
         } else if (doc.kind === 'report') {
           if (!run) throw new Error('report runner unavailable');
           const out = await run(user, reportPrompt(doc, { late, due: dueLocal }), doc);
@@ -454,7 +478,7 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
         }
       }
     }
-    return { sent, skipped };
+    return { sent, skipped, ...(queued ? { queued } : {}) };
   }
 
   return { tick };
@@ -462,7 +486,7 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
 
 /** Every 30 seconds (server/index.js). Costs one read while nothing is due. */
 export function startSchedules({ chat, runReport, runAction, log = console, ...options } = {}) {
-  const engine = createScheduleEngine({ chat, runReport, runAction, log, ...options });
+  const engine = createScheduleEngine({ chat, runReport, runAction, log, background: true, ...options });
   let running = false;
   const timer = setInterval(async () => {
     if (running) return;
