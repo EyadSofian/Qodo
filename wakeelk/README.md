@@ -65,7 +65,7 @@ Build the agent specs with `node scripts/wakeelk-mosaed.mjs build`. It writes `m
 - Neither agent ever uses Sol.
 - **Approval:** the workspace tools run immediately, as in chat today. `pulse_create_draft` and `insights_refresh_data` sit on their own MCP entry (`act`) with `approval: always`, so they wait for «موافق», as in chat today.
 - **Each MCP entry** pins every allowed tool: name, description, input schema in Wakeelk's subset and the SHA-256 of the listing (`server/agent/wakeelk/pin.js`, a port of Wakeelk's `pinTool`). So a turn never calls `tools/list`, and pinning needs no live credential.
-  - `resultChars` is 24 000 (today's cap). `timeoutMs` is 10 000 (egress's ceiling).
+  - `resultChars` is 24 000 (today's cap). `timeoutMs` is 180 000, which Eyad approved on 2026-12-15 for MCP and HTTP tools. It needs Wakeelk's raised egress limit: until that lands, `validate` against the ADR-109 branch reports it.
 - **Validation:** `validate` checks both specs against Wakeelk's own schema.
   - ADR-109's branch accepts everything except the ADR-107 header value, which lives on ADR-107's branch; together they should pass.
   - Today's `main` drops both the pins and the header.
@@ -101,13 +101,12 @@ If a Wakeelk turn fails, the in-house agent answers the same turn. The exception
 
 ## What Wakeelk must provide first
 
-1. **ADR-107 and ADR-109 merged together.**
+1. **ADR-107 (EyadSofian/wakeel#321) and ADR-109 merged together.**
    - MCP `headers` take ADR-107's `{ endUser: "credential" }` value. ADR-109 says they share `ToolHeaderValue`, but its branch does not have the variant yet.
    - Until both are on `main`, `apply` would save specs that run every tool without the person's credential. Qodo then refuses each call with 401, safely: nothing leaks, but nothing works either.
 2. **Tool time.**
-   - Egress allows 10 s a request (ADR-109's open question). Today `qodo_get` may take up to 120 s, and `insights_creatives` and the BiBo period reads up to 150 s.
-   - With 10 s, those calls fail as values: the model says so, the turn goes on, and the answer is poorer than today.
-   - Needed: at least 60 s for these servers, ideally 150 s.
+   - A per-tool timeout of up to 180 s was approved by Eyad (2026-12-15) and is set in the specs.
+   - Wakeelk's egress and the `timeoutMs` limit must allow it. Today `qodo_get` can take up to 120 s, and `insights_creatives` and the BiBo period reads up to 150 s.
 3. **Approval over the Bridge (ADR-108).**
    - A turn that waits returns `status: waiting` with the pending `{ callId, tool, input }` in its events. Today `approval_required` reaches only the Studio.
    - `agent.approval` resumes the turn. It already exists.
@@ -129,8 +128,16 @@ If a Wakeelk turn fails, the in-house agent answers the same turn. The exception
 - permission denials (salary, payroll, BiBo, P&L, team day, sales for IT);
 - Levantine, Gulf, Franco-Arabic, MSA and English phrasing.
 
-Run them with `scripts/eval-mosaed.mjs`. The in-house baseline is in `eval/baseline.json`. The Wakeelk comparison needs a staging Qodo with `MOSAED_BACKEND=wakeelk`:
+`scripts/eval-mosaed.mjs` runs them three ways:
 
-```bash
-scripts/eval-mosaed.mjs --target=… --people=…
-```
+- **In-house baseline** (`eval/baseline.json`):
+  - real model calls with production's model settings, keys injected by `railway run --service Qodo` (nothing stored on the Mac);
+  - the real Qodo server in-process, with an invented team and the read-only dashboards;
+  - cases that need real HR files, the KPI sheet, Telegram or the Projects DB are skipped there.
+- **Wakeelk, model side** (`--backend=wakeelk-bridge`):
+  - the same cases go straight to the Wakeelk test agents over the Bridge API, with the context and router Qodo uses; there is no model key on the Mac;
+  - with `WAKEELK_API_*` set, tokens, models and tools come from the run log;
+  - no tool credential is sent, because one is only good inside a turn Qodo runs. So this measures time, tokens, routing and tool choice, not the figures.
+- **Wakeelk end to end**:
+  - through a Qodo with this change deployed and `MOSAED_WAKEELK_USERS` listing the test people: `--target=https://<qodo> --people=owner:a@x,…`;
+  - real tools and data, signed with `SSO_SECRET` like the «مساعد» app.

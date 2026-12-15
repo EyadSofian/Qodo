@@ -101,6 +101,7 @@ test('the specs list every tool the in-house agent has, pinned, on terra and lun
     assert.deepEqual(tool.pinned.map((pin) => pin.name), tool.allow, `${tool.name}: one pin per allowed tool`);
     for (const pin of tool.pinned) assert.match(pin.hash, /^[0-9a-f]{64}$/);
     assert.equal(tool.resultChars, 24_000);
+    assert.equal(tool.timeoutMs, 180_000, 'the approved 180 s for slow dashboard reads');
   }
   assert.ok(main.instructions.length <= 40_000 && lite.instructions.length <= 40_000);
   // Every workspace tool an owner gets today (with Qodo Chat connected), nothing more.

@@ -718,7 +718,7 @@
         }
       ],
       "resultChars": 24000,
-      "timeoutMs": 10000
+      "timeoutMs": 180000
     }
   ],
   "subagents": [],

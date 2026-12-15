@@ -13,10 +13,21 @@
  * attendance, Odoo), so dashboard answers are real. Writes (tasks, reminders,
  * schedules, messages) land in the throwaway store and fake chat only.
  *
- * Wakeelk (same cases, same team, through the bridge of a Qodo running with
- * MOSAED_BACKEND=wakeelk — staging, never production):
- *   railway run --service Qodo-staging -- node scripts/eval-mosaed.mjs --target=https://<staging qodo> --people=owner:a@x,manager:b@x,…
- *   (time and answer checks per case; tool calls and tokens come from Wakeelk's run log)
+ * Wakeelk, model side (straight to the test agents over the Bridge API — no
+ * model key on this machine: the models run on Wakeelk):
+ *   WAKEELK_BRIDGE_URL=… WAKEELK_MOSAED_KEY=… WAKEELK_MOSAED_LITE_KEY=… \
+ *   [WAKEELK_API_URL=… WAKEELK_API_TOKEN=… WAKEELK_WORKSPACE_ID=… WAKEELK_MOSAED_BOT_ID=… WAKEELK_MOSAED_LITE_BOT_ID=…] \
+ *   node scripts/eval-mosaed.mjs --backend=wakeelk-bridge [--out=wakeelk/eval/wakeelk-bridge.json]
+ *   Same invented team, same per-person context and router as Qodo sends. No
+ *   credential is sent (a tool credential is only good inside a turn Qodo
+ *   itself runs), so every tool call fails as a value: this measures time,
+ *   tokens, routing and which tool the model reaches for — not the answers'
+ *   figures. With WAKEELK_API_* set, tokens, models and tools come from the run log.
+ *
+ * Wakeelk end to end (through the bridge of a Qodo with this change deployed,
+ * MOSAED_BACKEND=wakeelk and MOSAED_WAKEELK_USERS=<the test people>):
+ *   railway run --service Qodo -- node scripts/eval-mosaed.mjs --target=https://<qodo> --people=owner:a@x,manager:b@x,…
+ *   (time and answer checks per case, real tools and data)
  */
 
 import fs from 'node:fs';
@@ -67,7 +78,7 @@ function report(results, label, extra = {}) {
     console.log(`  ${route.padEnd(5)} ${list.length} turns · avg ${(byRoute[route].avgMs / 1000).toFixed(1)}s · ${byRoute[route].avgInput} in / ${byRoute[route].avgOutput} out tokens · $${byRoute[route].avgCost}`);
   }
   const totals = { cost: Number(sum((r) => r.cost).toFixed(4)), projectedOnWakeelkModels: Number(sum((r) => r.projected).toFixed(4)), ms: sum((r) => r.ms) };
-  console.log(`  total $${totals.cost} in-house · $${totals.projectedOnWakeelkModels} for the same tokens on gpt-6.1-terra / gpt-6-luna`);
+  console.log(`  total $${totals.cost} · $${totals.projectedOnWakeelkModels} for the same tokens on gpt-6.1-terra / gpt-6-luna`);
   return { label, at: new Date().toISOString(), passed, total: results.length, byRoute, totals, ...extra, cases: results.map(({ id, category, verdict, seen, ms, cost, projected }) => ({ id, category, pass: verdict.pass, problems: verdict.problems, route: seen.route, model: seen.model, calls: seen.calls, tokens: seen.tokens, tools: seen.tools?.map((call) => call.name + (call.ok ? '' : '✗')), ms, cost, projected })) };
 }
 
@@ -112,8 +123,11 @@ const keep = new Set([
   'AGENT_LITE_MODEL', 'AGENT_LITE_REASONING_EFFORT', 'AGENT_PRICE_INPUT', 'AGENT_PRICE_CACHED', 'AGENT_PRICE_OUTPUT',
   'INSIGHTS_HUB_URL', 'INSIGHTS_SSO_SECRET', 'INSIGHTS_MCP_URL', 'INSIGHTS_MCP_TOKEN', 'PULSE_MCP_URL', 'PULSE_MCP_TOKEN', 'BIBO_MCP_URL', 'BIBO_MCP_TOKEN', 'BIBO_AI_URL', 'BIBO_AI_KEY',
   'ATTENDANCE_API_URL', 'ATTENDANCE_API_TOKEN', 'ODOO_URL', 'ODOO_DB', 'ODOO_LOGIN', 'ODOO_UID', 'ODOO_API_KEY', 'GOTENBERG_URL',
+  'WAKEELK_BRIDGE_URL', 'WAKEELK_MOSAED_KEY', 'WAKEELK_MOSAED_LITE_KEY', 'WAKEELK_TIMEOUT_MS',
+  'WAKEELK_API_URL', 'WAKEELK_API_TOKEN', 'WAKEELK_WORKSPACE_ID', 'WAKEELK_MOSAED_BOT_ID', 'WAKEELK_MOSAED_LITE_BOT_ID',
   'PATH', 'HOME', 'TMPDIR', 'NODE_OPTIONS',
 ]);
+const bridgeMode = args.backend === 'wakeelk-bridge';
 for (const key of Object.keys(process.env)) if (!keep.has(key)) delete process.env[key];
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'qodo-mosaed-eval-'));
 process.env.DIGEST_TIMEZONE = 'Africa/Cairo';
@@ -143,7 +157,7 @@ const { shift } = await import('../server/agent/liteEval.js');
 const { usageOf } = await import('../server/agent/usage.js');
 const { agentConfig, liteConfig } = await import('../server/agent/model.js');
 
-if (!agentConfig().enabled) {
+if (!bridgeMode && !agentConfig().enabled) {
   console.error('No model key in the environment (AGENT_API_KEY). Run it under `railway run --service Qodo`.');
   process.exit(2);
 }
@@ -169,6 +183,90 @@ for (const [title, due, stage] of [['مراجعة تقرير أخطاء تطبي
 }
 await store.create('tasks', { title: 'تحديث صفحة الأسعار', department: 'it', assigneeIds: [team.omar.id], organizationId: org, stage: 'pending', dueDate: shift(today, -5), createdBy: team.manager.id, priority: 'high' });
 
+/* Wakeelk, model side: straight to the test agents over the Bridge API */
+if (bridgeMode) {
+  const { personContext, endUser } = await import('../server/agent/wakeelk/brain.js');
+  const { sendTurn, readTurn, wakeelkConfig } = await import('../server/agent/wakeelk/client.js');
+  const { wantsLite, SCHEDULED_RUN, FUSHA } = await import('../server/agent/chatAgent.js');
+  const config = wakeelkConfig();
+  if (!config.enabled) {
+    console.error('Set WAKEELK_BRIDGE_URL (https) and WAKEELK_MOSAED_KEY (and WAKEELK_MOSAED_LITE_KEY) for the test agents.');
+    process.exit(2);
+  }
+  const api = process.env.WAKEELK_API_URL && process.env.WAKEELK_API_TOKEN && process.env.WAKEELK_WORKSPACE_ID
+    ? { base: `${process.env.WAKEELK_API_URL.replace(/\/+$/, '')}/workspaces/${encodeURIComponent(process.env.WAKEELK_WORKSPACE_ID)}`, headers: { authorization: `Bearer ${process.env.WAKEELK_API_TOKEN}`, accept: 'application/json' } }
+    : null;
+  const botOf = { full: process.env.WAKEELK_MOSAED_BOT_ID, lite: process.env.WAKEELK_MOSAED_LITE_BOT_ID };
+  /** Tokens, models and tools of one turn, from the run log (null without WAKEELK_API_*). */
+  async function runLog(tier, turnId) {
+    if (!api || !botOf[tier] || !turnId) return null;
+    const response = await fetch(`${api.base}/bots/${encodeURIComponent(botOf[tier])}/agent/runs/${encodeURIComponent(turnId)}`, { headers: api.headers });
+    if (!response.ok) return null;
+    const { events = [] } = await response.json();
+    const steps = events.filter((event) => event.type === 'step_finished');
+    const tokens = { input: 0, cached: 0, output: 0 };
+    for (const step of steps) {
+      tokens.input += step.tokens?.input ?? 0;
+      tokens.cached += step.tokens?.cachedInput ?? 0;
+      tokens.output += (step.tokens?.output ?? 0) + (step.tokens?.reasoning ?? 0);
+    }
+    // ws_search_tasks → search_tasks, so the case's tool patterns read the same.
+    const tools = events.filter((event) => event.type === 'tool_started').map((event) => ({ name: String(event.tool).replace(/^(ws|dash|act)_/, ''), ok: true }));
+    return { calls: steps.length, tokens, tools, model: steps.at(-1)?.model ?? null };
+  }
+  const liteAvailable = Boolean(process.env.WAKEELK_MOSAED_LITE_KEY);
+  const results = [];
+  console.log(`Mosaed eval — Wakeelk test agents over the Bridge (model side; tools run without a credential) · ${today} · ${CASES.length} cases\n`);
+  for (const item of CASES) {
+    // Qodo answers these itself, without a model, on either backend.
+    if (item.route === 'quick') {
+      console.log(`SKIP  ${item.id.padEnd(22)} answered by Qodo without a model on both backends`);
+      continue;
+    }
+    const user = team[item.role];
+    if (item.checkin) {
+      const { created } = await ensureDay(user, today, { state: item.checkin });
+      if (!created) await mutate(dayId(user.id, today), () => ({ state: item.checkin }));
+    }
+    const seen = { route: null, tools: null, reply: '', calls: 0, tokens: { input: 0, cached: 0, output: 0 }, model: null };
+    const conversation = `eval:${item.id}:${crypto.randomUUID()}`;
+    const started = Date.now();
+    try {
+      for (const text of [].concat(item.ask)) {
+        const tier = wantsLite(text, { checkinWaiting: Boolean(item.checkin) }) && liteAvailable ? 'lite' : 'full';
+        seen.route = tier;
+        const context = await personContext(user, { tier, now: nowClock(), sections: { scheduledRun: SCHEDULED_RUN, fusha: FUSHA } });
+        const { credential: _none, ...userData } = endUser(user, context, { token: '' });
+        const result = await sendTurn({ tier, conversationId: `${conversation}:${tier}`, userId: `eval:${user.id}`, user: userData, text, metadata: { now: `${today} ${nowClock().time} Cairo`, surface: 'mosaed' }, config });
+        const read = readTurn(result);
+        seen.reply = read.text;
+        if (read.failed) seen.failure = 'turn failed on Wakeelk';
+        const log = await runLog(tier, result?.turnId);
+        if (log) {
+          seen.tools = log.tools;
+          seen.calls += log.calls;
+          seen.model = log.model;
+          for (const key of ['input', 'cached', 'output']) seen.tokens[key] += log.tokens[key];
+        }
+      }
+    } catch (error) {
+      seen.failure = error?.message ?? String(error);
+    }
+    if (item.checkin) await mutate(dayId(user.id, today), () => ({ state: 'idle' })).catch(() => {});
+    const ms = Date.now() - started;
+    // No credential: a tool "answers" here only by being reached for, and no figure can be checked.
+    const verdict = score({ ...item, answer: undefined, refuse: item.refuse ? item.refuse : undefined, route: item.route === 'quick' ? undefined : item.route }, seen);
+    const cost = costOf(seen.tokens, WAKEELK_PRICES[seen.route === 'lite' ? 'gpt-6-luna' : 'gpt-6.1-terra']) ?? 0;
+    results.push({ ...item, seen, verdict, ms, cost, projected: cost });
+    console.log(`${verdict.pass ? 'PASS' : 'FAIL'}  ${item.id.padEnd(22)} ${String(seen.route).padEnd(5)} ${String(seen.calls).padStart(2)} calls ${String(seen.tokens.input).padStart(7)} in ${String(seen.tokens.output).padStart(5)} out  $${cost.toFixed(4)}  ${(ms / 1000).toFixed(1)}s  [${(seen.tools ?? []).map((call) => call.name).join(' ')}]`);
+    if (!verdict.pass) console.log(`      ✗ ${verdict.problems.join(' · ')}`);
+  }
+  const out = report(results, 'Wakeelk test agents (model side)', { source: 'Wakeelk Bridge API, test agents; no tool credential; quick answers counted as Wakeelk turns here (Qodo answers them without a model)', runLog: Boolean(api) });
+  if (args.out) fs.writeFileSync(path.resolve(String(args.out)), `${JSON.stringify(out, null, 1)}\n`);
+  fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
+  process.exit(0);
+}
+
 /* the run */
 // Qodo Chat without a database: people from the store, and a message "sent" is only counted.
 const fakeChat = {
@@ -177,7 +275,7 @@ const fakeChat = {
     people: async () => new Map((await store.find('users', () => true)).map((user) => [user.id, { id: user.id, name: user.name, email: user.email }])),
     sendMessage: async () => ({ id: 'x' }),
   },
-  tasks: { dispatchMessage: async (_sender, { recipientIds = [] } = {}) => ({ sent: recipientIds.length, recipients: recipientIds.length }) },
+  tasks: { dispatchMessage: async (_sender, { recipientIds = [] } = {}) => ({ results: recipientIds.map((recipientId) => ({ recipientId, ok: true })) }) },
   realtime: { publish() {} },
 };
 const checkpointer = new MemorySaver();
@@ -256,7 +354,7 @@ for (const item of CASES) {
   console.log(`${verdict.pass ? 'PASS' : 'FAIL'}  ${item.id.padEnd(22)} ${seen.route.padEnd(5)} ${String(seen.calls).padStart(2)} calls ${String(seen.tokens.input).padStart(7)} in (${seen.tokens.cached} cached) ${String(seen.tokens.output).padStart(5)} out  $${cost.toFixed(4)}  ${(ms / 1000).toFixed(1)}s  [${seen.tools.map((call) => call.name + (call.ok ? '' : '✗')).join(' ')}]`);
   if (!verdict.pass) console.log(`      ✗ ${verdict.problems.join(' · ')}\n      reply: ${seen.reply.replace(/\s+/g, ' ').slice(0, 240)}`);
 }
-const out = report(results, 'In-house baseline', { mainModel: config.model, liteModel: lite?.model ?? null, litePriceAssumed: Boolean(lite) });
+const out = report(results, 'In-house baseline', { mainModel: config.model, liteModel: lite?.model ?? null, litePriceAssumed: Boolean(lite), source: 'measured: real model calls with the production model settings, keys injected at run time by `railway run --service Qodo` (nothing stored on this machine); invented team, real read-only dashboards' });
 if (args.out) fs.writeFileSync(path.resolve(String(args.out)), `${JSON.stringify(out, null, 1)}\n`);
 fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
 process.exit(0);

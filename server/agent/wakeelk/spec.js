@@ -80,8 +80,12 @@ const qodoMcp = (base, path) => `${String(base).replace(/\/+$/, '')}/api/agent-t
 /** ADR-107 §2: the per-turn credential, as a header of Qodo's tools only; the model never sees it. */
 const HEADERS = { [CREDENTIAL_HEADER.replace(/(^|-)([a-z])/g, (_m, dash, letter) => `${dash}${letter.toUpperCase()}`)]: { endUser: 'credential' } };
 
-/** ADR-109: today's 24 000-character result cap; egress allows 10 s a request (see the README: a dependency). */
-const MCP_LIMITS = { resultChars: 24_000, timeoutMs: 10_000 };
+/**
+ * ADR-109: today's 24 000-character result cap, and 180 s a request — approved
+ * by Eyad (2026-12-15) for Mosaed's slow reads (qodo_get up to 120 s, Insights
+ * creatives and BiBo periods up to 150 s); needs Wakeelk's raised egress limit.
+ */
+const MCP_LIMITS = { resultChars: 24_000, timeoutMs: 180_000 };
 
 /** The check-in rules, under their own heading (today they close the per-person check-in section). */
 const CHECKIN = `## Daily check-in — ${CHECKIN_RULES.trim()}`;

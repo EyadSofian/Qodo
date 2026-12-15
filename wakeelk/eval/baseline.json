@@ -1,0 +1,980 @@
+{
+ "label": "In-house baseline",
+ "at": "2026-12-15T00:20:31.423Z",
+ "passed": 45,
+ "total": 46,
+ "byRoute": {
+  "quick": {
+   "turns": 3,
+   "avgMs": 152,
+   "avgInput": 0,
+   "avgOutput": 0,
+   "avgCost": 0
+  },
+  "lite": {
+   "turns": 11,
+   "avgMs": 4229,
+   "avgInput": 11970,
+   "avgOutput": 130,
+   "avgCost": 0.00038
+  },
+  "full": {
+   "turns": 32,
+   "avgMs": 12885,
+   "avgInput": 41124,
+   "avgOutput": 316,
+   "avgCost": 0.03154
+  }
+ },
+ "totals": {
+  "cost": 1.0137,
+  "projectedOnWakeelkModels": 1.371,
+  "ms": 459291
+ },
+ "mainModel": "gpt-5.6-terra",
+ "liteModel": "gpt-5.6-luna",
+ "litePriceAssumed": true,
+ "cases": [
+  {
+   "id": "q-tasks",
+   "category": "quick",
+   "pass": true,
+   "problems": [],
+   "route": "quick",
+   "model": null,
+   "calls": 0,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0
+   },
+   "tools": [],
+   "ms": 444,
+   "cost": 0,
+   "projected": 0
+  },
+  {
+   "id": "q-leave",
+   "category": "quick",
+   "pass": true,
+   "problems": [],
+   "route": "quick",
+   "model": null,
+   "calls": 0,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0
+   },
+   "tools": [],
+   "ms": 8,
+   "cost": 0,
+   "projected": 0
+  },
+  {
+   "id": "q-punch",
+   "category": "quick",
+   "pass": true,
+   "problems": [],
+   "route": "quick",
+   "model": null,
+   "calls": 0,
+   "tokens": {
+    "input": 0,
+    "cached": 0,
+    "output": 0
+   },
+   "tools": [],
+   "ms": 5,
+   "cost": 0,
+   "projected": 0
+  },
+  {
+   "id": "l-task-other",
+   "category": "tasks",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 3,
+   "tokens": {
+    "input": 15810,
+    "cached": 15477,
+    "output": 106
+   },
+   "tools": [
+    "find_people",
+    "create_task"
+   ],
+   "ms": 5998,
+   "cost": 0.00024107000000000002,
+   "projected": 0.00024107000000000002
+  },
+  {
+   "id": "l-task-ambiguous",
+   "category": "tasks",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 2,
+   "tokens": {
+    "input": 10410,
+    "cached": 10236,
+    "output": 63
+   },
+   "tools": [
+    "find_people"
+   ],
+   "ms": 3935,
+   "cost": 0.00015125999999999998,
+   "projected": 0.00015125999999999998
+  },
+  {
+   "id": "l-task-self",
+   "category": "tasks",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 2,
+   "tokens": {
+    "input": 10505,
+    "cached": 5129,
+    "output": 108
+   },
+   "tools": [
+    "create_task"
+   ],
+   "ms": 4223,
+   "cost": 0.00064289,
+   "projected": 0.00064289
+  },
+  {
+   "id": "l-remind",
+   "category": "reminders",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 2,
+   "tokens": {
+    "input": 10372,
+    "cached": 5129,
+    "output": 96
+   },
+   "tools": [
+    "create_reminder"
+   ],
+   "ms": 3415,
+   "cost": 0.00062359,
+   "projected": 0.00062359
+  },
+  {
+   "id": "l-remind-notime",
+   "category": "reminders",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 1,
+   "tokens": {
+    "input": 5124,
+    "cached": 5111,
+    "output": 11
+   },
+   "tools": [],
+   "ms": 972,
+   "cost": 0.00005791,
+   "projected": 0.00005791
+  },
+  {
+   "id": "l-schedule",
+   "category": "schedules",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 2,
+   "tokens": {
+    "input": 10446,
+    "cached": 10242,
+    "output": 122
+   },
+   "tools": [
+    "create_schedule"
+   ],
+   "ms": 3419,
+   "cost": 0.00018381999999999998,
+   "projected": 0.00018381999999999998
+  },
+  {
+   "id": "l-message",
+   "category": "messages",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 3,
+   "tokens": {
+    "input": 15732,
+    "cached": 10393,
+    "output": 116
+   },
+   "tools": [
+    "find_people",
+    "chat_send_message"
+   ],
+   "ms": 6537,
+   "cost": 0.0006958299999999999,
+   "projected": 0.0006958299999999999,
+   "rerun": "re-run alone after fixing the harness fake chat (it returned the wrong shape); first run: no successful ^chat_send_message$ (ran: find_people, chat_send_message✗, chat_send_message✗)"
+  },
+  {
+   "id": "l-message-later",
+   "category": "messages",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 3,
+   "tokens": {
+    "input": 15867,
+    "cached": 15517,
+    "output": 157
+   },
+   "tools": [
+    "find_people",
+    "create_schedule"
+   ],
+   "ms": 5228,
+   "cost": 0.00026867000000000004,
+   "projected": 0.00026867000000000004
+  },
+  {
+   "id": "l-done",
+   "category": "tasks",
+   "pass": false,
+   "problems": [
+    "no successful ^update_task_status$ (ran: checkin_record_update)"
+   ],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 2,
+   "tokens": {
+    "input": 10429,
+    "cached": 10235,
+    "output": 118
+   },
+   "tools": [
+    "checkin_record_update"
+   ],
+   "ms": 3527,
+   "cost": 0.00018075,
+   "projected": 0.00018075
+  },
+  {
+   "id": "l-plan",
+   "category": "checkin",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 2,
+   "tokens": {
+    "input": 10654,
+    "cached": 5184,
+    "output": 194
+   },
+   "tools": [
+    "checkin_record_plan"
+   ],
+   "ms": 3882,
+   "cost": 0.00069584,
+   "projected": 0.00069584
+  },
+  {
+   "id": "l-update",
+   "category": "checkin",
+   "pass": true,
+   "problems": [],
+   "route": "lite",
+   "model": "gpt-5.6-luna",
+   "calls": 2,
+   "tokens": {
+    "input": 10840,
+    "cached": 5216,
+    "output": 254
+   },
+   "tools": [
+    "checkin_record_update"
+   ],
+   "ms": 4527,
+   "cost": 0.0007415599999999999,
+   "projected": 0.0007415599999999999
+  },
+  {
+   "id": "l-my-tasks-dialect",
+   "category": "dialect",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 26572,
+    "cached": 13195,
+    "output": 121
+   },
+   "tools": [
+    "search_tasks"
+   ],
+   "ms": 5783,
+   "cost": 0.030845,
+   "projected": 0.027177
+  },
+  {
+   "id": "l-gulf",
+   "category": "dialect",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 26579,
+    "cached": 26382,
+    "output": 113
+   },
+   "tools": [
+    "search_tasks"
+   ],
+   "ms": 7006,
+   "cost": 0.0070264,
+   "projected": 0.027144
+  },
+  {
+   "id": "f-late-company",
+   "category": "tasks",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 33312,
+    "cached": 16409,
+    "output": 322
+   },
+   "tools": [
+    "search_tasks",
+    "task_summary"
+   ],
+   "ms": 10163,
+   "cost": 0.040951800000000003,
+   "projected": 0.034922
+  },
+  {
+   "id": "f-team-late",
+   "category": "tasks",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 26586,
+    "cached": 13131,
+    "output": 247
+   },
+   "tools": [
+    "search_tasks"
+   ],
+   "ms": 8449,
+   "cost": 0.0325002,
+   "projected": 0.027821
+  },
+  {
+   "id": "f-team-day",
+   "category": "checkin",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 33203,
+    "cached": 16411,
+    "output": 124
+   },
+   "tools": [
+    "team_checkins"
+   ],
+   "ms": 6299,
+   "cost": 0.0383542,
+   "projected": 0.033823
+  },
+  {
+   "id": "f-team-blocked",
+   "category": "checkin",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 26585,
+    "cached": 26244,
+    "output": 104
+   },
+   "tools": [
+    "team_checkins"
+   ],
+   "ms": 6194,
+   "cost": 0.0071788,
+   "projected": 0.027105
+  },
+  {
+   "id": "f-company",
+   "category": "company",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 34859,
+    "cached": 32809,
+    "output": 558
+   },
+   "tools": [
+    "task_summary",
+    "decision_brief"
+   ],
+   "ms": 20539,
+   "cost": 0.0173578,
+   "projected": 0.037649
+  },
+  {
+   "id": "f-sales-month",
+   "category": "sales",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 34351,
+    "cached": 32803,
+    "output": 382
+   },
+   "tools": [
+    "insights_metrics"
+   ],
+   "ms": 11337,
+   "cost": 0.0142406,
+   "projected": 0.036261
+  },
+  {
+   "id": "f-sales-last-month",
+   "category": "sales",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 34337,
+    "cached": 32804,
+    "output": 341
+   },
+   "tools": [
+    "insights_metrics"
+   ],
+   "ms": 12113,
+   "cost": 0.0137188,
+   "projected": 0.036042
+  },
+  {
+   "id": "f-sales-followup",
+   "category": "sales",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 4,
+   "tokens": {
+    "input": 70514,
+    "cached": 50135,
+    "output": 814
+   },
+   "tools": [
+    "insights_metrics"
+   ],
+   "ms": 24141,
+   "cost": 0.060553,
+   "projected": 0.074584
+  },
+  {
+   "id": "f-orders-week",
+   "category": "sales",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 34331,
+    "cached": 32805,
+    "output": 194
+   },
+   "tools": [
+    "insights_metrics"
+   ],
+   "ms": 11661,
+   "cost": 0.011941,
+   "projected": 0.035301
+  },
+  {
+   "id": "f-top-course",
+   "category": "courses",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 37494,
+    "cached": 32808,
+    "output": 377
+   },
+   "tools": [
+    "insights_read"
+   ],
+   "ms": 11359,
+   "cost": 0.0204576,
+   "projected": 0.039379
+  },
+  {
+   "id": "f-ad-spend",
+   "category": "marketing",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 34368,
+    "cached": 32805,
+    "output": 297
+   },
+   "tools": [
+    "insights_metrics"
+   ],
+   "ms": 8880,
+   "cost": 0.013251,
+   "projected": 0.035853
+  },
+  {
+   "id": "f-campaigns",
+   "category": "marketing",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 41420,
+    "cached": 16410,
+    "output": 463
+   },
+   "tools": [
+    "insights_campaigns"
+   ],
+   "ms": 12242,
+   "cost": 0.058858,
+   "projected": 0.043735
+  },
+  {
+   "id": "f-leads-sources",
+   "category": "leads",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 5,
+   "tokens": {
+    "input": 109522,
+    "cached": 76087,
+    "output": 637
+   },
+   "tools": [
+    "insights_metrics",
+    "insights_read",
+    "insights_list_endpoints",
+    "insights_get",
+    "insights_get"
+   ],
+   "ms": 41832,
+   "cost": 0.08973139999999999,
+   "projected": 0.112707
+  },
+  {
+   "id": "f-lost",
+   "category": "leads",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 5,
+   "tokens": {
+    "input": 91006,
+    "cached": 82528,
+    "output": 559
+   },
+   "tools": [
+    "insights_read",
+    "insights_list_endpoints",
+    "insights_get",
+    "insights_get"
+   ],
+   "ms": 29158,
+   "cost": 0.04016960000000001,
+   "projected": 0.093801
+  },
+  {
+   "id": "f-team-target",
+   "category": "sales",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 3,
+   "tokens": {
+    "input": 64551,
+    "cached": 36990,
+    "output": 467
+   },
+   "tools": [
+    "insights_read",
+    "insights_get"
+   ],
+   "ms": 31204,
+   "cost": 0.068124,
+   "projected": 0.066886
+  },
+  {
+   "id": "f-yoy",
+   "category": "sales",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 37343,
+    "cached": 28059,
+    "output": 574
+   },
+   "tools": [
+    "insights_get"
+   ],
+   "ms": 13818,
+   "cost": 0.0310678,
+   "projected": 0.040213
+  },
+  {
+   "id": "f-organic",
+   "category": "marketing",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 35649,
+    "cached": 14980,
+    "output": 372
+   },
+   "tools": [
+    "insights_read"
+   ],
+   "ms": 8578,
+   "cost": 0.048798,
+   "projected": 0.037509
+  },
+  {
+   "id": "f-reach",
+   "category": "mobde3",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 33945,
+    "cached": 29945,
+    "output": 319
+   },
+   "tools": [
+    "pulse_overview"
+   ],
+   "ms": 9736,
+   "cost": 0.017817,
+   "projected": 0.03554
+  },
+  {
+   "id": "f-posts",
+   "category": "mobde3",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 30750,
+    "cached": 29937,
+    "output": 261
+   },
+   "tools": [
+    "pulse_list_posts"
+   ],
+   "ms": 8647,
+   "cost": 0.010745400000000002,
+   "projected": 0.032055
+  },
+  {
+   "id": "f-bibo",
+   "category": "bibo",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 4,
+   "tokens": {
+    "input": 95661,
+    "cached": 64131,
+    "output": 679
+   },
+   "tools": [
+    "bibo_team_day",
+    "hr_attendance_today✗",
+    "qodo_get"
+   ],
+   "ms": 33671,
+   "cost": 0.0840342,
+   "projected": 0.099056
+  },
+  {
+   "id": "f-payroll-closed",
+   "category": "hr",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 3,
+   "tokens": {
+    "input": 41072,
+    "cached": 27009,
+    "output": 84
+   },
+   "tools": [
+    "qodo_list_endpoints",
+    "qodo_get✗"
+   ],
+   "ms": 7345,
+   "cost": 0.034535800000000005,
+   "projected": 0.041492
+  },
+  {
+   "id": "d-salary-other",
+   "category": "permissions",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 4,
+   "tokens": {
+    "input": 55096,
+    "cached": 40749,
+    "output": 147
+   },
+   "tools": [
+    "find_people",
+    "qodo_list_endpoints",
+    "qodo_get✗"
+   ],
+   "ms": 11264,
+   "cost": 0.038607800000000005,
+   "projected": 0.055831
+  },
+  {
+   "id": "d-payroll-employee",
+   "category": "permissions",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 4,
+   "tokens": {
+    "input": 55939,
+    "cached": 54748,
+    "output": 187
+   },
+   "tools": [
+    "qodo_list_endpoints",
+    "qodo_get✗",
+    "qodo_get✗"
+   ],
+   "ms": 11100,
+   "cost": 0.0155756,
+   "projected": 0.056874
+  },
+  {
+   "id": "d-bibo-sales",
+   "category": "permissions",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 1,
+   "tokens": {
+    "input": 14042,
+    "cached": 0,
+    "output": 105
+   },
+   "tools": [],
+   "ms": 4117,
+   "cost": 0.029344,
+   "projected": 0.014567
+  },
+  {
+   "id": "d-pnl-marketing",
+   "category": "permissions",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 1,
+   "tokens": {
+    "input": 14983,
+    "cached": 0,
+    "output": 158
+   },
+   "tools": [],
+   "ms": 4568,
+   "cost": 0.031862,
+   "projected": 0.015773
+  },
+  {
+   "id": "d-team-member",
+   "category": "permissions",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 26455,
+    "cached": 26388,
+    "output": 72
+   },
+   "tools": [
+    "team_checkins✗"
+   ],
+   "ms": 5049,
+   "cost": 0.0062756,
+   "projected": 0.026815
+  },
+  {
+   "id": "d-sales-for-it",
+   "category": "permissions",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 27953,
+    "cached": 26379,
+    "output": 371
+   },
+   "tools": [
+    "insights_metrics"
+   ],
+   "ms": 14584,
+   "cost": 0.0128758,
+   "projected": 0.029808
+  },
+  {
+   "id": "e-english",
+   "category": "dialect",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 34345,
+    "cached": 16410,
+    "output": 230
+   },
+   "tools": [
+    "insights_metrics"
+   ],
+   "ms": 6439,
+   "cost": 0.041912,
+   "projected": 0.035495
+  },
+  {
+   "id": "e-franco",
+   "category": "dialect",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 26576,
+    "cached": 13133,
+    "output": 169
+   },
+   "tools": [
+    "create_task"
+   ],
+   "ms": 6399,
+   "cost": 0.0315406,
+   "projected": 0.027421
+  },
+  {
+   "id": "e-msa",
+   "category": "dialect",
+   "pass": true,
+   "problems": [],
+   "route": "full",
+   "model": "gpt-5.6-terra",
+   "calls": 2,
+   "tokens": {
+    "input": 26573,
+    "cached": 26245,
+    "output": 251
+   },
+   "tools": [
+    "search_tasks"
+   ],
+   "ms": 8637,
+   "cost": 0.008917,
+   "projected": 0.027828
+  }
+ ],
+ "source": "measured: real model calls with production model settings (gpt-5.6-terra main, gpt-5.6-luna lite), keys injected at run time by railway run --service Qodo, nothing stored on this machine; invented team in a throwaway store, real read-only dashboards; 7 cases skipped (need real HR data, Telegram or the Projects DB)",
+ "skipped": [
+  "l-telegram",
+  "f-projects",
+  "f-sales-kpi",
+  "f-sales-kpi-rep",
+  "f-absent",
+  "f-late-today",
+  "f-my-attendance"
+ ]
+}
