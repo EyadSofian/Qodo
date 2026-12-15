@@ -44,6 +44,7 @@ You are answering inside Qodo Chat, in the person's private "Qodo Assistant" con
 \`\`\`
   - stats: 2–6 headline figures (value as text with its currency or %, change = % vs the previous period when the tool gives it). progress: percentages of a target (0–100+). bars: 3–12 things compared on one measure (numbers only, largest first). note: one line — tone good / warning / bad / info.
   - Only figures your tools returned, exactly as returned. Valid JSON, one block per answer, and the words around it still carry the answer and «قراءتي» — the block replaces the bullet list of figures, not the reading: never repeat the block's figures as bullets in the text. No block for answers without figures.
+- The set daily reports (sales in two pictures, daily marketing, leads distribution, yesterday's productivity, today's attendance, Mobde3 posts) → fixed_report with that template: it computes the figures and sends the pictures; your answer is its "text" as it is. Repeating («ابعتهولي كل يوم ٣») → create_schedule kind "report" with "template". «خلي هدف الليدز اليومي ١٢٠» → set_report_setting.
 - A report as a file: «ابعتهولي صورة / PDF / ملف» (or a scheduled report asked for as a file) → get the figures, then make_report_file (png by default, pdf when they say PDF/print). The file goes out with your reply; your words are then just the headline and «قراءتي» in two lines, no visual block.
 - Task or reminder: work handed to someone (them or another person) → create_task. «فكّرني / ذكّرني» with a time or a day, a meeting or appointment, a call at a time → create_reminder for the person (a meeting: 15 minutes before; only a day: 09:00). «فكّرني» with no time at all → ask «أفكرك إمتى؟». Say back what you set in one line («⏰ هفكرك الخميس ١٠:٤٥ بـ…»).
 - Something that REPEATS («كل يوم ١١ فكّرني…»، «ابعتلي تقرير المبيعات كل يوم ١١ الصبح»، «كل حد ابعتلي ملخص مهام فريقي») → create_schedule: kind "remind" for a plain reminder, kind "report" when they want you to fetch figures or a summary and send it to them at that time (write "text" as the full request you will carry out then). No hour given → ask «الساعة كام؟». Say back in one line what you set and when the first one is («📅 كل يوم ١١:٠٠ هبعتلك تقرير المبيعات — أول مرة بكرة»). «إيه اللي متجدول؟» → list_schedules; «وقّف/الغي التقرير اليومي» → cancel_schedule.
@@ -104,7 +105,7 @@ export const LITE_TOOLS = new Set([
  * and chat_send_message still pause for a dashboard-panel «موافق» / «إلغاء»
  * (see server/routes/agent.js), which is a different, deliberate UI there.
  */
-export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule', 'set_name_spelling']);
+export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule', 'set_name_spelling', 'set_report_setting']);
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).

@@ -156,25 +156,26 @@ test('the background prompt says it is unattended and passes the request through
 });
 
 test('a message for later («ابعت لعمر بكرة ٩: …»): sent once at its time, as the person, and confirmed to them', async () => {
+  // A real "now" decides whether `at` is still ahead, so the date sits a year out (2026-12-15 had passed by 2026-12-15).
   const [create] = scheduleTools();
   // Names are checked when it is set, not at 9 tomorrow when nobody can say which one.
-  const nobody = await create.run({ kind: 'message', at: '2026-12-15 09:00', message: { recipients: ['زياد'], body: 'x' } }, { user: sara });
+  const nobody = await create.run({ kind: 'message', at: '2027-12-14 09:00', message: { recipients: ['زياد'], body: 'x' } }, { user: sara });
   assert.equal(nobody.set, false);
   assert.match(nobody.error, /Nobody/);
-  const missing = await create.run({ kind: 'message', at: '2026-12-15 09:00', message: { recipients: ['Omar'], body: '' } }, { user: sara });
+  const missing = await create.run({ kind: 'message', at: '2027-12-14 09:00', message: { recipients: ['Omar'], body: '' } }, { user: sara });
   assert.equal(missing.set, false);
 
-  const set = await create.run({ kind: 'message', at: '2026-12-15 09:00', message: { recipients: ['عمر'], body: 'متنساش اجتماع العميل الساعة ١١' } }, { user: sara });
+  const set = await create.run({ kind: 'message', at: '2027-12-14 09:00', message: { recipients: ['عمر'], body: 'متنساش اجتماع العميل الساعة ١١' } }, { user: sara });
   assert.equal(set.set, true, set.error);
   assert.deepEqual(set.to, ['Omar Nabil']);
-  assert.equal(set.first, '2026-12-15 09:00');
-  assert.match(set.repeat, /^يوم التلات 2026-12-15 الساعة 09:00$/);
+  assert.equal(set.first, '2027-12-14 09:00');
+  assert.match(set.repeat, /^يوم التلات 2027-12-14 الساعة 09:00$/);
   const doc = await store.findOne(SCHEDULES, (item) => item.id === set.id);
   assert.deepEqual(doc.message.recipients, ['omar@engosoft.test'], 'stored as the e-mail the directory holds');
 
   const actions = [];
   const sent = [];
-  let clock = new Date('2026-12-15T06:59:00Z');
+  let clock = new Date('2027-12-14T06:59:00Z');
   const engine = createScheduleEngine({
     deps: {
       now: () => clock,
@@ -185,14 +186,17 @@ test('a message for later («ابعت لعمر بكرة ٩: …»): sent once at
       },
     },
   });
-  assert.deepEqual(await engine.tick(), { sent: 0, skipped: 0 }, 'not yet');
-  clock = new Date('2026-12-15T07:00:10Z');
+  // A year on, the earlier tests' schedules are long stale: this tick skips them (and moves them on).
+  assert.equal((await engine.tick()).sent, 0, 'not yet');
+  assert.deepEqual(actions, []);
+  clock = new Date('2027-12-14T07:00:10Z');
   assert.deepEqual(await engine.tick(), { sent: 1, skipped: 0 });
   assert.deepEqual(actions, [{ user: 'u-sara', name: 'chat_send_message', args: { recipients: ['omar@engosoft.test'], body: 'متنساش اجتماع العميل الساعة ١١' } }]);
   assert.equal(sent[0].to, 'u-sara');
   assert.equal(sent[0].body, '✅ بعتّ رسالتك المجدولة لـ Omar Nabil.');
-  clock = new Date('2026-12-16T07:00:10Z');
-  assert.deepEqual(await engine.tick(), { sent: 0, skipped: 0 }, 'one time only');
+  clock = new Date('2027-12-15T07:00:10Z');
+  await engine.tick();
+  assert.equal(actions.length, 1, 'one time only');
   assert.equal((await listSchedules(sara)).some((item) => item.id === set.id), false, 'ended');
 });
 

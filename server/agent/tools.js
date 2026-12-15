@@ -31,6 +31,7 @@ import { checkinTools } from './checkinTools.js';
 import { reminderTools } from './reminders.js';
 import { scheduleTools } from './schedules.js';
 import { reportFileTools } from './reportFile.js';
+import { fixedReportTools } from './fixedReports/index.js';
 import { peopleTools } from './people.js';
 import { annotateToolOutput, nameDirectory, nameTools } from './names.js';
 import { telegramTools } from '../telegram.js';
@@ -105,6 +106,7 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   definitions.push(...reminderTools());
   definitions.push(...scheduleTools());
   definitions.push(...reportFileTools());
+  definitions.push(...fixedReportTools());
   definitions.push(...peopleTools());
   definitions.push(...nameTools());
   definitions.push(...telegramTools());
