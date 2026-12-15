@@ -141,6 +141,8 @@ export async function runFixedReportVideo(id, { user, now = new Date(), day = nu
     subtitle,
     headline: target ? `${target.value} ${target.label}` : '',
     seed: `${id}:${reportDay || now.toISOString().slice(0, 10)}`,
+    day: reportDay || now.toISOString().slice(0, 10),
+    slot: Math.max(FIXED_REPORT_IDS.indexOf(id), 0),
     footer: `${name} · مساعد`,
   });
   try {

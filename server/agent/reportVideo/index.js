@@ -36,10 +36,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /* ── brand palettes (Engosoft: Brand Blue, Dark Blue, Orange as accent) ── */
 
 export const THEMES = {
-  midnight: { name: 'midnight', bg: '#050B33', bg2: '#0A1A6B', ink: '#FFFFFF', muted: '#A9B4E8', faint: '#6F7DC4', card: 'rgba(16,30,110,.55)', line: '#1E2D80', accent: '#3D7BFF', hot: '#FF6600', good: '#32B771', bad: '#E5484D', warn: '#FFC53D', track: '#16246B', dark: true },
-  royal: { name: 'royal', bg: '#0035D6', bg2: '#001BB7', ink: '#FFFFFF', muted: '#D2DCFF', faint: '#9DB2FF', card: 'rgba(255,255,255,.12)', line: 'rgba(255,255,255,.22)', accent: '#FFFFFF', hot: '#FF6600', good: '#5FE0A0', bad: '#FF8A8E', warn: '#FFD66B', track: 'rgba(255,255,255,.18)', dark: true },
-  paper: { name: 'paper', bg: '#F2F5FA', bg2: '#DCE5F7', ink: '#0B1640', muted: '#4A5A86', faint: '#8A97BD', card: '#FFFFFF', line: '#D5DDEE', accent: '#0046FF', hot: '#E25A00', good: '#1F9A5B', bad: '#D63A40', warn: '#C78A00', track: '#E3E9F5', dark: false },
-  ember: { name: 'ember', bg: '#121420', bg2: '#2A1606', ink: '#FFFFFF', muted: '#C9C3BC', faint: '#8C857E', card: 'rgba(255,255,255,.06)', line: 'rgba(255,255,255,.12)', accent: '#FF6600', hot: '#FF8A3D', good: '#32B771', bad: '#E5484D', warn: '#FFC53D', track: 'rgba(255,255,255,.10)', dark: true },
+  midnight: { name: 'midnight', bg: '#050B33', bg2: '#0A1A6B', ink: '#FFFFFF', muted: '#A9B4E8', faint: '#6F7DC4', card: 'rgba(16,30,110,.55)', line: '#1E2D80', accent: '#3D7BFF', alt: '#FF6600', hot: '#FF6600', good: '#32B771', bad: '#E5484D', warn: '#FFC53D', track: '#16246B', dark: true },
+  royal: { name: 'royal', bg: '#0035D6', bg2: '#001BB7', ink: '#FFFFFF', muted: '#D2DCFF', faint: '#9DB2FF', card: 'rgba(255,255,255,.12)', line: 'rgba(255,255,255,.22)', accent: '#FFFFFF', alt: '#FFB27A', hot: '#FF6600', good: '#5FE0A0', bad: '#FF8A8E', warn: '#FFD66B', track: 'rgba(255,255,255,.18)', dark: true },
+  paper: { name: 'paper', bg: '#F2F5FA', bg2: '#DCE5F7', ink: '#0B1640', muted: '#4A5A86', faint: '#8A97BD', card: '#FFFFFF', line: '#D5DDEE', accent: '#0046FF', alt: '#E25A00', hot: '#E25A00', good: '#1F9A5B', bad: '#D63A40', warn: '#C78A00', track: '#E3E9F5', dark: false },
+  ember: { name: 'ember', bg: '#121420', bg2: '#2A1606', ink: '#FFFFFF', muted: '#C9C3BC', faint: '#8C857E', card: 'rgba(255,255,255,.06)', line: 'rgba(255,255,255,.12)', accent: '#FF6600', alt: '#5B8CFF', hot: '#FF8A3D', good: '#32B771', bad: '#E5484D', warn: '#FFC53D', track: 'rgba(255,255,255,.10)', dark: true },
 };
 const THEME_ORDER = ['midnight', 'royal', 'paper', 'ember'];
 const MOTIONS = ['up', 'side', 'zoom'];
@@ -49,11 +49,16 @@ function unit(key) {
   return crypto.createHash('sha256').update(String(key)).digest().readUInt32BE(0) / 2 ** 32;
 }
 
-/** The look of one report on one day. `theme` may be forced. */
-export function lookFor(seed, theme = null) {
+/**
+ * The look of one report on one day. The palette turns with the day, and
+ * `slot` (the report's place in the day's set) moves each report to its own
+ * palette, so the reports of one morning never share colours. `theme` may be forced.
+ */
+export function lookFor(seed, theme = null, { day = seed, slot = 0 } = {}) {
   const pick = (list, salt) => list[Math.floor(unit(`${seed}:${salt}`) * list.length)];
+  const palette = THEME_ORDER[(Math.floor(unit(`${day}:theme`) * THEME_ORDER.length) + slot) % THEME_ORDER.length];
   return {
-    theme: THEMES[theme] ?? THEMES[pick(THEME_ORDER, 'theme')],
+    theme: THEMES[theme] ?? THEMES[palette],
     motion: pick(MOTIONS, 'motion'),
     stats: pick(['hero', 'grid', 'stack'], 'stats'),
     progress: pick(['bars', 'rings'], 'progress'),
@@ -168,11 +173,11 @@ function lineScene(block, look, kicker) {
   const y = (v) => H - pad.b - ((v - min) / (max - min)) * (H - pad.t - pad.b);
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => min + f * (max - min));
   const short = (v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v)));
-  const tones = ['accent', 'hot', 'muted'];
+  const tones = ['accent', 'alt', 'muted'];
   const labelsEvery = Math.ceil(length / 7);
   const svg = `<svg viewBox="0 0 ${W} ${H}" class="chart in" data-in=".3" data-fx="fade">
     ${ticks.map((v) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${pad.l - 10}" y="${y(v) + 6}" class="axis" text-anchor="end">${esc(short(v))}</text>`).join('')}
-    ${series[0].points.map((point, i) => ((i % labelsEvery === 0 && length - 1 - i >= labelsEvery / 2) || i === length - 1 ? `<text x="${x(i)}" y="${H - 14}" class="axis" text-anchor="middle">${esc(point.label)}</text>` : '')).join('')}
+    ${series[0].points.map((point, i) => ((i % labelsEvery === 0 && length - 1 - i >= labelsEvery) || i === length - 1 ? `<text x="${x(i)}" y="${H - 14}" class="axis" text-anchor="middle">${esc(point.label)}</text>` : '')).join('')}
     ${series.map((line, s) => `<polyline points="${line.points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')}" class="curve ${tones[s]}" data-draw="1" data-at="${0.7 + s * 0.6}"/>`).join('')}
     ${series.map((line, s) => { const last = line.points.length - 1; return `<circle cx="${x(last)}" cy="${y(line.points[last].value)}" r="9" class="dot ${tones[s]}" data-show="${3.2 + s * 0.6}" style="opacity:0"/>`; }).join('')}
   </svg>`;
@@ -255,7 +260,7 @@ function logo(theme) {
 
 function styles(theme) {
   return `
-:root{--bg:${theme.bg};--bg2:${theme.bg2};--ink:${theme.ink};--muted:${theme.muted};--faint:${theme.faint};--card:${theme.card};--line:${theme.line};--accent:${theme.accent};--hot:${theme.hot};--good:${theme.good};--bad:${theme.bad};--warn:${theme.warn};--track:${theme.track}}
+:root{--bg:${theme.bg};--bg2:${theme.bg2};--ink:${theme.ink};--muted:${theme.muted};--faint:${theme.faint};--card:${theme.card};--line:${theme.line};--accent:${theme.accent};--alt:${theme.alt};--hot:${theme.hot};--good:${theme.good};--bad:${theme.bad};--warn:${theme.warn};--track:${theme.track}}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:720px;height:1280px;overflow:hidden;background:var(--bg)}
 body{font-family:'Almarai','Plus Jakarta Sans','Noto Sans Arabic',sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
@@ -305,9 +310,9 @@ header h2{font-size:38px;font-weight:800;line-height:1.35;margin-top:8px;display
 .col-v{font-size:22px;font-weight:800}.col-l{font-size:21px;font-weight:700;text-align:center;line-height:1.3;min-height:56px}
 .chart{width:620px;height:520px;direction:ltr}
 .chart .grid{stroke:var(--line);stroke-width:1}.chart .axis{fill:var(--faint);font-size:17px;font-family:'Plus Jakarta Sans',sans-serif}
-.curve{fill:none;stroke-width:6;stroke-linejoin:round;stroke-linecap:round;stroke:var(--accent)}.curve.hot{stroke:var(--hot)}.curve.muted{stroke:var(--faint);stroke-dasharray:4 0}
-.dot{fill:var(--accent)}.dot.hot{fill:var(--hot)}.dot.muted{fill:var(--faint)}
-.legend{display:flex;gap:26px;flex-wrap:wrap;font-size:22px;font-weight:700}.lg i{display:inline-block;width:26px;height:8px;border-radius:4px;margin-left:10px;background:var(--accent);vertical-align:middle}.lg.hot i{background:var(--hot)}.lg.muted i{background:var(--faint)}
+.curve{fill:none;stroke-width:6;stroke-linejoin:round;stroke-linecap:round;stroke:var(--accent)}.curve.alt{stroke:var(--alt)}.curve.muted{stroke:var(--faint);stroke-dasharray:4 0}
+.dot{fill:var(--accent)}.dot.alt{fill:var(--alt)}.dot.muted{fill:var(--faint)}
+.legend{display:flex;gap:26px;flex-wrap:wrap;font-size:22px;font-weight:700}.lg i{display:inline-block;width:26px;height:8px;border-radius:4px;margin-left:10px;background:var(--accent);vertical-align:middle}.lg.alt i{background:var(--alt)}.lg.muted i{background:var(--faint)}
 .line-end{font-size:30px;font-weight:700;color:var(--muted)}.line-end b{color:var(--ink);font-size:40px}
 .table{display:flex;flex-direction:column;gap:12px}
 .tr{display:grid;grid-template-columns:var(--layout);gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;font-size:23px;font-weight:700}
@@ -336,8 +341,8 @@ header h2{font-size:38px;font-weight:800;line-height:1.35;margin-top:8px;display
  * options: { name, subtitle, headline, seed, theme, generatedAt }
  * → { html, total, look, sceneCount }
  */
-export function videoHtml(pages, { name = '', subtitle = '', headline = '', seed = 'report', theme = null, footer = '' } = {}) {
-  const look = lookFor(seed, theme);
+export function videoHtml(pages, { name = '', subtitle = '', headline = '', seed = 'report', day = null, slot = 0, theme = null, footer = '' } = {}) {
+  const look = lookFor(seed, theme, { day: day ?? seed, slot });
   const list = [];
   list.push({
     dur: 4.5,

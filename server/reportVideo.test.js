@@ -67,6 +67,9 @@ test('the same report on the same day is the same video; other days look differe
   const themes = new Set([...Array(20).keys()].map((day) => lookFor(`leads:${day}`).theme.name));
   assert.ok(themes.size >= 3, 'the colours change too');
   assert.equal(lookFor('x', 'paper').theme, THEMES.paper);
+  // One morning's reports never share a palette.
+  const morning = [0, 1, 2, 3].map((slot) => lookFor(`r${slot}:2026-12-15`, null, { day: '2026-12-15', slot }).theme.name);
+  assert.equal(new Set(morning).size, 4);
 });
 
 test('a printed value counts up and ends exactly as printed', () => {
