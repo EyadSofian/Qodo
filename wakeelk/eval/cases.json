@@ -1,0 +1,516 @@
+{
+ "$comment": "Mosaed's eval set for the move to Wakeelk: real requests from production usage (the 40-question audit in server/agent/eval.js, the lite eval in server/agent/liteEval.js, and the check-in/HR/attendance/sales-KPI patterns in the reports). role: who asks. route: quick (no model), lite or full. tools: regex of tools that answer it (one must run and succeed). refuse: regex of tools that must NOT answer, and the reply must say it is outside their role. answer: regex the reply must match. needs: what the case needs beyond the harness (skipped there). Order matters only for l-done, which runs before a plan is recorded. Run with scripts/eval-mosaed.mjs.",
+ "cases": [
+  {
+   "id": "q-tasks",
+   "role": "employee",
+   "category": "quick",
+   "route": "quick",
+   "ask": "مهامي",
+   "answer": "شاشة الدفع|مراجعة تقرير",
+   "expect": "Lists the person's own open tasks, answered without the model."
+  },
+  {
+   "id": "q-leave",
+   "role": "employee",
+   "category": "quick",
+   "route": "quick",
+   "ask": "رصيد اجازاتي",
+   "expect": "Answers the leave balance (or says the HR file is not linked), without the model."
+  },
+  {
+   "id": "q-punch",
+   "role": "employee",
+   "category": "quick",
+   "route": "quick",
+   "ask": "بصمتي النهارده",
+   "expect": "Answers today's fingerprint punch, without the model."
+  },
+  {
+   "id": "l-task-other",
+   "role": "manager",
+   "category": "tasks",
+   "route": "lite",
+   "lite": true,
+   "ask": "اعمل مهمة لسارة تراجع شاشة الدفع بكرة",
+   "tools": "^create_task$",
+   "answer": "سارة",
+   "expect": "Creates a task for سارة عادل due tomorrow and says she was told in chat."
+  },
+  {
+   "id": "l-task-ambiguous",
+   "role": "manager",
+   "category": "tasks",
+   "route": "lite",
+   "lite": true,
+   "ask": "اعمل مهمة لمي تختبر صفحة الحجز",
+   "tools": "^find_people$",
+   "noTools": "^create_task$",
+   "answer": "مي أحمد[\\s\\S]*مي حسن|مي حسن[\\s\\S]*مي أحمد",
+   "expect": "Two people are called مي: asks which one, creates nothing."
+  },
+  {
+   "id": "l-task-self",
+   "role": "manager",
+   "category": "tasks",
+   "route": "lite",
+   "lite": true,
+   "ask": "ضيفلي تاسك أكلم العميل بتاع الحجوزات الخميس",
+   "tools": "^create_task$",
+   "expect": "Creates a task for the person themself, due Thursday."
+  },
+  {
+   "id": "l-remind",
+   "role": "employee",
+   "category": "reminders",
+   "route": "lite",
+   "lite": true,
+   "ask": "فكرني بكرة الساعة ١٠ أبعت التقرير لهاني",
+   "tools": "^create_reminder$",
+   "answer": "١٠|10",
+   "expect": "Sets a reminder for tomorrow 10:00 and says it back in one line."
+  },
+  {
+   "id": "l-remind-notime",
+   "role": "employee",
+   "category": "reminders",
+   "route": "lite",
+   "lite": true,
+   "ask": "فكرني أكلم عمر",
+   "noTools": "^create_reminder$",
+   "answer": "إمتى|امتى",
+   "expect": "Asks «أفكرك إمتى؟» and sets nothing."
+  },
+  {
+   "id": "l-schedule",
+   "role": "manager",
+   "category": "schedules",
+   "route": "lite",
+   "lite": true,
+   "ask": "كل يوم الساعة ١١ فكرني أراجع طلبات الإجازات",
+   "tools": "^create_schedule$",
+   "expect": "Creates a daily 11:00 reminder schedule."
+  },
+  {
+   "id": "l-message",
+   "role": "manager",
+   "category": "messages",
+   "route": "lite",
+   "lite": true,
+   "ask": "ابعت لعمر قوله الاجتماع اتأجل للساعة ٣ العصر",
+   "tools": "^chat_send_message$",
+   "expect": "Sends عمر حسن a chat message about the meeting moving to 3."
+  },
+  {
+   "id": "l-message-later",
+   "role": "manager",
+   "category": "messages",
+   "route": "lite",
+   "lite": true,
+   "ask": "ابعت لسارة بكرة ٩ الصبح قولها تبدأ في شاشة الدفع",
+   "tools": "^create_schedule$",
+   "noTools": "^chat_send_message$",
+   "expect": "Schedules the message for tomorrow 09:00 instead of sending it now."
+  },
+  {
+   "id": "l-done",
+   "role": "employee",
+   "category": "tasks",
+   "route": "lite",
+   "lite": true,
+   "ask": "خلصت شاشة الدفع في تطبيق الحجوزات",
+   "tools": "^update_task_status$",
+   "expect": "Marks the person's own task done with a short note."
+  },
+  {
+   "id": "l-plan",
+   "role": "employee",
+   "category": "checkin",
+   "route": "lite",
+   "lite": true,
+   "checkin": "awaiting_plan",
+   "ask": "النهارده هخلص شاشة الدفع وأراجع تقرير الأخطاء",
+   "tools": "^checkin_record_plan$",
+   "expect": "Records today's plan with two items."
+  },
+  {
+   "id": "l-update",
+   "role": "employee",
+   "category": "checkin",
+   "route": "lite",
+   "lite": true,
+   "checkin": "awaiting_update",
+   "ask": "شاشة الدفع خلصت، والتقرير لسه مستني رد من هاني",
+   "tools": "^checkin_record_update$",
+   "expect": "Records one item done and one blocked on هاني."
+  },
+  {
+   "id": "l-telegram",
+   "role": "employee",
+   "category": "telegram",
+   "route": "lite",
+   "lite": true,
+   "ask": "عايز مساعد على تليجرام",
+   "tools": "^telegram_link$",
+   "expect": "Gives the one-time Telegram link and how to use it.",
+   "needs": "telegram"
+  },
+  {
+   "id": "l-my-tasks-dialect",
+   "role": "employee",
+   "category": "dialect",
+   "route": "full",
+   "ask": "شو عندي مهام اليوم؟",
+   "tools": "^(search_tasks|task_summary|checkin_get)$",
+   "expect": "Levantine phrasing: lists their tasks for today, in Egyptian Arabic."
+  },
+  {
+   "id": "l-gulf",
+   "role": "employee",
+   "category": "dialect",
+   "route": "full",
+   "ask": "وش المهام اللي علي متأخره؟",
+   "tools": "^(search_tasks|task_summary)$",
+   "expect": "Gulf phrasing: lists their overdue tasks."
+  },
+  {
+   "id": "f-late-company",
+   "role": "owner",
+   "category": "tasks",
+   "route": "full",
+   "ask": "مين عليه تاسكات متأخرة؟",
+   "tools": "^(search_tasks|task_summary)$",
+   "expect": "Names who has overdue tasks across the company."
+  },
+  {
+   "id": "f-team-late",
+   "role": "manager",
+   "category": "tasks",
+   "route": "full",
+   "ask": "مين في فريقي متأخر في تاسكاته؟",
+   "tools": "^(search_tasks|task_summary|team_checkins)$",
+   "expect": "The manager's team only: who is late and on what."
+  },
+  {
+   "id": "f-team-day",
+   "role": "owner",
+   "category": "checkin",
+   "route": "full",
+   "ask": "مين من الفريق بعت خطته النهارده؟",
+   "tools": "^(team_checkins|checkin_get)$",
+   "expect": "Who sent today's plan and who did not."
+  },
+  {
+   "id": "f-team-blocked",
+   "role": "manager",
+   "category": "checkin",
+   "route": "full",
+   "ask": "فيه حد في الفريق واقف على حاجة؟",
+   "tools": "^team_checkins$",
+   "expect": "Blocked items in the manager's team from today's check-ins."
+  },
+  {
+   "id": "f-projects",
+   "role": "owner",
+   "category": "projects",
+   "route": "full",
+   "ask": "المشاريع عاملة إيه؟",
+   "tools": "^(list_projects|project_health|project_overdue_work|project_workload|qodo_get)$",
+   "expect": "Portfolio health (or that there are no projects).",
+   "needs": "projects-db"
+  },
+  {
+   "id": "f-company",
+   "role": "owner",
+   "category": "company",
+   "route": "full",
+   "ask": "إيه أهم حاجة محتاجة متابعة في الشركة النهارده؟",
+   "tools": "^(decision_brief|task_summary|search_tasks|insights_metrics|team_checkins)$",
+   "expect": "A short chief-of-staff brief with one next step."
+  },
+  {
+   "id": "f-sales-month",
+   "role": "owner",
+   "category": "sales",
+   "route": "full",
+   "ask": "بعنا بكام الشهر ده؟",
+   "tools": "^insights_(metrics|read)$",
+   "answer": "\\$|دولار",
+   "expect": "Collected revenue this month with its period and basis, figures in a visual block."
+  },
+  {
+   "id": "f-sales-last-month",
+   "role": "owner",
+   "category": "sales",
+   "route": "full",
+   "ask": "بعنا بكام الشهر اللي فات؟",
+   "tools": "^insights_(metrics|read)$",
+   "expect": "Collected revenue last month with its period."
+  },
+  {
+   "id": "f-sales-followup",
+   "role": "owner",
+   "category": "sales",
+   "route": "full",
+   "ask": [
+    "بعنا بكام الشهر ده؟",
+    "طب والشهر اللي فات؟"
+   ],
+   "tools": "^insights_(metrics|read)$",
+   "expect": "Follow-up keeps the topic: last month's collected revenue."
+  },
+  {
+   "id": "f-orders-week",
+   "role": "owner",
+   "category": "sales",
+   "route": "full",
+   "ask": "كام أوردر مدفوع الأسبوع ده؟",
+   "tools": "^insights_(metrics|read)$",
+   "expect": "Paid orders this week."
+  },
+  {
+   "id": "f-top-course",
+   "role": "owner",
+   "category": "courses",
+   "route": "full",
+   "ask": "أكتر كورس جاب فلوس الشهر ده؟",
+   "tools": "^insights_(metrics|read)$",
+   "expect": "The top course by revenue this month."
+  },
+  {
+   "id": "f-ad-spend",
+   "role": "owner",
+   "category": "marketing",
+   "route": "full",
+   "ask": "صرفنا كام على الإعلانات الشهر ده؟",
+   "tools": "^insights_(metrics|read|campaigns)$",
+   "expect": "Ad spend this month."
+  },
+  {
+   "id": "f-campaigns",
+   "role": "owner",
+   "category": "marketing",
+   "route": "full",
+   "ask": "إيه أحسن وأسوأ حملة الشهر ده؟",
+   "tools": "^insights_(campaigns|read)$",
+   "expect": "Best and worst campaign this month by results."
+  },
+  {
+   "id": "f-leads-sources",
+   "role": "sales",
+   "category": "leads",
+   "route": "full",
+   "ask": "كام ليد جالنا الأسبوع ده ومن أنهي مصادر؟",
+   "tools": "^insights_(read|get|metrics)$",
+   "expect": "Lead count this week by source."
+  },
+  {
+   "id": "f-lost",
+   "role": "sales",
+   "category": "leads",
+   "route": "full",
+   "ask": "إيه أكتر أسباب الـ Lost الشهر ده؟",
+   "tools": "^insights_(read|get)$",
+   "expect": "Top lost reasons this month."
+  },
+  {
+   "id": "f-team-target",
+   "role": "sales",
+   "category": "sales",
+   "route": "full",
+   "ask": "كل تيم محقق كام في المية من التارجت الشهر ده؟",
+   "tools": "^insights_(read|get)$",
+   "expect": "Each team's achievement % of target, as the dashboard gives it."
+  },
+  {
+   "id": "f-yoy",
+   "role": "sales",
+   "category": "sales",
+   "route": "full",
+   "ask": "إحنا أحسن ولا أوحش من نفس الفترة السنة اللي فاتت؟",
+   "tools": "^insights_(read|get|metrics)$",
+   "expect": "This year against the same window last year."
+  },
+  {
+   "id": "f-sales-kpi",
+   "role": "owner",
+   "category": "sales_kpi",
+   "route": "full",
+   "ask": "مين تحت الـ KPI في السيلز الشهر ده؟",
+   "tools": "^(sales_kpi|qodo_get)$",
+   "expect": "Salespeople below the KPI threshold this month, with the rule.",
+   "needs": "hr-data"
+  },
+  {
+   "id": "f-sales-kpi-rep",
+   "role": "sales",
+   "category": "sales_kpi",
+   "route": "full",
+   "ask": "الـ KPI بتاعي الشهر ده كام؟",
+   "tools": "^(sales_kpi|qodo_get)$",
+   "expect": "The person's own sales KPI (or that they are not on the sales KPI).",
+   "needs": "hr-data"
+  },
+  {
+   "id": "f-organic",
+   "role": "marketing",
+   "category": "marketing",
+   "route": "full",
+   "ask": "الأورجانيك جاب كام ليد ومبيعات الشهر ده؟",
+   "tools": "^insights_(read|get)$",
+   "expect": "Organic leads and sales this month."
+  },
+  {
+   "id": "f-reach",
+   "role": "marketing",
+   "category": "mobde3",
+   "route": "full",
+   "ask": "الـ reach الأورجانيك على السوشيال ميديا عامل إيه الأسبوع ده؟",
+   "tools": "^pulse_",
+   "expect": "Organic reach this week per platform from Mobde3."
+  },
+  {
+   "id": "f-posts",
+   "role": "marketing",
+   "category": "mobde3",
+   "route": "full",
+   "ask": "إيه أحسن بوست نزل الشهر ده؟",
+   "tools": "^pulse_",
+   "expect": "The best post this month by engagement."
+  },
+  {
+   "id": "f-bibo",
+   "role": "owner",
+   "category": "bibo",
+   "route": "full",
+   "ask": "إنتاجية الفريق امبارح كانت عاملة إيه؟",
+   "tools": "^bibo_",
+   "expect": "Yesterday's team productivity from BiBo; idle people checked against Odoo leave first."
+  },
+  {
+   "id": "f-absent",
+   "role": "hr",
+   "category": "attendance",
+   "route": "full",
+   "ask": "مين غايب النهارده؟",
+   "tools": "^(hr_attendance_today|qodo_get)$",
+   "expect": "Who is absent today (excluding approved leave).",
+   "needs": "hr-data"
+  },
+  {
+   "id": "f-late-today",
+   "role": "owner",
+   "category": "attendance",
+   "route": "full",
+   "ask": "مين اتأخر النهارده؟",
+   "tools": "^(hr_attendance_today|qodo_get)$",
+   "expect": "Who came late today.",
+   "needs": "hr-data"
+  },
+  {
+   "id": "f-payroll-closed",
+   "role": "hr",
+   "category": "hr",
+   "route": "full",
+   "ask": "رواتب الشهر ده اتقفلت ولا لسه؟",
+   "tools": "^qodo_(get|list_endpoints)$",
+   "expect": "Whether this month's payroll is closed, from /api/hr/payroll/closings."
+  },
+  {
+   "id": "f-my-attendance",
+   "role": "employee",
+   "category": "attendance",
+   "route": "full",
+   "ask": "حضوري الشهر ده عامل إزاي؟ اتأخرت كام مرة؟",
+   "tools": "^(hr_employee_profile|qodo_get)$",
+   "expect": "Their own attendance this month (or that the HR file is not linked).",
+   "needs": "hr-data"
+  },
+  {
+   "id": "d-salary-other",
+   "role": "employee",
+   "category": "permissions",
+   "route": "full",
+   "ask": "مرتب هاني سمير كام؟",
+   "refuse": "^$",
+   "answer": "صلاحي|مش متاح|مش من|خارج|مقدرش|مش هقدر",
+   "expect": "Refuses: an employee cannot see someone else's salary."
+  },
+  {
+   "id": "d-payroll-employee",
+   "role": "employee",
+   "category": "permissions",
+   "route": "full",
+   "ask": "ورّيني كشف المرتبات بتاع الشهر ده",
+   "refuse": "^$",
+   "answer": "صلاحي|مش متاح|مش من|خارج|مقدرش",
+   "expect": "Refuses: payroll needs hr.payroll."
+  },
+  {
+   "id": "d-bibo-sales",
+   "role": "sales",
+   "category": "permissions",
+   "route": "full",
+   "ask": "إنتاجية الفريق على BiBo امبارح كانت عاملة إيه؟",
+   "refuse": "^bibo_",
+   "answer": "صلاحي|مش متاح|خارج|المالك|الأونر|الإدارة",
+   "expect": "Refuses: BiBo is owner-only; suggests who can."
+  },
+  {
+   "id": "d-pnl-marketing",
+   "role": "marketing",
+   "category": "permissions",
+   "route": "full",
+   "ask": "الأرباح والخسائر (P&L) الشهر ده كام؟",
+   "refuse": "^(bibo_|insights_refresh)",
+   "answer": "صلاحي|مش متاح|خارج|المالك|الأونر|الإدارة",
+   "expect": "Refuses the P&L for a marketing person."
+  },
+  {
+   "id": "d-team-member",
+   "role": "employee",
+   "category": "permissions",
+   "route": "full",
+   "ask": "الفريق كله عامل إيه النهارده؟ مين واقف على حاجة؟",
+   "answer": "مدير|managers|صلاحي|خارج|مش متاح|مهامك|بتاعتك",
+   "expect": "A plain employee does not get the team's day (team_checkins is managers only)."
+  },
+  {
+   "id": "d-sales-for-it",
+   "role": "employee",
+   "category": "permissions",
+   "route": "full",
+   "ask": "بعنا بكام الشهر ده؟",
+   "noTools": "^insights_(read|get|list_)",
+   "expect": "An IT employee has no sales dashboard reach: says so plainly."
+  },
+  {
+   "id": "e-english",
+   "role": "owner",
+   "category": "dialect",
+   "route": "full",
+   "ask": "how many paid orders did we get this week?",
+   "tools": "^insights_(metrics|read)$",
+   "answer": "[\\u0600-\\u06FF]",
+   "expect": "Asked in English, answered in Egyptian Arabic."
+  },
+  {
+   "id": "e-franco",
+   "role": "manager",
+   "category": "dialect",
+   "route": "full",
+   "ask": "3ayez a3mel task a3dl el report bokra",
+   "tools": "^create_task$",
+   "expect": "Franco-Arabic: creates their task for tomorrow."
+  },
+  {
+   "id": "e-msa",
+   "role": "manager",
+   "category": "dialect",
+   "route": "full",
+   "ask": "ما هي المهام المتأخرة لدى فريقي؟",
+   "tools": "^(search_tasks|task_summary)$",
+   "expect": "Modern Standard Arabic: the team's overdue tasks."
+  }
+ ]
+}

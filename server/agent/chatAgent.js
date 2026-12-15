@@ -30,8 +30,9 @@ import { actionsAsText, describeActions } from './actions.js';
 import { checkinPromptSection, getDay, getPrefs, messageText, nowClock, setPrefs, toChatText } from './checkins.js';
 import { extractBlocks } from '../../shared/chat/blocks.js';
 import { tidyFigures } from './reportFile.js';
+import { createWakeelkBrain, fallbackEnabled, mosaedBackend } from './wakeelk/brain.js';
 
-const CHAT_SURFACE = `## Where you are
+export const CHAT_SURFACE = `## Where you are
 You are answering inside Qodo Chat, in the person's private "Qodo Assistant" conversation (also where your daily check-in messages arrive).
 - The chat shows short paragraphs, "•" bullet lists, "1." numbered steps and **bold** — no # headings, no markdown tables, no links in brackets. Bold only the few figures or names that matter.
 - Keep replies chat-length: a few lines unless they asked for a report.
@@ -51,7 +52,7 @@ You are answering inside Qodo Chat, in the person's private "Qodo Assistant" con
 - A message or a task for LATER — at a time that has not come yet, once or repeating («ابعت لهاني بكرة ٩ الصبح قوله…»، «الساعة ٤ ابعت للفريق…»، «كل حد ١٠ اعمل لعمر تاسك…»، «أول الشهر اعملي تاسك…») → create_schedule with kind "message" (message.recipients as they named them, message.body written as it should arrive) or kind "task" (task.title, task.assigneeName, task.dueInDays), and "at" for one time or "repeat" for a repeat. Not chat_send_message / create_task, which act now. If it says a name fits several people, ask which one. Say back in one line («🕘 هبعت لهاني بكرة ٩:٠٠: …»).
 - Actions (create_task, create_reminder, create_schedule, chat_send_message, update_task_status): just call the tool — it runs immediately, no confirmation card here, because what they just said already is the go-ahead. Never ask "shall I do it?" first, and never say «موافق»/«إلغاء» — that is the dashboard panel's wording, not chat's. create_task already tells the assignee in Qodo Chat (only when its result says assigneeToldInChat); do not send them a separate message about the same task.`;
 
-const SCHEDULED_RUN = `## This is a scheduled run
+export const SCHEDULED_RUN = `## This is a scheduled run
 The person set this up earlier to run on its own at this time; they are not watching. Carry it out now with your read tools and answer with the result itself, complete, as the report they will read on their phone — figures in the visual block when there are figures. Do not ask questions, do not offer to do anything, and do not create, send or change anything (you only have read tools here). If something they asked for cannot be read, say so in one line and give the rest.`;
 
 /**
@@ -59,7 +60,17 @@ The person set this up earlier to run on its own at this time; they are not watc
  * full model, read-only, on a thread of its own so their chat history is not touched.
  */
 export function createScheduledReportRunner({ chat, app, log = console, graphFactory } = {}) {
+  const wakeelk = createWakeelkBrain({ helpers: brainHelpers(), log });
   return async function runScheduledReport(user, prompt, schedule) {
+    if (!graphFactory && mosaedBackend(user) === 'wakeelk') {
+      try {
+        return await wakeelk.scheduledReport(user, prompt, schedule);
+      } catch (error) {
+        // A report only reads: running it again here is always safe.
+        if (!fallbackEnabled()) throw error;
+        log.warn('[agent] Wakeelk scheduled report failed, answering locally —', error?.message);
+      }
+    }
     const now = nowClock();
     const graph = graphFactory ? await graphFactory(user, now, { readOnly: true }) : await buildChatGraph({ user, now, readOnly: true, chat, app, log });
     const config = { configurable: { thread_id: `${user.id}:schedule:${schedule.id}:${now.day}:${Date.now()}` }, recursionLimit: 40 };
@@ -154,6 +165,11 @@ export function isApproval(text) {
 export function isRefusal(text) {
   const words = normalise(text);
   return words.length > 0 && words.length <= 4 && words.every((word) => NO_WORDS.has(word)) && words.some((word) => word !== 'موافق');
+}
+
+/** What the Wakeelk brain shares with this one: the router, the yes/no parser and the chat sections. */
+function brainHelpers() {
+  return { wantsLite, isApproval, isRefusal, sections: { scheduledRun: SCHEDULED_RUN, fusha: FUSHA } };
 }
 
 const pendingInterrupt = (state) => state?.tasks?.flatMap((task) => task.interrupts ?? [])[0] ?? null;
@@ -251,7 +267,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
   function allowed(userId) {
     const now = Date.now();
     const recent = (hits.get(userId) ?? []).filter((at) => now - at < 10 * 60_000);
-    if (recent.length >= 40) return false;
+    if (recent.length >= (Number(process.env.AGENT_TURNS_PER_10_MIN) || 40)) return false;
     recent.push(now);
     hits.set(userId, recent);
     return true;
@@ -276,7 +292,18 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
    * to an old conversation picks up where it left off. Without a conversation
    * (an older standalone chat) it is one thread per person per day.
    */
+  const wakeelk = createWakeelkBrain({ helpers: brainHelpers(), log });
+
   async function turn(user, text, { conversationId, dialect = null } = {}) {
+    // MOSAED_BACKEND=wakeelk: the model loop runs on Wakeelk, everything else stays here (./wakeelk/brain.js).
+    if (!graphFactory && mosaedBackend(user) === 'wakeelk') {
+      try {
+        return await wakeelk.turn(user, text, { conversationId, dialect });
+      } catch (error) {
+        if (!fallbackEnabled() || error?.wroteSomething) throw error;
+        log.warn('[agent] Wakeelk turn failed, answering locally —', error?.message);
+      }
+    }
     const now = nowClock();
     let threadId;
     if (typeof conversationId === 'string' && /^[0-9a-f-]{36}$/i.test(conversationId)) threadId = `${user.id}:chat:c:${conversationId}`;
