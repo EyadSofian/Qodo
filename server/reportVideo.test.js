@@ -274,3 +274,31 @@ test('a report with no figures, or a source that did not answer, is never sent �
   assert.equal(delivered.length, 1, 'still nothing more reached the owner');
   assert.equal(stored.nextLocal, '2026-12-18 10:30', 'back to its usual time tomorrow');
 });
+
+test('in production a set report runs on its own queue: the tick does not wait for a video', async () => {
+  const store = await import('./store.js');
+  const { createScheduleEngine, SCHEDULES } = await import('./agent/schedules.js');
+  const owner = { id: 'u-bg', name: 'Owner', email: 'bg@engosoft.test', role: 'admin', status: 'active' };
+  await store.create('users', owner);
+  await store.create(SCHEDULES, { id: 's-bg', userId: owner.id, kind: 'report', template: 'sales', text: 'تقرير المبيعات', repeat: { every: 'day', time: '10:00' }, nextAt: '2026-12-20T08:00:00.000Z', nextLocal: '2026-12-20 10:00', cancelledAt: null, runs: 0 });
+  await store.create(SCHEDULES, { id: 's-bg-remind', userId: owner.id, kind: 'remind', text: 'اجتماع', repeat: { every: 'day', time: '10:00' }, nextAt: '2026-12-20T08:00:00.000Z', nextLocal: '2026-12-20 10:00', cancelledAt: null, runs: 0 });
+  let finish;
+  const slowVideo = new Promise((resolve) => (finish = resolve));
+  const delivered = [];
+  const engine = createScheduleEngine({
+    background: true,
+    deps: {
+      now: () => new Date('2026-12-20T08:00:10Z'),
+      deliver: async (_user, body) => delivered.push(body),
+      runFixed: async () => (await slowVideo, { video: true, text: 'x', files: [] }),
+    },
+  });
+  const result = await engine.tick();
+  assert.equal(result.queued, 1, 'the video is queued');
+  assert.equal(result.sent, 1, 'the reminder went at once');
+  assert.deepEqual(delivered.map((body) => body.slice(0, 9)), ['⏰ فكرتك: ']);
+  finish();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(delivered[1], /^🎬 تقرير المبيعات/);
+  assert.equal((await store.findOne(SCHEDULES, (item) => item.id === 's-bg')).lastStatus, 'sent');
+});
