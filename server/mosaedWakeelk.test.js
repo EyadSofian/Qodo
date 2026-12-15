@@ -25,7 +25,7 @@ const { mainRules, WORKSPACE_TOOLS, DASHBOARD_ACTIONS } = await import('./agent/
 const { readTurn } = await import('./agent/wakeelk/client.js');
 const { mosaedBackend } = await import('./agent/wakeelk/brain.js');
 const { PROMPT_RULES } = await import('./agent/prompt.js');
-const { LITE_TOOLS, wantsLite } = await import('./agent/chatAgent.js');
+const { LITE_TOOLS, wantsLite, CHAT_RUNS_IMMEDIATELY } = await import('./agent/chatAgent.js');
 const { toolDefinitionsFor } = await import('./agent/tools.js');
 
 const person = { id: 'u-1', email: 'Mai@Engosoft.com', role: 'member', department: 'sales', name: 'مي' };
@@ -107,13 +107,12 @@ test('the specs list every tool the in-house agent has, pinned, on terra and lun
   // Every workspace tool an owner gets today (with Qodo Chat connected), nothing more.
   const owner = await toolDefinitionsFor({ id: 'o', role: 'admin', department: 'general', email: 'o@x' }, { chat: { db: {}, service: {} } });
   assert.deepEqual([...WORKSPACE_TOOLS].sort(), owner.map((tool) => tool.name).sort());
-  // The dashboards: every pinned tool, the two writes behind approval.
+  // The dashboards: every pinned tool. Nothing waits for «موافق» — the owner's writes included (Eyad, 2026-12-15).
   const allowed = main.tools.flatMap((tool) => tool.allow);
   for (const upstream of pinned.upstreams) for (const tool of upstream.tools) assert.ok(allowed.includes(tool.name), tool.name);
-  const actions = main.tools.find((tool) => tool.name === 'act');
-  assert.equal(actions.approval, 'always');
-  assert.deepEqual([...actions.allow].sort(), [...DASHBOARD_ACTIONS].sort());
-  assert.ok(main.tools.filter((tool) => tool.name !== 'act').every((tool) => tool.approval === 'never'));
+  for (const name of DASHBOARD_ACTIONS) assert.ok(main.tools.find((tool) => tool.name === 'dash').allow.includes(name), name);
+  assert.deepEqual(main.tools.map((tool) => tool.name), ['ws', 'dash']);
+  assert.ok([...main.tools, ...lite.tools].every((tool) => tool.approval === 'never'));
   assert.deepEqual([...lite.tools[0].allow].sort(), [...LITE_TOOLS].sort());
 });
 
@@ -128,7 +127,7 @@ test('the model reads every tool by the name Wakeelk gives it (<entry>_<tool>)',
   }
   // …and every prefixed name it reads is one it can call.
   const callable = new Set(main.tools.flatMap((tool) => tool.allow.map((name) => `${tool.name}_${name}`)));
-  for (const name of main.instructions.match(/\b(ws|dash|act)_[a-z0-9_]+/g)) assert.ok(callable.has(name), name);
+  for (const name of main.instructions.match(/\b(ws|dash)_[a-z0-9_]+/g)) assert.ok(callable.has(name), name);
   const liteCallable = new Set(lite.tools[0].allow.map((name) => `ws_${name}`));
   for (const name of lite.instructions.match(/\bws_[a-z0-9_]+/g)) assert.ok(liteCallable.has(name), `lite reads ${name} but cannot call it`);
 });
@@ -190,4 +189,11 @@ test('the eval set has ≥40 real cases and its routes are the router\'s', () =>
     const lite = wantsLite([].concat(item.ask).at(-1), { checkinWaiting: Boolean(item.checkin) });
     assert.equal(lite ? 'lite' : 'full', item.route, item.id);
   }
+});
+
+test('in chat no write waits for «موافق» — on either brain (Eyad, 2026-12-15)', async () => {
+  const { WRITE_TOOLS } = await import('./agent/tools.js');
+  const owner = await toolDefinitionsFor({ id: 'o2', role: 'admin', department: 'general', email: 'o2@x' }, { chat: { db: {}, service: {} } });
+  const writes = new Set([...WRITE_TOOLS, ...owner.filter((tool) => tool.write).map((tool) => tool.name)]);
+  for (const name of writes) assert.ok(CHAT_RUNS_IMMEDIATELY.has(name), `${name} would wait for «موافق» in chat`);
 });

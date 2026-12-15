@@ -1,7 +1,7 @@
 /**
  * Pending actions in words a person can check: who, what, when — not raw JSON.
  * Used by the in-app panel's confirmation card and by the chat, where the
- * same actions are listed in a message the person answers «موافق».
+ * same actions were listed in a message the person answered «موافق» (chat no longer pauses: see chatAgent.js CHAT_RUNS_IMMEDIATELY).
  */
 
 import { find } from '../store.js';

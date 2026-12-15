@@ -211,7 +211,7 @@ if (bridgeMode) {
       tokens.output += (step.tokens?.output ?? 0) + (step.tokens?.reasoning ?? 0);
     }
     // ws_search_tasks → search_tasks, so the case's tool patterns read the same.
-    const tools = events.filter((event) => event.type === 'tool_started').map((event) => ({ name: String(event.tool).replace(/^(ws|dash|act)_/, ''), ok: true }));
+    const tools = events.filter((event) => event.type === 'tool_started').map((event) => ({ name: String(event.tool).replace(/^(ws|dash)_/, ''), ok: true }));
     return { calls: steps.length, tokens, tools, model: steps.at(-1)?.model ?? null };
   }
   const liteAvailable = Boolean(process.env.WAKEELK_MOSAED_LITE_KEY);

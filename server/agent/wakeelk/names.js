@@ -8,15 +8,17 @@
  * same names — the model never meets a name it cannot call.
  */
 
-/** The three MCP entries of Mosaed's main agent (the lite agent has `ws` only). */
-export const ENTRY = { workspace: 'ws', dashboards: 'dash', actions: 'act' };
+/** The two MCP entries of Mosaed's main agent (the lite agent has `ws` only). */
+export const ENTRY = { workspace: 'ws', dashboards: 'dash' };
 
-/** Dashboard tools that change something: their own entry, behind approval. */
+/**
+ * Dashboard tools that change something (owner only). Like every chat action
+ * they run at once — no «موافق» (the owner's decision, 2026-12-15).
+ */
 export const DASHBOARD_ACTIONS = ['insights_refresh_data', 'pulse_create_draft'];
 
-/** The entry a tool belongs to: dashboards' writes → actions, other dashboard tools → dashboards, the rest → workspace. */
+/** The entry a tool belongs to: the dashboards' tools → dashboards, the rest → workspace. */
 export function entryOf(name, dashboardNames) {
-  if (DASHBOARD_ACTIONS.includes(name)) return ENTRY.actions;
   return dashboardNames.has(name) ? ENTRY.dashboards : ENTRY.workspace;
 }
 

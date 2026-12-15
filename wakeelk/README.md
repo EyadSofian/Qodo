@@ -48,7 +48,7 @@ Qodo  chatAgent.turn ── quick answers («مهامي»، «رصيد اجاز�
 | `GET /api/agent-tools/tools` | the person's tools as JSON | — |
 | `POST /api/agent-tools/call/:name` | one tool, for a Wakeelk `http` tool | — |
 
-Wakeelk shows the model each MCP tool as `<entry>_<tool>` (ADR-109 §1). The entries are `ws` (workspace), `dash` (dashboard reads) and `act` (dashboard writes), so `search_tasks` becomes `ws_search_tasks`. Every tool name in the instructions and pinned descriptions is written that way, and the MCP endpoints rewrite tool names inside results the same way (for example a failing tool's `next:` hint). The model never meets a name it cannot call (`server/agent/wakeelk/names.js`).
+Wakeelk shows the model each MCP tool as `<entry>_<tool>` (ADR-109 §1). The entries are `ws` (workspace) and `dash` (dashboards), so `search_tasks` becomes `ws_search_tasks`. Every tool name in the instructions and pinned descriptions is written that way, and the MCP endpoints rewrite tool names inside results the same way (for example a failing tool's `next:` hint). The model never meets a name it cannot call (`server/agent/wakeelk/names.js`).
 
 The dashboards' schemas are pinned in `gateway-tools.pinned.json`, refreshed with `railway run --service Qodo -- node scripts/capture-gateway-tools.mjs`; `--check` fails when an upstream changed.
 
@@ -63,7 +63,7 @@ Build the agent specs with `node scripts/wakeelk-mosaed.mjs build`. It writes `m
   - Result: 20 504 characters of instructions. Today's fixed part is 20 430: the two cuts save about 630 characters, and a short section explaining `qodo_context` takes about the same room. So the prompt is about the same length; the savings come from Wakeelk's prompt caching and from luna on the lite path, not from a shorter prompt. A deeper cut would need its own A/B eval: see the PR's open questions.
 - **Lite:** gpt-6-luna, reasoning low, the 18 lite tools, today's lite rules.
 - Neither agent ever uses Sol.
-- **Approval:** the workspace tools run immediately, as in chat today. `pulse_create_draft` and `insights_refresh_data` sit on their own MCP entry (`act`) with `approval: always`, so they wait for «موافق», as in chat today.
+- **Approval: none.** Every action runs as soon as the person asks, including the owner's `pulse_create_draft` and `insights_refresh_data`. This was Eyad's decision on 2026-12-15 (no «موافق» in chat), and the in-house chat now does the same. So Mosaed does not depend on ADR-108 approvals.
 - **Each MCP entry** pins every allowed tool: name, description, input schema in Wakeelk's subset and the SHA-256 of the listing (`server/agent/wakeelk/pin.js`, a port of Wakeelk's `pinTool`). So a turn never calls `tools/list`, and pinning needs no live credential.
   - `resultChars` is 24 000 (today's cap). `timeoutMs` is 180 000, which Eyad approved on 2026-12-15 for MCP and HTTP tools. It needs Wakeelk's raised egress limit: until that lands, `validate` against the ADR-109 branch reports it.
 - **Validation:** `validate` checks both specs against Wakeelk's own schema.
@@ -81,6 +81,14 @@ railway run --service Qodo -- node scripts/wakeelk-mosaed.mjs apply --dry-run
 ```
 
 Then run `apply --publish`.
+
+## Decisions (Eyad, 2026-12-15)
+
+- No «موافق» in chat: every action runs at once, on both brains. Only the dashboard panel keeps its confirmation card.
+- The assistant calls itself «مساعد» (Mosaed) in every prompt and agent spec. Qodo stays the workspace's name.
+- Pilot: Eyad alone. `MOSAED_WAKEELK_USERS` = his Qodo account's e-mail.
+- Wakeelk conversations start fresh. The in-house `qodo_agent` checkpoints are not migrated.
+- A deeper prompt A/B comes later, once Mosaed is live on Wakeelk.
 
 ## Configuration (names only)
 
@@ -107,10 +115,7 @@ If a Wakeelk turn fails, the in-house agent answers the same turn. The exception
 2. **Tool time.**
    - A per-tool timeout of up to 180 s was approved by Eyad (2026-12-15) and is set in the specs.
    - Wakeelk's egress and the `timeoutMs` limit must allow it. Today `qodo_get` can take up to 120 s, and `insights_creatives` and the BiBo period reads up to 150 s.
-3. **Approval over the Bridge (ADR-108).**
-   - A turn that waits returns `status: waiting` with the pending `{ callId, tool, input }` in its events. Today `approval_required` reaches only the Studio.
-   - `agent.approval` resumes the turn. It already exists.
-   - Only `pulse_create_draft` and `insights_refresh_data` need this, and only for the owner.
+3. **Approval over the Bridge (ADR-108): no longer needed.** Eyad decided on 2026-12-15 that no action waits for «موافق». The brain still reads a `waiting` turn correctly, in case an agent is ever given approval tools.
 4. **The `<user_context>` block re-sent only for the part that changed.**
    - ADR-107 re-sends the whole block whenever anything in it changes. Mosaed's `metadata.now` changes every turn, so about 1 000 tokens of context would join the conversation's history on every turn.
    - Needed: re-send `user` and `message` separately, or give the model the current Cairo time another way. Until then Mosaed works, but each conversation's history grows faster than today.

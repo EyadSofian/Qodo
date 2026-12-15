@@ -19,14 +19,14 @@
  * attribute `qodo_context` (ADR-107) — see ./brain.js personContext.
  *
  * Tools: Qodo's tool endpoint over MCP (ADR-109), the person named by the
- * per-turn credential Wakeelk forwards as a header (ADR-107). Three entries,
- * because one MCP entry allows at most 50 names and approval is set per entry.
+ * per-turn credential Wakeelk forwards as a header (ADR-107). Two entries,
+ * because one MCP entry allows at most 50 names. Nothing waits for approval:
+ * every action runs at once, as in chat (the owner's decision, 2026-12-15).
  * Wakeelk shows the model each tool as `<entry>_<tool>`, so every tool name in
  * the instructions, the pinned descriptions and the results is written that
  * way too (./names.js):
- *   ws    /api/agent-tools/mcp             41 workspace tools, run immediately (as in chat today)
- *   dash  /api/agent-tools/mcp/dashboards  the dashboards' read tools
- *   act   /api/agent-tools/mcp/dashboards  pulse_create_draft, insights_refresh_data — approval: always (as in chat today)
+ *   ws    /api/agent-tools/mcp             41 workspace tools
+ *   dash  /api/agent-tools/mcp/dashboards  the 20 dashboard tools (incl. the owner's pulse_create_draft, insights_refresh_data)
  * The check-in's "How to run it" rules move here from the per-person part
  * (they are the same for everyone, and ADR-107 caps that part at 4 000 characters).
  */
@@ -102,14 +102,12 @@ export function buildSpecs({ qodoUrl, workspace = [], pinned, tests = [] }) {
   if (missing.length) throw new Error(`workspace listing lacks ${missing.join(', ')}`);
   // The dashboards as the endpoint lists them to an owner: "[Upstream] description".
   const dashboardTools = (pinned?.upstreams ?? []).flatMap((upstream) => upstream.tools.map((tool) => ({ ...tool, description: `[${upstream.label}] ${tool.description}`.slice(0, 1024) })));
-  const dashboardReads = dashboardTools.filter((tool) => !DASHBOARD_ACTIONS.includes(tool.name)).sort((a, b) => a.name.localeCompare(b.name));
-  const dashboardActions = dashboardTools.filter((tool) => DASHBOARD_ACTIONS.includes(tool.name)).sort((a, b) => a.name.localeCompare(b.name));
+  const dashboards = [...dashboardTools].sort((a, b) => a.name.localeCompare(b.name));
 
   // Every tool name the model may read, with the entry Wakeelk prefixes it with.
   const entries = new Map([
     ...WORKSPACE_TOOLS.map((name) => [name, ENTRY.workspace]),
-    ...dashboardReads.map((tool) => [tool.name, ENTRY.dashboards]),
-    ...dashboardActions.map((tool) => [tool.name, ENTRY.actions]),
+    ...dashboards.map((tool) => [tool.name, ENTRY.dashboards]),
   ]);
   const rename = renamer(entries);
   const pins = (tools) => tools.map((tool) => pinTool(tool, rename));
@@ -131,8 +129,7 @@ export function buildSpecs({ qodoUrl, workspace = [], pinned, tests = [] }) {
     knowledge: [],
     tools: [
       entry(ENTRY.workspace, 'The Engosoft workspace (Qodo) as the person asking: tasks, people, HR, KPI, projects, chat, check-ins, reminders and schedules.', 'mcp', workspaceTools, 'never'),
-      ...(dashboardReads.length ? [entry(ENTRY.dashboards, 'The Engosoft dashboards (Insights Hub, Mobde3, BiBo) as the person asking may read them.', 'mcp/dashboards', dashboardReads, 'never')] : []),
-      ...(dashboardActions.length ? [entry(ENTRY.actions, 'Owner-only dashboard actions (a Mobde3 post draft, an Insights Hub data refresh); each waits for the person\'s «موافق».', 'mcp/dashboards', dashboardActions, 'always')] : []),
+      ...(dashboards.length ? [entry(ENTRY.dashboards, 'The Engosoft dashboards (Insights Hub, Mobde3, BiBo) as the person asking may use them; the owner\'s two actions (a Mobde3 post draft, an Insights Hub refresh) run at once, as in chat.', 'mcp/dashboards', dashboards, 'never')] : []),
     ],
     subagents: [],
     // Today: 12 model calls a turn; a creatives read can take 2.5 minutes.

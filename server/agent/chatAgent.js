@@ -4,10 +4,11 @@
  * same tools, same permissions (it runs as the person) — plus the daily
  * check-in, whose morning and evening messages land in this conversation.
  *
- * Chat has no confirmation card, so an action (a task, a message to someone)
- * is put to the person in words, and runs only when their next message is a
- * plain yes («موافق», «تمام نفّذ», "yes"). A no, or anything else, declines
- * it; anything else is then answered as a new message.
+ * In chat every action runs as soon as the person asks for it — their words
+ * are the go-ahead (the owner's decision, 2026-12-15: no «موافق» step in
+ * chat; CHAT_RUNS_IMMEDIATELY below). The «موافق» parser below is kept for a
+ * thread that was paused before that change, and for the dashboard panel,
+ * which still shows its confirmation card.
  *
  * Messages from one person are answered one at a time, in order. Each
  * conversation keeps its own memory, so an old conversation can be picked up again.
@@ -33,7 +34,7 @@ import { tidyFigures } from './reportFile.js';
 import { createWakeelkBrain, fallbackEnabled, mosaedBackend } from './wakeelk/brain.js';
 
 export const CHAT_SURFACE = `## Where you are
-You are answering inside Qodo Chat, in the person's private "Qodo Assistant" conversation (also where your daily check-in messages arrive).
+You are answering inside the «مساعد» chat app (Qodo Chat), in the person's private conversation with you (also where your daily check-in messages arrive).
 - The chat shows short paragraphs, "•" bullet lists, "1." numbered steps and **bold** — no # headings, no markdown tables, no links in brackets. Bold only the few figures or names that matter.
 - Keep replies chat-length: a few lines unless they asked for a report.
 - **Visual blocks for figures.** When an answer has figures, put them in ONE fenced block right after your first line, instead of bullets — the chat draws it as cards, bars and coloured notes:
@@ -107,15 +108,14 @@ export const LITE_TOOLS = new Set([
 ]);
 
 /**
- * Qodo Chat has no confirmation card — asking a second time for a yes the
- * person already gave in words is just friction. These three write tools
- * only ever act on what the person themself just said (their own words
- * create the task, pick the recipient, or report their own progress), so
- * inside chat they run straight away, the same as a read tool; create_task
- * and chat_send_message still pause for a dashboard-panel «موافق» / «إلغاء»
- * (see server/routes/agent.js), which is a different, deliberate UI there.
+ * Every write runs straight away in chat, the same as a read tool: asking a
+ * second time for a yes the person already gave in words is just friction.
+ * The owner's decision (2026-12-15): no «موافق» in chat at all — including
+ * the owner's two dashboard writes (a Mobde3 draft, an Insights Hub refresh).
+ * The dashboard panel (server/routes/agent.js) keeps its «موافق» / «إلغاء»
+ * card, a different, deliberate UI there.
  */
-export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule', 'set_name_spelling']);
+export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule', 'set_name_spelling', 'pulse_create_draft', 'insights_refresh_data']);
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).
