@@ -117,6 +117,21 @@ async function printPictures(built, { user, now = new Date(), deps = {} } = {}) 
   return { text, files: renderError ? [] : files, pages, checks: built.checks ?? [], ...(renderError ? { renderError } : {}) };
 }
 
+/** Words the templates use when a source did not answer or a part could not be read. */
+const MISSING = /ما قدرتش أقر|ما ردّش|ما ردش|مفيش أرقام|ما اتقرا|ما اتقرتش|ما اتقروش/;
+
+/**
+ * Why a built report has no complete figures, or null when it has them: no
+ * figure block at all, or a note or line saying a source did not answer.
+ */
+export function missingData(built) {
+  const blocks = built.pages.flatMap((page) => page.blocks);
+  const figures = blocks.filter((block) => block.type !== 'note').length;
+  if (!figures) return 'التقرير طلع من غير أرقام (مصدر البيانات ما ردّش)';
+  const said = [built.text, ...blocks.filter((block) => block.type === 'note').map((block) => block.text), ...built.pages.flatMap((page) => page.summary ?? [])].find((line) => MISSING.test(String(line || '')));
+  return said ? String(said).slice(0, 220) : null;
+}
+
 /**
  * The same report as a video (../reportVideo), from the very pages the
  * pictures are printed from — when every cross-check passed. Otherwise, or
@@ -127,9 +142,13 @@ async function printPictures(built, { user, now = new Date(), deps = {} } = {}) 
 export async function runFixedReportVideo(id, { user, now = new Date(), day = null, app, chat, deps = {} } = {}) {
   const built = await buildFixedReport(id, { user, now, day, app, chat, deps });
   const failed = built.checks.filter((check) => !check.ok);
-  const unreadable = built.pages.some((page) => page.blocks.some((block) => block.type === 'note' && /^ما قدرتش أقر/.test(block.text)));
+  // A source that did not answer (the dashboard, BiBo, the fingerprint): nothing is sent — not an
+  // empty video, not empty pictures (2026-12-15: a marketing video went out with «الداشبورد ما ردّش»).
+  // The schedule tries again shortly (../schedules.js).
+  const missing = missingData(built);
+  if (missing) return { video: false, held: true, reason: missing, text: built.text, files: [], checks: built.checks, failed: [{ id: 'source_down', ok: false, detail: missing }] };
   const fallback = async (extra) => ({ video: false, ...(await printPictures(built, { user, now, deps })), failed, ...extra });
-  if (failed.length || unreadable) return fallback(unreadable && !failed.length ? { failed: [{ id: 'unreadable', ok: false, detail: 'جزء من الأرقام ما اتقراش' }] } : {});
+  if (failed.length) return fallback({});
   const { videoHtml } = await import('../reportVideo/index.js');
   const { renderVideo } = await import('../reportVideo/render.js');
   const name = (FIXED_REPORT_NAMES[id] ?? built.pages[0]?.title ?? 'تقرير').replace(/\s*\([^)]*صور[^)]*\)\s*$/, '');

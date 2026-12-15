@@ -216,3 +216,61 @@ test('a video answers byte ranges, as the iPhone asks for them', () => {
   sendFile(pdf, { mime: 'application/pdf', name: 'a.pdf', sha256: 'y' }, bytes, { range: 'bytes=0-1' });
   assert.equal(pdf.statusCode, 200);
 });
+
+/* ── a source that did not answer ─────────────────────────────────── */
+
+test('a report with no figures, or a source that did not answer, is never sent — it is held and tried again', async () => {
+  const { missingData } = await import('./agent/fixedReports/index.js');
+  // Production, 2026-12-15: the marketing video went out with «الداشبورد ما ردّش، فمفيش أرقام المرة دي».
+  assert.match(missingData({ text: 'تقرير التسويق: الداشبورد ما ردّش، فمفيش أرقام المرة دي.', pages: [{ blocks: [{ type: 'note', text: 'x' }], summary: [] }] }), /من غير أرقام/);
+  assert.match(missingData({ text: 'ok', pages: [{ blocks: [{ type: 'stats', items: [] }, { type: 'note', text: 'ما قدرتش أقرأ: التارجت' }], summary: [] }] }), /ما قدرتش أقرأ/);
+  assert.equal(missingData({ text: 'ok', pages: [{ blocks: [{ type: 'stats', items: [] }, { type: 'note', text: 'الأساس: …' }], summary: ['قراءتي: كويس'] }] }), null);
+
+  const store = await import('./store.js');
+  const { createScheduleEngine, SCHEDULES } = await import('./agent/schedules.js');
+  const taha = { id: 'u-taha-hold', name: 'Taha', email: 'taha@engosoft.test', role: 'admin', status: 'active' };
+  await store.create('users', taha);
+  const doc = { id: 's-hold', userId: taha.id, kind: 'report', template: 'marketing', text: 'تقرير التسويق اليومي', repeat: { every: 'day', time: '10:30' }, nextAt: '2026-12-16T08:30:00.000Z', nextLocal: '2026-12-16 10:30', cancelledAt: null, runs: 0 };
+  await store.create(SCHEDULES, doc);
+  const delivered = [];
+  const alerts = [];
+  let clock = new Date('2026-12-16T08:30:05Z');
+  let answer = { held: true, video: false, files: [], text: 'الداشبورد ما ردّش', failed: [{ id: 'source_down', detail: 'الداشبورد ما ردّش' }] };
+  const engine = createScheduleEngine({
+    deps: {
+      now: () => clock,
+      deliver: async (user, body, meta, files) => delivered.push({ to: user.id, body, files }),
+      runFixed: async () => answer,
+      alertFailedChecks: async (_doc, _user, out) => alerts.push(out),
+    },
+  });
+  await engine.tick();
+  assert.equal(delivered.length, 0, 'nothing reaches the owner');
+  assert.equal(alerts.length, 1);
+  let stored = await store.findOne(SCHEDULES, (item) => item.id === 's-hold');
+  assert.equal(stored.lastStatus, 'held');
+  assert.equal(stored.nextAt, '2026-12-16T08:50:05.000Z', 'tried again in 20 minutes');
+  assert.equal(stored.heldTries, 1);
+
+  // The dashboard is back: the retry sends it, and the schedule returns to tomorrow 10:30.
+  clock = new Date('2026-12-16T08:50:10Z');
+  answer = { video: true, files: [{ name: 'تقرير التسويق اليومي.mp4', mime: 'video/mp4', bytes: Buffer.from('x') }], text: 'تقرير التسويق' };
+  await engine.tick();
+  assert.equal(delivered.length, 1);
+  assert.match(delivered[0].body, /^🎬 تقرير التسويق اليومي/);
+  stored = await store.findOne(SCHEDULES, (item) => item.id === 's-hold');
+  assert.equal(stored.nextLocal, '2026-12-17 10:30');
+  assert.equal(stored.lastStatus, 'sent');
+
+  // Down all morning: three tries, then it stops for the day without sending anything.
+  await store.getStore().then((s) => s.update(SCHEDULES, 's-hold', { nextAt: '2026-12-17T08:30:00.000Z', nextLocal: '2026-12-17 10:30' }));
+  answer = { held: true, video: false, files: [], failed: [{ id: 'source_down', detail: 'x' }] };
+  for (let i = 0; i < 4; i += 1) {
+    stored = await store.findOne(SCHEDULES, (item) => item.id === 's-hold');
+    clock = new Date(Date.parse(stored.nextAt) + 1000);
+    await engine.tick();
+  }
+  stored = await store.findOne(SCHEDULES, (item) => item.id === 's-hold');
+  assert.equal(delivered.length, 1, 'still nothing more reached the owner');
+  assert.equal(stored.nextLocal, '2026-12-18 10:30', 'back to its usual time tomorrow');
+});
