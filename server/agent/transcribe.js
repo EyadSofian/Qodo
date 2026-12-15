@@ -2,7 +2,7 @@
  * Voice messages to Qodo Assistant: the recording is transcribed with OpenAI
  * (gpt-transcribe by default; AGENT_TRANSCRIBE_MODEL changes it) and the words
  * are sent as the person's message, so the agent acts on them like typed text
- * — actions still wait for «موافق».
+ * — and its actions run at once, as for a typed message.
  *
  * The audio is not kept: only the transcript is stored, as the message.
  */

@@ -139,43 +139,55 @@ function withRightNames(definitions) {
 const REFUSAL = /لا تملك صلاحية|do not have access|not allowed|forbidden/i;
 
 /**
+ * One tool call, run exactly as the agent runs it: idempotent task creation,
+ * errors back as values with a fallback hint, output capped, every call
+ * logged. Returns the text the model reads. Shared by the in-house graph
+ * (bindTools) and the tool endpoint Wakeelk calls (server/routes/agentTools.js),
+ * so a tool answers the same on both brains.
+ */
+export async function runToolCall(definition, args, ctx, { threadId = 'none', toolCallId, onCall } = {}) {
+  const started = Date.now();
+  let input = args ?? {};
+  // Idempotent writes: a run that re-executes after a crash or a resume
+  // finds the task it already created instead of making a second one.
+  if (definition.name === 'create_task' && toolCallId && !input.externalRef) {
+    input = { ...input, externalRef: `qodo-agent:${threadId}:${toolCallId}`.slice(0, 160) };
+  }
+  try {
+    const output = unwrap(await definition.run(input, { ...ctx, toolCallId }));
+    const text = serialise(output);
+    // Every call is logged — name, time, size, and the error the model saw —
+    // so a tool that fails in production is visible, not guessed at.
+    // qodo_get forwards the route's own HTTP status: a 4xx/5xx is a failure (and 401/403 a refusal), not data.
+    const status = typeof output === 'object' && output && Number.isInteger(output.httpStatus) ? output.httpStatus : 200;
+    const failed = (typeof output === 'object' && output && (output.error || output.isError)) || status >= 400;
+    const line = { tool: definition.name, user: ctx.user?.id, ms: Date.now() - started, chars: text.length, args: JSON.stringify(args ?? {}).slice(0, 200), ...(ctx.via ? { via: ctx.via } : {}) };
+    if (failed) console.warn('[agent-tool] error', JSON.stringify({ ...line, error: String(output.error?.message ?? output.error ?? 'isError').slice(0, 300) }));
+    else console.log('[agent-tool] ok', JSON.stringify(line));
+    const message = failed ? String(output.error?.message ?? output.error ?? '') : '';
+    onCall?.({ name: definition.name, args: input, ok: !failed, ms: Date.now() - started, status, refused: status === 401 || status === 403 || REFUSAL.test(message) });
+    if (failed && FALLBACKS[definition.name] && typeof output === 'object') return serialise({ ...output, next: FALLBACKS[definition.name] });
+    return text;
+  } catch (error) {
+    console.warn('[agent-tool] threw', JSON.stringify({ tool: definition.name, user: ctx.user?.id, ms: Date.now() - started, args: JSON.stringify(args ?? {}).slice(0, 200), error: String(error?.message ?? error).slice(0, 300) }));
+    onCall?.({ name: definition.name, args: input, ok: false, ms: Date.now() - started, error: error?.message, refused: REFUSAL.test(String(error?.message ?? '')) });
+    return serialise({ error: error?.message || 'tool_failed', ...(FALLBACKS[definition.name] ? { next: FALLBACKS[definition.name] } : {}) });
+  }
+}
+
+/**
  * LangChain tools bound to one request. Errors come back to the model as a
  * value it can act on ("not allowed", "not found"), never as a crash.
  */
 export function bindTools(definitions, ctx, { onCall } = {}) {
   return definitions.map((definition) =>
     tool(
-      async (args, runConfig) => {
-        const started = Date.now();
-        const toolCallId = runConfig?.toolCall?.id;
-        let input = args ?? {};
-        // Idempotent writes: a run that re-executes after a crash or a resume
-        // finds the task it already created instead of making a second one.
-        const threadId = runConfig?.configurable?.thread_id ?? 'none';
-        if (definition.name === 'create_task' && toolCallId && !input.externalRef) {
-          input = { ...input, externalRef: `qodo-agent:${threadId}:${toolCallId}`.slice(0, 160) };
-        }
-        try {
-          const output = unwrap(await definition.run(input, { ...ctx, toolCallId }));
-          const text = serialise(output);
-          // Every call is logged — name, time, size, and the error the model saw —
-          // so a tool that fails in production is visible, not guessed at.
-          // qodo_get forwards the route's own HTTP status: a 4xx/5xx is a failure (and 401/403 a refusal), not data.
-          const status = typeof output === 'object' && output && Number.isInteger(output.httpStatus) ? output.httpStatus : 200;
-          const failed = (typeof output === 'object' && output && (output.error || output.isError)) || status >= 400;
-          const line = { tool: definition.name, user: ctx.user?.id, ms: Date.now() - started, chars: text.length, args: JSON.stringify(args ?? {}).slice(0, 200) };
-          if (failed) console.warn('[agent-tool] error', JSON.stringify({ ...line, error: String(output.error?.message ?? output.error ?? 'isError').slice(0, 300) }));
-          else console.log('[agent-tool] ok', JSON.stringify(line));
-          const message = failed ? String(output.error?.message ?? output.error ?? '') : '';
-          onCall?.({ name: definition.name, args: input, ok: !failed, ms: Date.now() - started, status, refused: status === 401 || status === 403 || REFUSAL.test(message) });
-          if (failed && FALLBACKS[definition.name] && typeof output === 'object') return serialise({ ...output, next: FALLBACKS[definition.name] });
-          return text;
-        } catch (error) {
-          console.warn('[agent-tool] threw', JSON.stringify({ tool: definition.name, user: ctx.user?.id, ms: Date.now() - started, args: JSON.stringify(args ?? {}).slice(0, 200), error: String(error?.message ?? error).slice(0, 300) }));
-          onCall?.({ name: definition.name, args: input, ok: false, ms: Date.now() - started, error: error?.message, refused: REFUSAL.test(String(error?.message ?? '')) });
-          return serialise({ error: error?.message || 'tool_failed', ...(FALLBACKS[definition.name] ? { next: FALLBACKS[definition.name] } : {}) });
-        }
-      },
+      (args, runConfig) =>
+        runToolCall(definition, args, ctx, {
+          threadId: runConfig?.configurable?.thread_id ?? 'none',
+          toolCallId: runConfig?.toolCall?.id,
+          onCall,
+        }),
       {
         name: definition.name,
         description: String(definition.description || definition.title || definition.name).slice(0, 1024),

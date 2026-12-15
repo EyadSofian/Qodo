@@ -3,8 +3,8 @@
  * AGENT_LITE_MODEL takes over — make a task, remind me, message a colleague,
  * "what's late on me", answer the morning check-in — asked in Egyptian Arabic
  * through the real chat handler (routing included) and the real model, against
- * a small invented team. Nothing is executed: write actions stop at the
- * «موافق» step, and the check reads what the agent was about to do.
+ * a small invented team. Writes land only in that team's throwaway store (chat
+ * has no «موافق» step: actions run at once), and the check reads what ran.
  *
  * A question passes when the turn took the expected path (quick / lite), the
  * expected tool ran or was proposed with the right arguments (who, when), and

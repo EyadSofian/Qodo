@@ -16,6 +16,7 @@ import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
 import { createTelegram, setTelegram, telegramConfig } from './telegram.js';
 import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
+import { createAgentToolsRouter } from './routes/agentTools.js';
 import { chatWatchHost } from './agent/groupWatch.js';
 import { startDailyCheckins } from './agent/checkins.js';
 import { createAppBridgeRouter } from './routes/appBridge.js';
@@ -117,6 +118,10 @@ app.use((_req, res, next) => {
 // Outside agents (Nod) authenticate with a bearer token, not a session cookie,
 // so this is mounted before the cookie and HR-workspace guards.
 app.use('/api/mcp', mcpRoutes);
+// Mosaed's tools for its brain on Wakeelk (MOSAED_BACKEND=wakeelk): run here, as the
+// employee named by the per-turn credential Wakeelk forwards (server/agent/wakeelk/credential.js).
+let chatModule = null; // set once the chat module exists, below
+app.use('/api/agent-tools', createAgentToolsRouter({ getChat: () => chatModule }));
 // Public: redirects only to media URLs the MCP already returned (mcpShortMedia.js).
 app.get('/api/m/:id', shortMediaRedirect);
 
@@ -175,6 +180,7 @@ app.use('/api/mcp-keys', mcpKeyRoutes);
 // adapters/qodo.js. Like Projects, it needs DATABASE_URL and answers 503
 // without one. See docs/QODO_CHAT.md.
 const chat = createChatModule({ adapter: createQodoAdapter() });
+chatModule = chat;
 app.use('/api/chat', chat.router);
 // The Qodo agent (LangGraph): answers and acts across the workspace as the
 // signed-in person, with the MCP tools plus Qodo Chat. See docs/AGENT.md.
@@ -274,3 +280,6 @@ app.listen(PORT, () => {
   console.log(`[engosoft-workspace] API on :${PORT} — storage: ${store.kind}`);
   if (!fs.existsSync(DIST)) console.log('[engosoft-workspace] no dist/ yet — dev mode');
 });
+
+// The app itself, for an in-process harness (scripts/eval-mosaed.mjs): its tools read the routes over loopback.
+export { app };

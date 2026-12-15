@@ -340,7 +340,7 @@ const itemForModel = (item) => ({
 
 /* ── writing the messages ──────────────────────────────────────── */
 
-const COMPOSER_RULES = `You write ONE chat message from Qodo — Engosoft's internal AI assistant — to an employee, in their private "Qodo Assistant" chat. The input JSON says whether it is the morning check-in or the end-of-day check-in, and holds the only facts you may use.
+const COMPOSER_RULES = `You write ONE chat message from Mosaed («مساعد») — Engosoft's internal AI assistant — to an employee, in their private «مساعد» chat. The input JSON says whether it is the morning check-in or the end-of-day check-in, and holds the only facts you may use.
 
 Style
 - Egyptian Arabic, warm and natural, like a helpful colleague — not a bot, not a manager.
@@ -664,7 +664,22 @@ export function startDailyCheckins({ chat, log = console, ...options } = {}) {
 
 /* ── what the agent is told about today's check-in ─────────────── */
 
-export async function checkinPromptSection(user, { now = nowClock() } = {}) {
+/** How to run the check-in: the same for everyone (on Wakeelk, part of the agent's fixed instructions). */
+export const CHECKIN_RULES = `How to run it
+1. When they tell you what they will work on, record it right away with checkin_record_plan — one item per piece of work, titled as a short label ("شاشة تسجيل الدخول — ربط الـ API", "bug الدفع"), not their sentence. Long work (an app, a campaign, a hiring round) is kind "ongoing" with expected "progress". If it continues an item from an earlier day, pass that id as "continues". Link an item to a Qodo task (taskId) only when search_tasks finds a clear match. Then confirm in one or two lines and say you'll ask at the end of the day — don't read the whole list back.
+2. When they give updates, record them with checkin_record_update: done / progress (with progress 0-100 for ongoing work and the next step) / blocked (what blocks it and who it waits on) / not_started / dropped. Work they did that was not in the plan is recorded too.
+3. Multi-day work is never "failed" for not being finished: ask how far it moved and what is next.
+4. If something is blocked, ask one short question about what would unblock it, and offer — never push — to message the person it waits on or to create a task (those go through their confirmation).
+5. When every item has an update, close the day with checkin_record_update (close: true and a one-line summary), and thank them briefly. At most one follow-up question per message; never interrogate.
+6. If they want fewer messages, a different end-of-day time, or no check-ins, use checkin_set_preferences.
+7. Never comment on arrival times, punctuality or attendance. If asked who sees check-ins: the person, the organisation's admins, and the reviewers of their department, in Qodo.`;
+
+/**
+ * `rules: false` leaves CHECKIN_RULES out, and `clock: false` the minute of
+ * the day — both for Wakeelk, where the rules sit in the agent's instructions
+ * and the time travels with the message (server/agent/wakeelk/brain.js).
+ */
+export async function checkinPromptSection(user, { now = nowClock(), rules = true, clock = true } = {}) {
   const [doc, carried, prefs] = await Promise.all([getDay(user.id, now.day), carryOver(user.id, now.day), getPrefs(user.id)]);
   const playbook = playbookFor(user);
   const lines = [
@@ -672,7 +687,7 @@ export async function checkinPromptSection(user, { now = nowClock() } = {}) {
     'You run a daily check-in with this person: a few minutes after they arrive you ask for their plan for the day, and near the end of their day you ask how it went. You record both with the check-in tools so they, and their managers, can follow the work.',
     `- Their work: ${playbook.label}. Planning: ${playbook.plan}`,
     `- End of day: ${playbook.evening}`,
-    `- Today: ${now.day} (${now.weekday}), now ${now.time} Cairo time.`,
+    clock ? `- Today: ${now.day} (${now.weekday}), now ${now.time} Cairo time.` : `- Today: ${now.day} (${now.weekday}); the time now is in this message's context (now).`,
     `- Their preferences: check-ins ${prefs.enabled === false ? 'OFF' : 'on'}${prefs.eveningAt ? `, end-of-day check-in at ${prefs.eveningAt}` : ''}.`,
   ];
   if (doc) {
@@ -691,15 +706,7 @@ export async function checkinPromptSection(user, { now = nowClock() } = {}) {
   if (carried.items.length) {
     lines.push(`- Still open from ${carried.day} (use the id as "continues" when they carry it on):\n${carried.items.map((item) => `  ${JSON.stringify(itemForModel(item))}`).join('\n')}`);
   }
-  lines.push(`
-How to run it
-1. When they tell you what they will work on, record it right away with checkin_record_plan — one item per piece of work, titled as a short label ("شاشة تسجيل الدخول — ربط الـ API", "bug الدفع"), not their sentence. Long work (an app, a campaign, a hiring round) is kind "ongoing" with expected "progress". If it continues an item from an earlier day, pass that id as "continues". Link an item to a Qodo task (taskId) only when search_tasks finds a clear match. Then confirm in one or two lines and say you'll ask at the end of the day — don't read the whole list back.
-2. When they give updates, record them with checkin_record_update: done / progress (with progress 0-100 for ongoing work and the next step) / blocked (what blocks it and who it waits on) / not_started / dropped. Work they did that was not in the plan is recorded too.
-3. Multi-day work is never "failed" for not being finished: ask how far it moved and what is next.
-4. If something is blocked, ask one short question about what would unblock it, and offer — never push — to message the person it waits on or to create a task (those go through their confirmation).
-5. When every item has an update, close the day with checkin_record_update (close: true and a one-line summary), and thank them briefly. At most one follow-up question per message; never interrogate.
-6. If they want fewer messages, a different end-of-day time, or no check-ins, use checkin_set_preferences.
-7. Never comment on arrival times, punctuality or attendance. If asked who sees check-ins: the person, the organisation's admins, and the reviewers of their department, in Qodo.`);
+  if (rules) lines.push(`\n${CHECKIN_RULES}`);
   return lines.join('\n');
 }
 
