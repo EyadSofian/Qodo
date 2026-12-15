@@ -301,6 +301,7 @@ export function compose(data, { settings = {} } = {}) {
   ].filter(Boolean).join('\n');
 
   return {
+    checks: leadsChecks(data),
     text,
     pages: [
       {
@@ -311,6 +312,41 @@ export function compose(data, { settings = {} } = {}) {
       },
     ],
   };
+}
+
+/* ── cross-checks ─────────────────────────────────────────────────── */
+
+/**
+ * Each figure against the same figure read another way, before a video goes
+ * out (../reportVideo): the month's leads per day add up to the month's total,
+ * yesterday is in that list with the same count, the people's leads never pass
+ * the total (the rest are leads with no owner), and won / lost fit inside the
+ * total. A failed check stops the video; the picture still goes, with its own
+ * notes. → [{ id, ok, detail }]
+ */
+export function leadsChecks(data) {
+  const checks = [];
+  const add = (id, ok, detail) => checks.push({ id, ok: Boolean(ok), detail });
+  const from = data.from ?? monthStart(data.day);
+  const total = finite(data.monthTotals?.totalLeads);
+  add('month_read', Array.isArray(data.monthAgents) && total !== null, total !== null ? `ليدز الشهر ${count(total)}` : 'أرقام الشهر ما اتقرتش');
+  add('day_read', Array.isArray(data.dayAgents) && finite(data.dayTotals?.totalLeads) !== null, 'أرقام أمس');
+  const trend = Array.isArray(data.trend) ? data.trend.filter((point) => point?.date >= from && point?.date <= data.day) : null;
+  if (total !== null) {
+    const perDay = trend ? trend.reduce((sum, point) => sum + n0(point.leads), 0) : null;
+    add('days_add_up', perDay === total, trend ? `مجموع الأيام ${count(perDay)} مقابل الشهر ${count(total)}` : 'الليدز يوم بيوم ما اتقرتش');
+    const owned = (data.monthAgents ?? []).reduce((sum, agent) => sum + n0(agent.cleanLeads), 0);
+    add('people_within_total', owned <= total, `ليدز الموظفين ${count(owned)} من إجمالي ${count(total)} (الباقي من غير مسؤول)`);
+    const won = finite(data.monthTotals?.won) ?? 0;
+    const lost = finite(data.monthTotals?.lost) ?? 0;
+    add('outcomes_fit', won + lost <= total, `مكسوب ${count(won)} + خاسر ${count(lost)} من ${count(total)}`);
+  }
+  const dayTotal = finite(data.dayTotals?.totalLeads);
+  if (trend && dayTotal !== null) {
+    const inList = finite(trend.find((point) => point.date === data.day)?.leads) ?? 0;
+    add('day_in_month', inList === dayTotal, `أمس في قايمة الشهر ${count(inList)} مقابل أرقام أمس ${count(dayTotal)}`);
+  }
+  return checks;
 }
 
 /* ── fetching ─────────────────────────────────────────────────────── */

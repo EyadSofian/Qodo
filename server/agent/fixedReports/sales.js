@@ -222,6 +222,52 @@ const failNote = (parts, errors) => {
   return { type: 'note', tone: 'warning', text: `ما قدرتش أقرأ: ${missing.map((m) => m.label).join('، ')} — الجزء ده مش في الصورة، ومفيش رقم متخمّن مكانه.` };
 };
 
+/* ── cross-checks ─────────────────────────────────────────────────── */
+
+const near = (a, b, tolerance = 1) => finite(a) !== null && finite(b) !== null && Math.abs(a - b) <= tolerance;
+const money = (value) => (finite(value) === null ? '—' : usd(value));
+
+/**
+ * Every figure of the report checked against the same figure read another
+ * way, before a video goes out (../reportVideo): the day's collections in the
+ * month's per-day list, the per-day list adding up to the month, the courses
+ * adding up to the month, each unit's teams adding up to the unit, and the
+ * units adding up to the company. A failed check stops the video (the
+ * pictures still go, with their own notes). → [{ id, ok, detail }]
+ */
+export function salesChecks(data, fig = null) {
+  const checks = [];
+  const add = (id, ok, detail) => checks.push({ id, ok: Boolean(ok), detail });
+  const periods = data.periods ?? salesPeriods(data.day);
+  const figures = fig ?? { day: periodFigures(data.totals?.day), mtd: periodFigures(data.totals?.mtd) };
+  add('month_read', figures.mtd, figures.mtd ? `تحصيل الشهر ${money(figures.mtd.revenue)}` : 'أرقام الشهر ما اتقرتش');
+  add('day_read', figures.day, figures.day ? `تحصيل اليوم ${money(figures.day.revenue)}` : 'أرقام اليوم ما اتقرتش');
+  const rows = Array.isArray(data.byDay?.mtd) ? data.byDay.mtd : null;
+  if (figures.mtd) {
+    const sum = rows ? rows.filter((row) => row?.date >= periods.mtd.from && row?.date <= periods.mtd.to).reduce((total, row) => total + (finite(row?.revenue) ?? 0), 0) : null;
+    add('days_add_up', near(sum, figures.mtd.revenue), rows ? `مجموع الأيام ${money(sum)} مقابل الشهر ${money(figures.mtd.revenue)}` : 'التحصيل يوم بيوم ما اتقراش');
+    if (figures.day && rows) {
+      const ofDay = rows.filter((row) => row?.date === data.day).reduce((total, row) => total + (finite(row?.revenue) ?? 0), 0);
+      add('day_in_month', near(ofDay, figures.day.revenue), `اليوم في قايمة الشهر ${money(ofDay)} مقابل أرقام اليوم ${money(figures.day.revenue)}`);
+    }
+    if (Array.isArray(data.courses)) {
+      const courses = data.courses.reduce((total, course) => total + (finite(course?.revenue) ?? 0), 0);
+      add('courses_add_up', near(courses, figures.mtd.revenue), `مجموع الدورات ${money(courses)} مقابل الشهر ${money(figures.mtd.revenue)}`);
+    } else add('courses_add_up', false, 'تحصيل الدورات ما اتقراش');
+  }
+  const units = data.targetUnits;
+  if (units && Array.isArray(units.units)) {
+    for (const unit of units.units) {
+      const teams = (unit.leaders ?? []).reduce((total, team) => total + (finite(team?.paidRevenue) ?? 0), 0);
+      add(`unit_${unit.key}`, near(teams, unit.paidRevenue), `${unit.nameAr || unit.key}: مجموع الفرق ${money(teams)} مقابل الوحدة ${money(unit.paidRevenue)}`);
+    }
+    const loose = [...(units.standalone ?? []), ...(units.unassigned ?? [])].reduce((total, person) => total + (finite(person?.paidRevenue) ?? 0), 0);
+    const company = units.units.reduce((total, unit) => total + (finite(unit?.paidRevenue) ?? 0), 0) + loose;
+    add('units_add_up', near(company, units.paidRevenue), `مجموع الوحدات ${money(company)} مقابل الشركة ${money(units.paidRevenue)}`);
+  } else add('units_add_up', false, 'التارجت والوحدات ما اتقروش');
+  return checks;
+}
+
 /* ── compose ──────────────────────────────────────────────────────── */
 
 /**
@@ -443,7 +489,7 @@ export function compose(data, { top = 5 } = {}) {
   const lastLine = summary1.find((line) => line.startsWith('قراءتي'));
   if (lastLine) text.push(lastLine);
 
-  return { text: text.join('\n'), pages: [page1, page2] };
+  return { text: text.join('\n'), pages: [page1, page2], checks: salesChecks(data, fig) };
 }
 
 /* ── build ────────────────────────────────────────────────────────── */

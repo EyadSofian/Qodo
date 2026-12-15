@@ -106,7 +106,7 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   definitions.push(...reminderTools());
   definitions.push(...scheduleTools());
   definitions.push(...reportFileTools());
-  definitions.push(...fixedReportTools());
+  definitions.push(...fixedReportTools({ chat }));
   definitions.push(...peopleTools());
   definitions.push(...nameTools());
   definitions.push(...telegramTools());

@@ -168,23 +168,31 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     const bytes = file.bytes ?? Buffer.from(String(file.data || ''), 'base64');
     if (!bytes?.length) return;
     const photo = file.mime === 'image/png';
+    const video = file.mime === 'video/mp4';
+    const field = photo ? 'photo' : video ? 'video' : 'document';
+    const method = photo ? 'sendPhoto' : video ? 'sendVideo' : 'sendDocument';
     const build = (html) => {
       const form = new FormData();
       form.set('chat_id', String(chatId));
-      form.set(photo ? 'photo' : 'document', new Blob([bytes], { type: file.mime || 'application/octet-stream' }), file.name || (photo ? 'report.png' : 'report.pdf'));
+      form.set(field, new Blob([bytes], { type: file.mime || 'application/octet-stream' }), file.name || (photo ? 'report.png' : video ? 'report.mp4' : 'report.pdf'));
+      if (video) {
+        form.set('supports_streaming', 'true');
+        form.set('width', '1080');
+        form.set('height', '1920');
+      }
       if (caption) {
         form.set('caption', html ? toTelegramHtml(caption) : caption.replace(/\*\*/g, ''));
         if (html) form.set('parse_mode', 'HTML');
-        if (photo) form.set('show_caption_above_media', 'true');
+        if (photo || video) form.set('show_caption_above_media', 'true');
       }
       if (extra.reply_markup) form.set('reply_markup', JSON.stringify(extra.reply_markup));
       return form;
     };
     try {
-      await call(photo ? 'sendPhoto' : 'sendDocument', build(true), { form: true });
+      await call(method, build(true), { form: true });
     } catch (error) {
       if (!caption || error.code !== 400) throw error;
-      await call(photo ? 'sendPhoto' : 'sendDocument', build(false), { form: true });
+      await call(method, build(false), { form: true });
     }
   }
 
@@ -203,6 +211,18 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     const keyboard = out?.pendingAction
       ? { reply_markup: { inline_keyboard: [[{ text: 'موافق ✅', callback_data: APPROVE }, { text: 'إلغاء', callback_data: REFUSE }]] } }
       : {};
+    // A report video: the words as its caption, one message — when they fit.
+    const files = out?.files ?? [];
+    const video = !card && files.find((file) => file.mime === 'video/mp4');
+    if (video && text && text.replace(/\*\*/g, '').length <= MAX_CAPTION) {
+      try {
+        await sendFile(chatId, video, { caption: text, extra: keyboard });
+        for (const file of files.filter((item) => item !== video).slice(0, 2)) await sendFile(chatId, file).catch((error) => log.warn('[telegram] file not sent —', error?.message));
+        return;
+      } catch (error) {
+        log.warn('[telegram] video not sent —', error?.message);
+      }
+    }
     const image = { bytes: card, mime: 'image/png', name: 'mosaed.png' };
     // One message, as in the app: the words above the cards — when they fit a caption.
     const oneBubble = card && text && text.replace(/\*\*/g, '').length <= MAX_CAPTION;
