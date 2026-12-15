@@ -39,7 +39,11 @@ const serial = (work) => {
   return run;
 };
 
-async function render({ html, fps = 30, scale = 1.5, crf = 24 }) {
+/** Thrown when the caller hung up: the rest of the video is not worth drawing. */
+const gone = () => Object.assign(new Error('the caller is gone'), { status: 499 });
+
+async function render({ html, fps = 30, scale = 1.5, crf = 24 }, isGone = () => false) {
+  if (isGone()) throw gone();
   const rate = Math.min(Math.max(Math.round(Number(fps) || 30), 12), 30);
   const page = await (await getBrowser()).newPage({ viewport: { width: 720, height: 1280 }, deviceScaleFactor: Math.min(Math.max(Number(scale) || 1.5, 1), 2) });
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'render-'));
@@ -60,8 +64,13 @@ async function render({ html, fps = 30, scale = 1.5, crf = 24 }) {
     const frames = Math.round(total * rate);
     const started = Date.now();
     for (let i = 0; i < frames; i += 1) {
+      // A caller that gave up (or a Qodo that restarted) does not keep the queue busy.
+      if (i % 60 === 0 && isGone()) {
+        ffmpeg.kill('SIGKILL');
+        throw gone();
+      }
       await page.evaluate((time) => window.render(time), i / rate);
-      const shot = await page.screenshot({ type: 'jpeg', quality: 90 });
+      const shot = await page.screenshot({ type: 'jpeg', quality: 85 });
       if (!ffmpeg.stdin.write(shot)) await new Promise((resolve) => ffmpeg.stdin.once('drain', resolve));
     }
     ffmpeg.stdin.end();
@@ -110,9 +119,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   try {
-    const bytes = await serial(() => render(body));
+    let closed = false;
+    res.on('close', () => {
+      if (!res.writableFinished) closed = true;
+    });
+    const bytes = await serial(() => render(body, () => closed));
     res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': bytes.length }).end(bytes);
   } catch (error) {
+    if (error?.status === 499) {
+      console.log('[render] dropped — the caller is gone');
+      return;
+    }
     console.error('[render] failed —', error?.message);
     res.writeHead(error?.status ?? 500, { 'content-type': 'text/plain' }).end(String(error?.message || 'render failed'));
   }
