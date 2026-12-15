@@ -47,6 +47,9 @@ const MAX_ACTIVE_REPORTS = 10;
 const LATE_MS = 10 * 60_000;
 /** Missed by more than this (server down) and the occurrence is skipped. */
 const STALE_MS = 6 * 60 * 60_000;
+/** A set report whose source did not answer: tried again this often, this many times. */
+const HOLD_RETRY_MS = 20 * 60_000;
+const HOLD_TRIES = 3;
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const EVERY = new Set(['once', 'day', 'workdays', 'week', 'month']);
@@ -360,8 +363,9 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
       for (const email of emails) {
         const watcher = await findOne('users', (candidate) => String(candidate.email || '').toLowerCase() === email);
         if (!watcher) continue;
-        const why = out.failed?.length ? `أرقام ما اتطابقتش:\n${lines}` : `الفيديو ما اتعملش: ${out.videoError}`;
-        await deliver(watcher, `⚠️ فيديو «${FIXED_REPORT_NAMES[doc.template] ?? doc.text}» لـ ${user.name} ما اتبعتش — اتبعتت الصور بداله.\n${why}`, { schedule: doc.id }).catch(() => {});
+        const why = out.held ? `مصدر البيانات ما ردّش:\n${lines}` : out.failed?.length ? `أرقام ما اتطابقتش:\n${lines}` : `الفيديو ما اتعملش: ${out.videoError}`;
+        const what = out.held ? 'اتأجل — ما اتبعتش حاجة لسه' : 'ما اتبعتش — اتبعتت الصور بداله';
+        await deliver(watcher, `⚠️ فيديو «${FIXED_REPORT_NAMES[doc.template] ?? doc.text}» لـ ${user.name} ${what}.\n${why}`, { schedule: doc.id }).catch(() => {});
       }
     });
 
@@ -418,6 +422,14 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
         }
         if (doc.kind === 'report' && doc.template) {
           const out = await runFixed(user, doc, now);
+          if (out?.held) {
+            // A source did not answer: send nothing now, try again in 20 minutes (three times), and say so to whoever looks after the reports.
+            const tries = (doc.heldFor === doc.nextAt ? doc.heldTries ?? 0 : 0) + 1;
+            const retry = tries <= HOLD_TRIES ? new Date(now.getTime() + HOLD_RETRY_MS) : null;
+            await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'held', heldFor: retry ? retry.toISOString() : null, heldTries: retry ? tries : 0, ...(retry ? { nextAt: retry.toISOString(), nextLocal: localOf(retry) } : {}) });
+            await alertFailedChecks(doc, user, { ...out, failed: [...(out.failed ?? []), { id: 'retry', detail: retry ? `هحاول تاني ${localOf(retry).slice(11)} (محاولة ${tries} من ${HOLD_TRIES})` : 'وقفت المحاولات النهارده — التقرير ما اتبعتش' }] }).catch(() => {});
+            continue;
+          }
           const head = `${out?.video ? '🎬' : '📊'} ${FIXED_REPORT_NAMES[doc.template] ?? doc.text}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
           await deliver(user, [head, String(out?.text || '').trim()].filter(Boolean).join('\n\n'), { schedule: doc.id }, out?.files ?? []);
           if (out && out.video === false) await alertFailedChecks(doc, user, out).catch(() => {});
