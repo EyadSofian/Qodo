@@ -395,7 +395,9 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
         await alertFailedChecks(doc, user, { ...out, failed: [...(out.failed ?? []), { id: 'retry', detail: retry ? `هحاول تاني ${localOf(retry).slice(11)} (محاولة ${tries} من ${HOLD_TRIES})` : 'وقفت المحاولات النهارده — التقرير ما اتبعتش' }] }).catch(() => {});
         return false;
       }
-      const head = `${out?.video ? '🎬' : '📊'} ${FIXED_REPORT_NAMES[doc.template] ?? doc.text}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
+      // A video is not «(صورتين)»: the name without the picture count.
+      const name = String(FIXED_REPORT_NAMES[doc.template] ?? doc.text).replace(out?.video ? /\s*\([^)]*صور[^)]*\)\s*$/ : /$^/, '');
+      const head = `${out?.video ? '🎬' : '📊'} ${name}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
       await deliver(user, [head, String(out?.text || '').trim()].filter(Boolean).join('\n\n'), { schedule: doc.id }, out?.files ?? []);
       if (out && out.video === false) await alertFailedChecks(doc, user, out).catch(() => {});
       await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'sent', runs: (doc.runs ?? 0) + 1 });
