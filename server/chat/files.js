@@ -21,7 +21,8 @@ import { publicFile } from './serialize.js';
 import { isUuid } from './service.js';
 
 const S = 'qodo_chat';
-const INLINE = new Set([...INLINE_IMAGE_TYPES, 'application/pdf']);
+// Report videos (server/agent/reportVideo) play in the chat, so MP4 is shown inline too.
+const INLINE = new Set([...INLINE_IMAGE_TYPES, 'application/pdf', 'video/mp4']);
 const DRAFT_TTL_HOURS = 24;
 const MAX_DRAFTS = 20;
 
@@ -63,6 +64,8 @@ function sniffMatches(type, bytes) {
       return starts(0x52, 0x49, 0x46, 0x46) && head.subarray(8, 12).toString('latin1') === 'WEBP';
     case 'application/pdf':
       return starts(0x25, 0x50, 0x44, 0x46);
+    case 'video/mp4':
+      return head.subarray(4, 8).toString('latin1') === 'ftyp';
     default:
       return true;
   }
@@ -145,12 +148,40 @@ export function createFileService({ db, service }) {
   return { upload, download, removeDraft, sweepDrafts };
 }
 
-/** Writes stored bytes under headers that are safe for any of them. */
-export function sendFile(res, file, bytes, { download = false } = {}) {
+/**
+ * Writes stored bytes under headers that are safe for any of them. `range`
+ * (the request's Range header) answers one byte range with 206 — the iPhone
+ * plays a video only when it can fetch it in ranges.
+ */
+export function sendFile(res, file, bytes, { download = false, range = null } = {}) {
   const inline = !download && INLINE.has(file.mime);
+  const match = inline && file.mime.startsWith('video/') ? /^bytes=(\d*)-(\d*)$/.exec(String(range || '').trim()) : null;
+  if (match && (match[1] || match[2])) {
+    const size = bytes.length;
+    let start = match[1] ? Number(match[1]) : size - Number(match[2]);
+    let end = match[1] && match[2] ? Number(match[2]) : size - 1;
+    start = Math.max(0, start);
+    end = Math.min(end, size - 1);
+    if (start > end || start >= size) {
+      res.status(416).set({ 'Content-Range': `bytes */${size}` }).end();
+      return;
+    }
+    res.status(206).set({
+      'Content-Type': file.mime,
+      'Content-Length': String(end - start + 1),
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=600',
+    });
+    res.send(bytes.subarray(start, end + 1));
+    return;
+  }
   res.set({
     'Content-Type': inline ? file.mime : 'application/octet-stream',
     'Content-Length': String(bytes.length),
+    ...(inline && file.mime.startsWith('video/') ? { 'Accept-Ranges': 'bytes' } : {}),
     'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
     'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
     'X-Content-Type-Options': 'nosniff',

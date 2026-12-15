@@ -221,7 +221,7 @@ export function filesToWire(files = []) {
   return files.map((file) => ({ name: file.name, mime: file.mime, data: Buffer.from(file.bytes).toString('base64') }));
 }
 
-const WIRE_TYPES = new Set(['image/png', 'application/pdf']);
+const WIRE_TYPES = new Set(['image/png', 'application/pdf', 'video/mp4']);
 export function filesFromWire(files) {
   return (Array.isArray(files) ? files : [])
     .slice(0, 3)

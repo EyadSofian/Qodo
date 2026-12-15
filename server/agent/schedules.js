@@ -344,8 +344,25 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
   const runFixed =
     deps.runFixed ??
     (async (user, doc, now) => {
-      const { runFixedReport } = await import('./fixedReports/index.js');
+      const { runFixedReport, runFixedReportVideo } = await import('./fixedReports/index.js');
+      const { wantsVideo } = await import('./reportVideo/render.js');
+      // REPORT_VIDEOS=sales,leads: those go as a video, when every figure checks out.
+      if (wantsVideo(doc.template)) return runFixedReportVideo(doc.template, { user, now, chat });
       return runFixedReport(doc.template, { user, now, chat });
+    });
+  // A video that fell back to pictures because a figure did not check out: whoever looks after the reports hears why.
+  const alertFailedChecks =
+    deps.alertFailedChecks ??
+    (async (doc, user, out) => {
+      const emails = String(process.env.REPORT_ALERT_EMAILS || '').split(/[\s,]+/).map((email) => email.trim().toLowerCase()).filter(Boolean);
+      const lines = (out.failed ?? []).map((check) => `• ${check.detail}`).join('\n');
+      log.warn(`[schedules] ${doc.template} video held back for ${user.id} — ${(out.failed ?? []).map((check) => check.id).join(', ') || out.videoError}`);
+      for (const email of emails) {
+        const watcher = await findOne('users', (candidate) => String(candidate.email || '').toLowerCase() === email);
+        if (!watcher) continue;
+        const why = out.failed?.length ? `أرقام ما اتطابقتش:\n${lines}` : `الفيديو ما اتعملش: ${out.videoError}`;
+        await deliver(watcher, `⚠️ فيديو «${FIXED_REPORT_NAMES[doc.template] ?? doc.text}» لـ ${user.name} ما اتبعتش — اتبعتت الصور بداله.\n${why}`, { schedule: doc.id }).catch(() => {});
+      }
     });
 
   async function advance(doc, now) {
@@ -401,8 +418,9 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
         }
         if (doc.kind === 'report' && doc.template) {
           const out = await runFixed(user, doc, now);
-          const head = `📊 ${FIXED_REPORT_NAMES[doc.template] ?? doc.text}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
+          const head = `${out?.video ? '🎬' : '📊'} ${FIXED_REPORT_NAMES[doc.template] ?? doc.text}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
           await deliver(user, [head, String(out?.text || '').trim()].filter(Boolean).join('\n\n'), { schedule: doc.id }, out?.files ?? []);
+          if (out && out.video === false) await alertFailedChecks(doc, user, out).catch(() => {});
         } else if (doc.kind === 'report') {
           if (!run) throw new Error('report runner unavailable');
           const out = await run(user, reportPrompt(doc, { late, due: dueLocal }), doc);

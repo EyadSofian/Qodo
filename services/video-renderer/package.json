@@ -1,0 +1,10 @@
+{
+  "name": "qodo-video-renderer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Turns a report video page (window.render(t)) into an MP4: Chromium frames piped into ffmpeg. Private to Railway.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "playwright-core": "1.63.0" }
+}

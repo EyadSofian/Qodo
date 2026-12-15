@@ -198,11 +198,11 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
   );
   router.get('/files/:fileId', handle(async (req, res) => {
     const { file, bytes } = await files.download(me(req), req.params.fileId);
-    if (req.get('if-none-match') === `"${file.sha256}"`) {
+    if (!req.get('range') && req.get('if-none-match') === `"${file.sha256}"`) {
       res.status(304).end();
       return undefined;
     }
-    sendFile(res, file, bytes, { download: req.query.download === '1' });
+    sendFile(res, file, bytes, { download: req.query.download === '1', range: req.get('range') });
     return undefined;
   }));
   router.delete('/files/:fileId', handle((req) => files.removeDraft(me(req), req.params.fileId)));

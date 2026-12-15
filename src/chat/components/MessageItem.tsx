@@ -97,9 +97,22 @@ function FileList({ files, mine }: { files: ChatFile[]; mine: boolean }) {
   const { t } = useChatContext();
   const [preview, setPreview] = useState<ChatFile | null>(null);
   const images = files.filter((file) => ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.mime));
-  const others = files.filter((file) => !images.includes(file));
+  // Report videos from Mosaed (vertical MP4): played in place.
+  const videos = files.filter((file) => file.mime === 'video/mp4');
+  const others = files.filter((file) => !images.includes(file) && !videos.includes(file));
   return (
     <div className="mt-1 space-y-1.5">
+      {videos.map((file) => (
+        <video
+          key={file.id}
+          src={fileUrl(file.id)}
+          controls
+          playsInline
+          preload="metadata"
+          aria-label={file.name}
+          className="block max-h-[70dvh] w-full max-w-[320px] rounded-xl bg-black"
+        />
+      ))}
       {images.length > 0 && (
         <div className={cx('grid gap-1', images.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
           {images.map((file) => (
