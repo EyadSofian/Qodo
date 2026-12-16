@@ -75,8 +75,9 @@ const fileName = (title, index, total) => {
 };
 
 /**
- * One template's figures for `user`: → { template, text, pages, checks }.
- * `checks` are the template's own cross-checks (sales, leads); none for the others.
+ * One template's figures for `user`: → { template, text, pages, checks, story? }.
+ * `checks` are the template's own cross-checks (sales, leads, marketing); none for the others.
+ * `story` (marketing): the video told scene by scene, in the reference's design, from the same figures.
  */
 export async function buildFixedReport(id, { user, now = new Date(), day = null, app, chat, deps = {} } = {}) {
   const template = fixedReport(id);
@@ -84,7 +85,7 @@ export async function buildFixedReport(id, { user, now = new Date(), day = null,
   const call = deps.call ?? (await toolCaller(user, { app, chat }));
   const settings = deps.settings ?? (await reportSettings().catch(() => ({})));
   const built = await template.build({ call, user, now, day: DAY.test(String(day || '')) ? day : null, settings });
-  return { template, text: String(built.text || '').trim(), pages: (built.pages ?? []).map((page) => cleanReport(page)), checks: Array.isArray(built.checks) ? built.checks : [] };
+  return { template, text: String(built.text || '').trim(), pages: (built.pages ?? []).map((page) => cleanReport(page)), checks: Array.isArray(built.checks) ? built.checks : [], ...(built.story ? { story: built.story } : {}) };
 }
 
 /**
@@ -163,6 +164,7 @@ export async function runFixedReportVideo(id, { user, now = new Date(), day = nu
     day: reportDay || now.toISOString().slice(0, 10),
     slot: Math.max(FIXED_REPORT_IDS.indexOf(id), 0),
     footer: `${name} · مساعد`,
+    story: built.story ?? null,
   });
   try {
     const bytes = await (deps.renderVideo ?? renderVideo)(page.html);
