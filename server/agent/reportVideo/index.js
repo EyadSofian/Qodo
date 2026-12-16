@@ -70,8 +70,8 @@ export function lookFor(seed, theme = null, { day = seed, slot = 0 } = {}) {
 /* ── text ─────────────────────────────────────────────────────────── */
 
 const esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-/** Figures and Latin names sit left-to-right inside Arabic: «$3,188», «22.8%», «PMP». */
-const LTR = /([$€£]?[+-]?\d[\d,]*(?:\.\d+)?(?:\s?[%×])?|[A-Za-z][A-Za-z0-9 .&'’-]*[A-Za-z0-9]|[A-Za-z])/;
+/** Figures, times and Latin names sit left-to-right inside Arabic: «$3,188», «22.8%», «09:03», «PMP». */
+const LTR = /(\d{1,2}:\d{2}|[$€£]?[+-]?\d[\d,]*(?:\.\d+)?(?:\s?[%×])?|[A-Za-z][A-Za-z0-9 .&'’-]*[A-Za-z0-9]|[A-Za-z])/;
 const t = (value) =>
   String(value ?? '')
     .split(LTR)
@@ -247,6 +247,125 @@ function pageScenes(page, look, { index, total }) {
   return { scenes, basis, index };
 }
 
+/* ── story scenes (a report that tells itself scene by scene) ─────── */
+
+/**
+ * A report may hand over a `story` instead of being read block by block — the
+ * owner's marketing reference (2026-12-16): each scene says one thing in
+ * words, shows this period's figure big and last period's under it, and ends
+ * on a short reading; then the cases that need someone, what to do, and what
+ * to keep in mind before comparing. The figures are the report's own, already
+ * written; nothing is computed here.
+ *
+ *   compare  { kicker, title, tone, accent?, current: { value, label }, previous?: { value, label, tone? }, note: [{ text, tone?, strong? }] }
+ *   courses  { kicker, title, average?, rows: [{ label, leads, rate, rest? }], note }
+ *   tiles    { kicker, title, tiles: [{ value, label, tone }], note }
+ *   shot     { kicker, title, tone, image (https), caption, chips: [text], lines: [text] }
+ *   cards    { kicker, title?, stack?, cards: [{ title, tag?, lines, action?, tone, big?, plain? }] }   one scene per card (stack: all in one)
+ */
+const TONES = new Set(['good', 'bad', 'warn', 'info', 'muted']);
+const tone = (value, fallback = 'info') => (TONES.has(value) ? value : fallback);
+
+function noteHtml(lines, at, edge = 'info') {
+  if (!lines?.length) return '';
+  return `<div class="insight ${tone(edge)} in" data-in="${at}" data-fx="up">${lines
+    .map((line, i) => `<div class="il ${line.strong ? 'strong' : tone(line.tone, 'plain')} in" data-in="${at + 0.25 + i * 0.35}" data-fx="fade">${t(line.text)}</div>`)
+    .join('')}</div>`;
+}
+
+function compareScene(item) {
+  const main = item.accent === 'money' ? 'money' : tone(item.tone, 'good');
+  const edge = item.note?.find((line) => line.tone === 'warn' || line.tone === 'bad')?.tone ?? (main === 'bad' ? 'bad' : main === 'money' ? 'warn' : 'good');
+  const body = `
+    <div class="cmp">
+      <div class="cmp-now in" data-in=".35" data-fx="zoom"><div class="cmp-v ${main}">${counter(item.current.value, 0.45)}</div><div class="cmp-l">${t(item.current.label)}</div></div>
+      ${item.previous ? `<div class="cmp-prev in" data-in="1.3" data-fx="up"><div class="cmp-v2 ${tone(item.previous.tone, 'plain')}">${counter(item.previous.value, 1.35)}</div><div class="cmp-l">${t(item.previous.label)}</div></div>` : ''}
+    </div>
+    ${noteHtml(item.note, 2.6, edge)}`;
+  const lines = item.note?.length ?? 0;
+  return { dur: 5.6 + lines * 0.5, html: `<header class="top"><div class="kicker in" data-in="0">${t(item.kicker)}</div><h2 class="in" data-in=".1">${t(item.title)}</h2></header><div class="story">${body}</div>` };
+}
+
+function coursesScene(item) {
+  const rows = item.rows.slice(0, 9);
+  const max = Math.max(...rows.filter((row) => !row.rest).map((row) => row.leads), 1);
+  const avg = Number(item.average) || null;
+  const rateTone = (rate) => (rate === null || rate === undefined ? 'muted' : !avg ? 'plain' : rate >= avg * 1.2 ? 'good' : rate >= avg * 0.7 ? 'warn' : 'bad');
+  const barTone = (i, row) => (row.rest ? 'muted' : i < 2 ? 'good' : i < rows.length - 3 ? 'info' : 'warn');
+  const list = rows
+    .map((row, i) => `<div class="crow ${row.rest ? 'rest' : ''} in" data-in="${0.4 + i * 0.22}" data-fx="side">
+      <span class="cname">${t(row.label)}</span>
+      <div class="ctrack"><div class="cfill ${barTone(i, row)}" data-w="${Math.min((row.leads / max) * 100, 100)}" data-at="${0.55 + i * 0.22}"></div></div>
+      <span class="cleads">${counter(Number(row.leads).toLocaleString('en-US'), 0.55 + i * 0.22)}</span>
+      <span class="crate ${rateTone(row.rate)}"><bdi dir="ltr">${row.rate === null || row.rate === undefined ? '—' : `${Number(row.rate.toFixed(1))}%`}</bdi></span>
+    </div>`)
+    .join('');
+  const note = item.note?.length
+    ? `<div class="cnote in" data-in="${0.8 + rows.length * 0.22}">${item.note.map((line, i) => `<div class="${line.strong ? 'strong' : 'plain'} in" data-in="${1 + rows.length * 0.22 + i * 0.3}" data-fx="fade">${t(line.text)}</div>`).join('')}</div>`
+    : '';
+  return { dur: Math.min(6 + rows.length * 0.45, 10), html: `<header class="top"><div class="kicker in" data-in="0">${t(item.kicker)}</div><h2 class="in" data-in=".1">${t(item.title)}</h2></header><div class="story courses"><div class="clist">${list}</div>${note}</div>` };
+}
+
+/** Several short cards in one scene, one under the other («قبل ما تقارن»). */
+function stackScene(item) {
+  const cards = item.cards.slice(0, 3);
+  const html = cards
+    .map((card, i) => `<div class="scard ${tone(card.tone)} plain small in" data-in="${0.4 + i * 1.1}" data-fx="up"><div class="sc-head">${t(card.title)}</div>${(card.lines ?? []).map((line, j) => `<div class="sc-line in" data-in="${0.7 + i * 1.1 + j * 0.25}" data-fx="fade">${t(line)}</div>`).join('')}</div>`)
+    .join('');
+  return { dur: 5 + cards.length * 1.6, html: `<header class="top"><div class="kicker in" data-in="0">${t(item.kicker)}</div>${item.title ? `<h2 class="in" data-in=".1">${t(item.title)}</h2>` : ''}</header><div class="story stack3">${html}</div>` };
+}
+
+function cardScenes(item) {
+  if (item.stack) return [stackScene(item)];
+  const cards = item.cards.slice(0, 3);
+  return cards.map((card, i) => {
+    const edge = tone(card.tone);
+    const dots = cards.length > 1 ? `<div class="dots">${cards.map((_, j) => `<i class="${j === i ? `on ${edge}` : ''}"></i>`).join('')}</div>` : '';
+    const kicker = `${item.kicker}${cards.length > 1 ? ` ${card.plain ? '· ' : ''}${i + 1} من ${cards.length}` : ''}`;
+    const title = card.big || !item.title ? (card.plain || !card.big ? card.title : item.title) : item.title;
+    const head = card.big ? `<div class="sc-big">${t(card.title)}</div>` : '';
+    const tag = card.tag && !card.big ? `<div class="chip ${edge}">${t(card.tag)}</div>` : '';
+    const lines = (card.lines ?? []).map((line, j) => `<div class="sc-line ${j === 0 && card.big ? 'lead' : ''} in" data-in="${0.9 + j * 0.35}" data-fx="fade">${t(line)}</div>`).join('');
+    const foot = card.action ? `<div class="chip soft ${edge} in" data-in="${1.2 + (card.lines?.length ?? 0) * 0.35}" data-fx="zoom">${t(card.action)}</div>` : card.big && card.tag ? `<div class="chip soft ${edge} in" data-in="${1.2 + (card.lines?.length ?? 0) * 0.35}" data-fx="zoom">${t(card.tag)}</div>` : '';
+    const words = [card.title, ...(card.lines ?? [])].join(' ').length;
+    return {
+      dur: Math.min(4.2 + words / 55, 6),
+      html: `<header class="top"><div class="kicker in" data-in="0">${t(kicker)}</div><h2 class="in" data-in=".1">${t(title)}</h2></header>
+        <div class="story cards"><div class="scard ${edge} ${card.plain ? 'plain' : ''} in" data-in=".45" data-fx="zoom">${tag}${head}${lines}${foot}</div></div>${dots}`,
+    };
+  });
+}
+
+/** A 2×2 grid of figures, and a short reading under it. */
+function tilesScene(item) {
+  const tiles = item.tiles.slice(0, 4);
+  const grid = tiles.map((tile, i) => `<div class="tile in" data-in="${0.4 + i * 0.3}" data-fx="zoom"><div class="tile-v ${tone(tile.tone, 'plain')}">${counter(tile.value, 0.5 + i * 0.3)}</div><div class="cmp-l">${t(tile.label)}</div></div>`).join('');
+  return { dur: 6 + (item.note?.length ?? 0) * 0.6, html: `<header class="top"><div class="kicker in" data-in="0">${t(item.kicker)}</div><h2 class="in" data-in=".1">${t(item.title)}</h2></header><div class="story"><div class="tiles">${grid}</div>${noteHtml(item.note, 2, item.note?.some((line) => line.tone === 'bad') ? 'bad' : 'info')}</div>` };
+}
+
+/** A screen (a BiBo screenshot) with what it shows: title, figures as chips, a line or two. */
+function shotScene(item) {
+  const edge = tone(item.tone);
+  const image = item.image && /^https:\/\//.test(item.image)
+    ? `<figure class="shot ${edge} in" data-in=".35" data-fx="zoom"><img src="${esc(item.image)}" alt="">${item.caption ? `<figcaption>${t(item.caption)}</figcaption>` : ''}</figure>`
+    : `<div class="noshot in" data-in=".35" data-fx="fade">مفيش صورة شاشة للجزء ده</div>`;
+  const chips = (item.chips ?? []).map((chip, i) => `<span class="chip ${i === 0 ? edge : ''} in" data-in="${1.1 + i * 0.2}" data-fx="zoom">${t(chip)}</span>`).join('');
+  const lines = (item.lines ?? []).map((line, i) => `<div class="sc-line in" data-in="${1.6 + i * 0.35}" data-fx="fade">${t(line)}</div>`).join('');
+  return { dur: 6.5, html: `<header class="top"><div class="kicker in" data-in="0">${t(item.kicker)}</div><h2 class="in" data-in=".1">${t(item.title)}</h2></header><div class="story shots">${image}<div class="chips">${chips}</div>${lines ? `<div class="scard ${edge} plain">${lines}</div>` : ''}</div>` };
+}
+
+export function storyScenes(story) {
+  const out = [];
+  for (const item of story?.scenes ?? []) {
+    if (item.type === 'tiles') out.push(tilesScene(item));
+    else if (item.type === 'shot') out.push(shotScene(item));
+    else if (item.type === 'compare') out.push(compareScene(item));
+    else if (item.type === 'courses') out.push(coursesScene(item));
+    else if (item.type === 'cards') out.push(...cardScenes(item));
+  }
+  return out;
+}
+
 /* ── the page ─────────────────────────────────────────────────────── */
 
 let logoCache = null;
@@ -333,7 +452,56 @@ header h2{font-size:38px;font-weight:800;line-height:1.35;margin-top:8px;display
 .intro .s{color:var(--muted);font-size:25px;margin-top:16px;line-height:1.6;max-width:600px}
 .intro .chip{margin-top:38px;padding:14px 30px;border-radius:999px;font-size:28px;font-weight:800;background:color-mix(in srgb,var(--hot) 20%,transparent);color:var(--hot)}
 .outro{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:18px}
-.outro h3{font-size:42px;font-weight:800}.outro p{color:var(--muted);font-size:22px;line-height:1.7}`;
+.outro h3{font-size:42px;font-weight:800}.outro p{color:var(--muted);font-size:22px;line-height:1.7}
+header.top .kicker{font-size:22px}header.top h2{font-size:44px}
+.story{flex:1;display:flex;flex-direction:column;gap:34px;padding-top:34px}
+.cmp{display:flex;flex-direction:column;align-items:center;gap:30px;text-align:center;padding-top:20px}
+.cmp-v{font-size:132px;font-weight:800;line-height:1;font-family:'Plus Jakarta Sans','Almarai',sans-serif}
+.cmp-v2{font-size:92px;font-weight:800;line-height:1;font-family:'Plus Jakarta Sans','Almarai',sans-serif;color:var(--ink)}
+.cmp-l{color:var(--muted);font-size:25px;margin-top:12px}
+.good{color:var(--good)}.bad{color:var(--bad)}.warn{color:var(--warn)}.info{color:var(--accent)}.money{color:var(--hot)}.muted{color:var(--faint)}.plain{color:var(--ink)}
+.cmp-v2.plain{color:var(--ink)}
+.scard.good,.scard.bad,.scard.warn,.scard.info,.insight.good,.insight.bad,.insight.warn,.insight.info{color:var(--ink)}
+.insight{margin-top:auto;margin-bottom:40px;background:var(--card);border:1px solid var(--line);border-right:6px solid var(--good);border-radius:22px;padding:26px 30px;display:flex;flex-direction:column;gap:12px;font-size:25px;line-height:1.5}
+.insight.bad{border-right-color:var(--bad)}.insight.warn{border-right-color:var(--warn)}.insight.info{border-right-color:var(--accent)}
+.insight .strong{font-weight:800;font-size:28px;color:var(--ink)}
+.insight .il.muted{color:var(--muted);font-size:23px}
+.courses{gap:26px}
+.clist{display:flex;flex-direction:column;gap:22px}
+.crow.rest{font-size:22px;color:var(--muted)}
+.crow{display:grid;grid-template-columns:190px 1fr 82px 92px;align-items:center;gap:16px;font-size:26px;font-weight:800}
+.cname{font-family:'Plus Jakarta Sans','Almarai',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctrack{height:30px;border-radius:999px;background:var(--track);overflow:hidden;display:flex;justify-content:flex-start}
+.cfill{height:100%;width:0;border-radius:999px;background:var(--accent)}
+.cfill.good{background:var(--good)}.cfill.warn{background:var(--warn)}.cfill.bad{background:var(--bad)}.cfill.info{background:var(--accent)}.cfill.muted{background:var(--faint)}
+.cleads{text-align:left;font-family:'Plus Jakarta Sans',sans-serif}
+.crate{text-align:left;font-size:23px;font-family:'Plus Jakarta Sans',sans-serif}
+.cnote{margin-top:18px;display:flex;flex-direction:column;gap:10px;font-size:24px;line-height:1.5}.cnote .strong{font-weight:800;font-size:27px}.cnote .plain{color:var(--muted)}
+.cards{justify-content:center;padding-bottom:120px}
+.scard{background:var(--card);border:1px solid var(--line);border-right:7px solid var(--accent);border-radius:26px;padding:34px 34px;display:flex;flex-direction:column;align-items:flex-start;gap:16px}
+.scard.good{border-right-color:var(--good)}.scard.bad{border-right-color:var(--bad)}.scard.warn{border-right-color:var(--warn)}
+.scard.plain{border-right-width:6px}
+.sc-big{font-size:42px;font-weight:800;line-height:1.35}
+.sc-line{font-size:29px;line-height:1.55;font-weight:700}.sc-line.lead{color:var(--muted);font-size:31px}
+.scard.plain .sc-line{font-size:27px;font-weight:700}.scard.plain .sc-line+.sc-line{color:var(--muted);font-weight:400}
+.chip{display:inline-block;padding:10px 26px;border-radius:999px;font-size:26px;font-weight:800;background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent)}
+.chip.good{background:color-mix(in srgb,var(--good) 20%,transparent);color:var(--good)}.chip.bad{background:color-mix(in srgb,var(--bad) 20%,transparent);color:var(--bad)}.chip.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.chip.soft{font-size:23px;padding:8px 22px;margin-top:6px}
+.dots{position:absolute;bottom:92px;left:0;right:0;display:flex;justify-content:center;gap:12px}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--track)}.dots i.on{background:var(--accent)}.dots i.on.bad{background:var(--bad)}.dots i.on.warn{background:var(--warn)}.dots i.on.good{background:var(--good)}
+.stack3{justify-content:center;gap:22px;padding-bottom:110px}
+.scard.small{padding:24px 28px;gap:8px}.scard.small .sc-head{font-size:28px;font-weight:800;margin-bottom:4px}.scard.small .sc-line{font-size:22px;font-weight:400;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:28px 22px;text-align:center}
+.tile-v{font-size:68px;font-weight:800;line-height:1.05;font-family:'Plus Jakarta Sans','Almarai',sans-serif}
+.shots{gap:22px;padding-top:26px}
+.shot{position:relative;margin:0;border-radius:22px;overflow:hidden;border:3px solid var(--good);background:#000;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.shot.bad{border-color:var(--bad)}.shot.warn{border-color:var(--warn)}.shot.info{border-color:var(--accent)}
+.shot img{display:block;width:100%;height:352px;object-fit:cover;object-position:top}
+.shot figcaption{position:absolute;bottom:0;left:0;right:0;padding:10px 16px;font-size:19px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75));direction:rtl}
+.noshot{height:140px;border-radius:22px;border:2px dashed var(--line);display:grid;place-items:center;color:var(--faint);font-size:22px}
+.chips{display:flex;flex-wrap:wrap;gap:10px}.chips .chip{font-size:22px;padding:8px 20px}
+.intro .line{margin-top:30px;color:var(--ink);font-size:25px;font-weight:700}`;
 }
 
 /**
@@ -341,9 +509,18 @@ header h2{font-size:38px;font-weight:800;line-height:1.35;margin-top:8px;display
  * options: { name, subtitle, headline, seed, theme, generatedAt }
  * → { html, total, look, sceneCount }
  */
-export function videoHtml(pages, { name = '', subtitle = '', headline = '', seed = 'report', day = null, slot = 0, theme = null, footer = '' } = {}) {
+export function videoHtml(pages, { name = '', subtitle = '', headline = '', seed = 'report', day = null, slot = 0, theme = null, footer = '', story = null } = {}) {
   const look = lookFor(seed, theme, { day: day ?? seed, slot });
   const list = [];
+  if (story?.scenes?.length) {
+    const intro = story.intro ?? {};
+    list.push({
+      dur: 5,
+      html: `<div class="intro"><img class="in" data-in="0" data-fx="zoom" src="${logo(look.theme)}" alt=""><h1 class="in" data-in=".4">${t(intro.title || name)}</h1>${intro.subtitle ? `<div class="s in" data-in=".7">${t(intro.subtitle)}</div>` : ''}${intro.chip ? `<div class="chip warn in" data-in="1.1" data-fx="zoom" style="margin-top:34px">${t(intro.chip)}</div>` : ''}${intro.line ? `<div class="line in" data-in="1.6">${t(intro.line)}</div>` : ''}</div>`,
+    });
+    list.push(...storyScenes(story));
+    return assemble(list, look, story.footer || footer || name);
+  }
   list.push({
     dur: 4.5,
     html: `<div class="intro"><img class="in" data-in="0" data-fx="zoom" src="${logo(look.theme)}" alt=""><div class="k in" data-in=".3">مساعد · Engosoft</div><h1 class="in" data-in=".5">${t(name || pages[0]?.title || 'تقرير')}</h1>${subtitle ? `<div class="s in" data-in=".75">${t(subtitle)}</div>` : ''}${headline ? `<div class="chip in" data-in="1.2" data-fx="zoom">${t(headline)}</div>` : ''}</div>`,
@@ -358,6 +535,11 @@ export function videoHtml(pages, { name = '', subtitle = '', headline = '', seed
     dur: Math.min(5 + basis.length * 1.5, 10),
     html: `<div class="outro"><h3 class="in" data-in="0">قبل ما تقرا الأرقام</h3>${basis.slice(0, 4).map((line, i) => `<p class="in" data-in="${0.4 + i * 0.4}">${t(line)}</p>`).join('')}</div>`,
   });
+  return assemble(list, look, footer || name);
+}
+
+/** Scenes → the page, with its clock. */
+function assemble(list, look, footer) {
   let start = 0;
   const sections = list.map((item) => {
     const html = `<section data-start="${start}" data-dur="${item.dur}">${item.html}</section>`;
@@ -369,7 +551,7 @@ export function videoHtml(pages, { name = '', subtitle = '', headline = '', seed
 <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=block" rel="stylesheet">
 <style>${styles(look.theme)}</style></head>
 <body data-total="${total}"><div id="stage"><div id="deco"></div><div id="progress"></div>${sections.join('')}
-<div id="foot"><span>${t(footer || name)}</span><img src="${logo(look.theme)}" alt=""></div></div>
+<div id="foot"><span>${t(footer)}</span><img src="${logo(look.theme)}" alt=""></div></div>
 <script>${RUNTIME}</script></body></html>`;
   return { html, total, look: { theme: look.theme.name, motion: look.motion, stats: look.stats, progress: look.progress, bars: look.bars }, sceneCount: list.length };
 }

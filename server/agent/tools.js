@@ -32,6 +32,7 @@ import { reminderTools } from './reminders.js';
 import { scheduleTools } from './schedules.js';
 import { reportFileTools } from './reportFile.js';
 import { fixedReportTools } from './fixedReports/index.js';
+import { workVideoTools } from './biboVideo.js';
 import { peopleTools } from './people.js';
 import { annotateToolOutput, nameDirectory, nameTools } from './names.js';
 import { telegramTools } from '../telegram.js';
@@ -107,6 +108,8 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   definitions.push(...scheduleTools());
   definitions.push(...reportFileTools());
   definitions.push(...fixedReportTools({ chat }));
+  // BiBo is the owner's alone: so is the video of someone's day.
+  if (user.role === 'admin') definitions.push(...workVideoTools({ chat }));
   definitions.push(...peopleTools());
   definitions.push(...nameTools());
   definitions.push(...telegramTools());

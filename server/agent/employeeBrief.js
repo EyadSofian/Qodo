@@ -412,7 +412,9 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
     ['**الحضور والإجازات:**', ...hrHalf.lines, ...(manager ? [`• المدير المباشر: ${manager}`] : [])].join('\n'),
     salary ? ['**المرتب:**', ...salary.lines].join('\n') : '',
   ].filter(Boolean).join('\n\n');
-  return { text: textOut, blocks: [...biboHalf.blocks, ...hrHalf.blocks, ...(salary?.blocks ?? [])].slice(0, 6) };
+  // The person in BiBo, for the video of their day offered (or sent) after the brief (./biboVideo.js).
+  const video = biboResult.who && biboResult.day?.metrics ? { biboId: biboResult.who.user_id, name, date: biboResult.day.day ?? askedDay, final: biboResult.day.final === true } : null;
+  return { text: textOut, blocks: [...biboHalf.blocks, ...hrHalf.blocks, ...(salary?.blocks ?? [])].slice(0, 6), ...(video ? { video } : {}) };
 }
 
 /** Up to four real names close to one nobody has: by each word of it, in Qodo and in BiBo. */

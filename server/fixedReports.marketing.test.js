@@ -1,7 +1,10 @@
 /**
- * The daily marketing report (agent/fixedReports/marketing.js): one picture
- * from the Insights Hub's /api/overview and /api/campaigns. The fixture keeps
- * the shape of the real answers for 14 December 2026, trimmed to a few rows.
+ * The marketing report (agent/fixedReports/marketing.js), rebuilt on the
+ * owner's reference video (2026-12-16): the month so far against the same days
+ * of last month, the media plan, per-course leads and conversion, the courses
+ * that need someone, and its cross-checks. The fixture keeps the shape of the
+ * hub's real answers (/api/overview, /api/media-plan); every figure in it is
+ * made up (three days, a few courses), and they add up as real ones must.
  */
 
 import { test } from 'node:test';
@@ -10,265 +13,247 @@ import assert from 'node:assert/strict';
 // The registry first: common.js → tools.js → the registry would otherwise
 // reach marketing.js while it is still loading.
 await import('./agent/fixedReports/index.js');
-const { default: marketing, compose, dayCampaigns, platformTotals, platformVerdicts, bestCampaigns, interventions, campaignsText, DEFAULTS } = await import('./agent/fixedReports/marketing.js');
+const { default: marketing, compose, courseRows, findings, topFindings, marketingChecks, marketingPeriods, windowFigures, planFigures, courseKey, DEFAULTS } = await import('./agent/fixedReports/marketing.js');
 const { cleanReport } = await import('./agent/reportFile.js');
-const { change, usd } = await import('./agent/fixedReports/common.js');
+const { videoHtml } = await import('./agent/reportVideo/index.js');
 
-const row = (name, platform, course, objective, spend, crmLeads, revenue, extra = {}) => ({
-  spendDateMin: '2026-12-14',
-  spendDateMax: '2026-12-14',
-  key: `id:${name}`,
-  name,
-  campaignKey: `id:${name}`,
-  campaignName: name,
-  platforms: platform ? [platform] : [],
-  course,
-  courseInferred: Boolean(course),
-  objective,
-  spend,
-  platformLeads: platform ? crmLeads : null,
-  crmLeads,
-  won: 0,
-  revenue,
-  invoices: revenue > 0 ? 1 : 0,
-  cpl: null,
-  roas: spend ? revenue / spend : null,
-  ...extra,
-});
+const course = (name, leads, won, spend) => ({ course: name, leads, won, spend, crmCpl: leads ? spend / leads : null, revenue: 0 });
 
-const ROWS = [
-  row('PMP-4/11/26-sayed', 'meta', 'PMP', 'leads', 67, 8, 0),
-  row('INTERIOR-6/12/26-sayed-saudi', 'meta', 'Interior', 'leads', 59.61, 6, 0),
-  row('CFM-8/12/26-SAYED', 'meta', 'CFM', 'leads', 48.06, 3, 0),
-  row('cfm-2/12/26-sayed-saudi', 'meta', 'CFM', 'leads', 34.33, 0, 0),
-  row('cfm-17/11/26-sayed-youtube', 'google', 'CFM', 'leads', 20.33, 1, 0),
-  row('mech-14/12/26-Purchase', 'google', 'Mech', 'traffic', 20.01, 0, 0),
-  row('bim - Kuwit - SH - 12/12/26', 'meta', 'BIM', 'leads', 19.82, 6, 0),
-  row('INTERIOR-3/12/26- sayed-off', 'tiktok', 'Interior', 'leads', 17.72, 2, 0),
-  row('Lead automotive - آراء متدربين - 7/12/26 - SH Test New Creative', 'tiktok', 'Auto', 'leads', 15.37, 18, 0),
-  row('Automotive - Riyadh - 4/7/26 - CBO - sh', 'meta', 'Auto', 'leads', 5.54, 2, 507.3),
-  row('Con - Sa - 12/11/26', 'meta', 'Web', 'website_conversion', 0, 0, 0),
-  row('CFM-DEC-ORGANIC', null, null, 'leads', 0, 0, 454),
-  row('INTERIOR-21/11/25- sayed', null, null, 'leads', 0, 0, 534.05),
-];
-
-const LIFETIME = {
-  'id:PMP-4/11/26-sayed': { spend: 2703.54, revenue: 4699.72, firstSpendDate: '2026-11-04' },
-  'id:INTERIOR-6/12/26-sayed-saudi': { spend: 682.26, revenue: 480.67, firstSpendDate: '2026-12-06' },
-  'id:CFM-8/12/26-SAYED': { spend: 481.01, revenue: 0, firstSpendDate: '2026-12-08' },
-  'id:cfm-2/12/26-sayed-saudi': { spend: 535.08, revenue: 1121.51, firstSpendDate: '2026-12-02' },
-  'id:cfm-17/11/26-sayed-youtube': { spend: 553.2, revenue: 0, firstSpendDate: '2026-11-17' },
-};
-
-const SPEND = 307.79; // the ad rows above
-const totals = (over = {}) => ({
-  spend: SPEND,
-  spendByPlatform: { meta: 234.36, tiktok: 33.09, google: 40.34, snapchat: 0 },
-  impressions: 96530,
-  clicksAll: 948,
-  cpc: SPEND / 948,
-  platformLeads: 46,
-  crmLeads: 50,
-  totalLeads: 58,
-  won: 1,
-  cpl: SPEND / 46,
-  revenue: 2400,
-  accountingRevenue: 2400,
-  attributedRevenue: 507.3,
-  attributedRoas: 507.3 / SPEND,
-  roas: 2400 / SPEND,
-  ...over,
-});
-
-const fixture = () => ({
-  day: '2026-12-14',
-  prevDay: '2026-12-13',
-  overview: { totals: totals(), spendCoverage: { complete: true }, fetchErrors: [] },
-  previous: { totals: totals({ spend: 350, impressions: 120000, clicksAll: 1100, cpc: 350 / 1100, platformLeads: 60, totalLeads: 80, won: 1, cpl: 350 / 60, accountingRevenue: 1000, attributedRevenue: 250, attributedRoas: 250 / 350, roas: 1000 / 350 }) },
-  campaigns: { rows: ROWS, activity: { lifetime: LIFETIME } },
-});
-
-const tableNamed = (page, title) => page.blocks.find((block) => block.type === 'table' && block.title.startsWith(title));
-
-test('every page passes cleanReport untouched: ≤12 blocks, no cell or note clipped', () => {
-  const { pages, text } = compose(fixture());
-  assert.equal(pages.length, 1);
-  const page = pages[0];
-  const clean = cleanReport(page);
-  assert.ok(page.blocks.length <= 12);
-  assert.equal(clean.blocks.length, page.blocks.length);
-  for (const block of page.blocks) {
-    if (block.type === 'table') {
-      assert.ok(block.columns.length <= 7);
-      for (const cells of block.rows) for (const cell of cells) assert.ok(String(cell).length <= 60, `cell too long: ${cell}`);
-    }
-    if (block.type === 'note') assert.ok(block.text.length <= 300, `note too long: ${block.text.length}`);
-    if (block.type === 'stats') assert.ok(block.items.length <= 8);
-  }
-  const lines = text.split('\n');
-  assert.ok(lines.length >= 2 && lines.length <= 4);
-  assert.match(text, /قراءتي/);
-});
-
-test('the period: one Cairo day, compared with the day before', () => {
-  const page = compose(fixture()).pages[0];
-  assert.equal(page.title, 'تقرير التسويق اليومي — 14 ديسمبر');
-  assert.match(page.subtitle, /الاثنين 14 ديسمبر 2026/);
-  assert.match(page.subtitle, /المقارنة بيوم 13 ديسمبر/);
-  assert.match(page.blocks[0].title, /مقارنة بيوم 13 ديسمبر/);
-});
-
-test('headline figures are the overview\'s own, with the change against the day before', () => {
-  const page = compose(fixture()).pages[0];
-  const [ads, money] = page.blocks;
-  const item = (block, label) => block.items.find((entry) => entry.label.startsWith(label));
-  assert.equal(item(ads, 'الصرف الإعلاني').value, usd(SPEND));
-  assert.equal(item(ads, 'الصرف الإعلاني').change, change(SPEND, 350));
-  assert.equal(item(ads, 'ليدز CRM').value, '58');
-  assert.equal(item(ads, 'ليدز CRM').change, change(58, 80));
-  assert.equal(item(ads, 'ليدز المنصات').value, '46');
-  // Cost figures carry the day before in the label (an up arrow would read as good).
-  assert.equal(item(ads, 'تكلفة ليد المنصة').label, `تكلفة ليد المنصة · قبله ${usd(350 / 60)}`);
-  assert.equal(item(ads, 'تكلفة ليد المنصة').change, undefined);
-  assert.equal(item(money, 'التحصيل الفعلي').value, '$2,400');
-  assert.equal(item(money, 'التحصيل الفعلي').change, 140);
-  assert.equal(item(money, 'إيراد الحملات').value, '$507');
-  assert.equal(item(money, 'ROAS الحملات').value, '1.65×');
-});
-
-test('spend vs revenue per campaign: largest spend first, totals equal the dashboard\'s attributed revenue', () => {
-  const page = compose(fixture()).pages[0];
-  const table = tableNamed(page, 'صرف كل حملة');
-  assert.deepEqual(table.columns, ['الحملة', 'الكورس', 'الصرف', 'ليدز CRM', 'الإيراد', 'ROAS']);
-  assert.deepEqual(table.rows.slice(0, 3).map((r) => r[0]), ['PMP-4/11/26-sayed', 'INTERIOR-6/12/26-sayed-saudi', 'CFM-8/12/26-SAYED']);
-  // 10 ad campaigns with spend (the zero-spend Web row and the CRM-only tags are left out) → 8 shown + «+2».
-  assert.deepEqual(table.rows.at(-2), ['+2 حملة أخرى', '', '$20.91', '20', '$507', '24.26']);
-  assert.deepEqual(table.rows.at(-1), ['الإجمالي (10 حملات صرفت)', '', usd(SPEND), '46', '$507', '1.65']);
-  const { ads, otherRevenue } = dayCampaigns(fixture().campaigns);
-  assert.equal(ads.length, 10);
-  assert.equal(Math.round(ads.reduce((s, ad) => s + ad.spend, 0) * 100) / 100, SPEND);
-  assert.equal(ads.reduce((s, ad) => s + ad.revenue, 0), 507.3);
-  assert.equal(otherRevenue, 454 + 534.05);
-});
-
-test('fewer rows when asked: the cut rows are summed into «+N حملة أخرى»', () => {
-  const table = tableNamed(compose(fixture(), { campaignRows: 3 }).pages[0], 'صرف كل حملة');
-  assert.equal(table.rows.length, 5);
-  assert.equal(table.rows[3][0], '+7 حملة أخرى');
-  assert.equal(table.rows[3][2], usd(SPEND - 67 - 59.61 - 48.06));
-});
-
-test('best course-linked campaigns: attributed revenue first, then the cheapest CRM lead (≥3 leads)', () => {
-  const { ads } = dayCampaigns(fixture().campaigns);
-  assert.deepEqual(bestCampaigns(ads).map((ad) => ad.name), [
-    'Automotive - Riyadh - 4/7/26 - CBO - sh',
-    'Lead automotive - آراء متدربين - 7/12/26 - SH Test New Creative',
-    'bim - Kuwit - SH - 12/12/26',
-  ]);
-  const table = tableNamed(compose(fixture()).pages[0], 'أفضل الحملات');
-  assert.deepEqual(table.rows[0], ['1', 'Automotive - Riyadh - 4/7/26…', 'Auto', 'إيراد $507 من صرف $5.54 (ROAS 91.57)']);
-  assert.equal(table.rows[1][3], '18 ليد CRM بـ $0.85 لليد');
-});
-
-test('platforms: totals per platform, best and worst by cost per CRM lead and by ROAS', () => {
-  const { ads } = dayCampaigns(fixture().campaigns);
-  const platforms = platformTotals(ads);
-  assert.deepEqual(platforms.map((p) => [p.platform, Math.round(p.spend * 100) / 100, p.leads, p.revenue]), [
-    ['meta', 234.36, 25, 507.3],
-    ['google', 40.34, 1, 0],
-    ['tiktok', 33.09, 20, 0],
-  ]);
-  const verdicts = platformVerdicts(platforms);
-  assert.equal(verdicts.bestLeads.platform, 'tiktok');
-  assert.deepEqual(verdicts.worstLeads.map((p) => p.platform), ['google']);
-  assert.equal(verdicts.bestReturn.platform, 'meta');
-  assert.deepEqual(verdicts.worstReturn.map((p) => p.platform).sort(), ['google', 'tiktok']);
-  const note = compose(fixture()).pages[0].blocks.find((block) => block.type === 'note' && block.text.startsWith('الأفضل في الليدز'));
-  assert.equal(note.text, 'الأفضل في الليدز: TikTok (ليد بـ $1.65) · الأضعف: Google (ليد بـ $40.34) · الأفضل في العائد: Meta (ROAS 2.16) · الأضعف: Google وTikTok (ROAS 0).');
-});
-
-test('interventions: each rule, with its reason; traffic campaigns and small spends are not judged on leads', () => {
-  const { ads } = dayCampaigns(fixture().campaigns);
-  const flagged = interventions(ads, platformTotals(ads));
-  assert.deepEqual(
-    flagged.map((ad) => [ad.name, ad.reasons.map((r) => r.rule)]),
-    [
-      ['INTERIOR-6/12/26-sayed-saudi', ['weakRoas']],
-      ['CFM-8/12/26-SAYED', ['neverSold']],
-      ['cfm-2/12/26-sayed-saudi', ['noLeads']],
-      ['cfm-17/11/26-sayed-youtube', ['neverSold']],
-      ['INTERIOR-3/12/26- sayed-off', ['costly']],
-    ],
-  );
-  assert.equal(flagged[4].reasons[0].text, 'ليد بـ $8.86 = 5.4 ضعف متوسط TikTok');
-  assert.equal(flagged[1].reasons[0].text, '$481 على عمرها بلا بيع');
-  assert.equal(flagged[0].reasons[0].text, 'ROAS عمرها 0.7 ($682)');
-  // A higher floor leaves only the campaigns that spent that much in the day.
-  assert.deepEqual(interventions(ads, platformTotals(ads), { ...DEFAULTS, minSpend: 50 }).map((ad) => ad.name), ['INTERIOR-6/12/26-sayed-saudi']);
-  const page = compose(fixture()).pages[0];
-  assert.equal(tableNamed(page, 'حملات محتاجة تدخل').title, 'حملات محتاجة تدخل (5)');
-  assert.ok(page.blocks.some((block) => block.type === 'note' && block.text.startsWith('قواعد التدخل')));
-  assert.match(compose(fixture()).text, /قراءتي: 5 حملات محتاجة تدخل صرفت \$180 في اليوم \(58% من الصرف\) — أكبرها INTERIOR-6\/12\/26-sayed-saudi/);
-});
-
-test('the revenue outside campaign ROAS is explained, split by its source', () => {
-  const note = compose(fixture()).pages[0].blocks.find((block) => block.type === 'note' && block.text.startsWith('باقي التحصيل'));
-  assert.equal(note.text, 'باقي التحصيل $1,893 مش داخل في ROAS الحملات: $988 من ليدز حملات ما صرفتش في اليوم (قديمة أو أورجانيك) و$905 من غير حملة.');
-});
-
-test('one source down: the rest still goes out, with a note naming what could not be read', () => {
-  const noCampaigns = compose({ ...fixture(), campaigns: null, errors: { campaigns: 'timeout' } }).pages[0];
-  assert.equal(noCampaigns.blocks[0].type, 'note');
-  assert.match(noCampaigns.blocks[0].text, /صفحة الحملات ما اتقريتش: timeout/);
-  assert.ok(noCampaigns.blocks.some((block) => block.type === 'stats'));
-  assert.ok(!noCampaigns.blocks.some((block) => block.type === 'table'));
-  cleanReport(noCampaigns);
-
-  const noOverview = compose({ ...fixture(), overview: null, previous: null, errors: { overview: 'HTTP 502' } });
-  assert.match(noOverview.pages[0].blocks[0].text, /الإجماليات .* ما اتقريتش: HTTP 502/);
-  assert.ok(tableNamed(noOverview.pages[0], 'صرف كل حملة'));
-  assert.ok(!noOverview.pages[0].blocks.some((block) => block.type === 'stats'));
-  cleanReport(noOverview.pages[0]);
-
-  const noPrevious = compose({ ...fixture(), previous: null }).pages[0];
-  assert.ok(noPrevious.blocks.some((block) => block.type === 'note' && /أرقام يوم 13 ديسمبر ما اتقريتش/.test(block.text)));
-  assert.equal(noPrevious.blocks.find((block) => block.type === 'stats').items[0].change, undefined);
-
-  const nothing = compose({ day: '2026-12-14', prevDay: '2026-12-13', overview: null, previous: null, campaigns: null, errors: {} });
-  cleanReport(nothing.pages[0]);
-  assert.match(nothing.text, /الداشبورد ما ردّش/);
-});
-
-test('build: yesterday on Cairo\'s calendar, three reads, settings.marketing applied', async () => {
-  const calls = [];
-  const call = async (name, args) => {
-    calls.push([name, args.endpoint, args.params.from, args.params.to]);
-    const f = fixture();
-    if (args.endpoint === '/api/campaigns') return { endpoint: args.endpoint, httpStatus: 200, kind: 'object', data: f.campaigns };
-    return { endpoint: args.endpoint, httpStatus: 200, kind: 'object', data: args.params.from === '2026-12-14' ? f.overview : f.previous };
+/** An /api/overview answer whose days add up to its totals. */
+function overview({ from, days, courses, extra = {}, prevRange = null }) {
+  const sum = (key) => days.reduce((total, day) => total + day[key], 0);
+  const spend = sum('spend');
+  return {
+    totals: {
+      spend,
+      spendByPlatform: { meta: spend - 100, tiktok: 60, google: 40, snapchat: 0, chatgpt: 0 },
+      platformLeads: extra.platformLeads ?? 100,
+      totalLeads: sum('leads'),
+      won: sum('won'),
+      lost: extra.lost ?? 0,
+      revenue: sum('revenue'),
+      accountingRevenue: sum('revenue'),
+      orders: extra.orders ?? 10,
+    },
+    trend: days.map((day, i) => ({ date: `${from.slice(0, 8)}${String(Number(from.slice(8)) + i).padStart(2, '0')}`, ...day })),
+    courseSales: courses,
+    prevRange,
+    prevComparable: true,
+    spendCoverage: { complete: true },
   };
-  // 00:30 on 15 December in Cairo is still 14 December in UTC: the report is about the 14th.
-  const out = await marketing.build({ call, now: new Date('2026-12-14T22:30:00Z'), day: null, settings: { marketing: { minSpend: 50 }, leads: { dailyTarget: 9 } } });
-  assert.deepEqual(calls.sort(), [
-    ['insights_get', '/api/campaigns', '2026-12-14', '2026-12-14'],
-    ['insights_get', '/api/overview', '2026-12-13', '2026-12-13'],
-    ['insights_get', '/api/overview', '2026-12-14', '2026-12-14'],
-  ]);
-  assert.equal(out.pages[0].title, 'تقرير التسويق اليومي — 14 ديسمبر');
-  assert.equal(tableNamed(out.pages[0], 'حملات محتاجة تدخل').title, 'حملات محتاجة تدخل (1)');
+}
 
-  const failing = await marketing.build({ call: async (name, args) => { if (args.endpoint === '/api/campaigns') throw new Error('insights_get: timeout'); return call(name, args); }, now: new Date('2026-12-15T10:00:00Z'), day: '2026-12-14' });
-  assert.match(failing.pages[0].blocks[0].text, /صفحة الحملات ما اتقريتش: insights_get: timeout/);
+const DEC = () =>
+  overview({
+    from: '2026-12-01',
+    days: [
+      { spend: 1000, leads: 200, won: 6, revenue: 5000 },
+      { spend: 1500, leads: 300, won: 5, revenue: 5000 },
+      { spend: 1500.5, leads: 300, won: 5, revenue: 4000 },
+    ],
+    courses: [course('Auto', 180, 2, 300), course('PMP', 160, 4, 700), course('CFM', 130, 3, 900), course('Interior', 110, 2, 1200), course('BIM', 90, 2, 500), course('CMRP', 80, 2, 350), course('Mech', 15, 1, 30), course('Elec', 10, 0, 20)],
+    extra: { platformLeads: 600, lost: 300, orders: 50 },
+    prevRange: { from: '2026-11-01', to: '2026-11-03' },
+  });
+const NOV = () =>
+  overview({
+    from: '2026-11-01',
+    days: [
+      { spend: 1500, leads: 220, won: 15, revenue: 7000 },
+      { spend: 1500, leads: 230, won: 15, revenue: 7000 },
+      { spend: 1700, leads: 250, won: 12, revenue: 6000 },
+    ],
+    courses: [course('Interior', 160, 12, 1300), course('CFM', 90, 6, 800), course('PMP', 110, 13, 900), course('Auto', 100, 2, 300), course('BIM', 80, 3, 400), course('CMRP', 80, 3, 450)],
+    extra: { platformLeads: 560, lost: 450, orders: 70 },
+  });
+// The report day read alone: CFM spent $100 for 4 leads — $25 a lead against a plan of $10.
+const DAY = () => overview({ from: '2026-12-03', days: [{ spend: 1500.5, leads: 300, won: 5, revenue: 4000 }], courses: [course('CFM', 4, 0, 100), course('Auto', 20, 0, 20)] });
+const PLAN = () => ({
+  plan: {
+    month: '2026-12',
+    status: 'approved',
+    totalMarketingBudgetUsd: 12000,
+    leadTarget: 3240,
+    courses: [
+      { key: 'cfm', label: 'CFM', targetLeads: 540, targetCpl: 10 },
+      { key: 'pmp', label: 'PMP', targetLeads: 500, targetCpl: 7 },
+      { key: 'interior', label: 'Décor (Interior)', targetLeads: 600, targetCpl: 6 },
+      { key: 'automotive', label: 'Automotive', targetLeads: 600, targetCpl: 2 },
+    ],
+  },
 });
 
-test('Arabic counts of campaigns', () => {
-  assert.deepEqual([1, 2, 3, 10, 11, 26].map(campaignsText), ['حملة واحدة', 'حملتين', '3 حملات', '10 حملات', '11 حملة', '26 حملة']);
+// The report day is the 3rd here (three days of fixture), so the month gone is 3/31.
+const fixture = () => ({ day: '2026-12-03', cutAt: new Date('2026-12-04T07:03:00Z'), mtd: DEC(), prev: NOV(), today: DAY(), plan: PLAN() });
+
+test('periods: 1 → the day, against 1 → the same day last month (clamped to its length)', () => {
+  assert.deepEqual(marketingPeriods('2026-12-14'), { day: { from: '2026-12-14', to: '2026-12-14' }, mtd: { from: '2026-12-01', to: '2026-12-14' }, prev: { from: '2026-11-01', to: '2026-11-14' } });
+  assert.deepEqual(marketingPeriods('2026-03-31').prev, { from: '2026-02-01', to: '2026-02-28' });
 });
 
-test('a day with nothing collected says so instead of «$0 منه $0»', () => {
+test('the headline figures are the hub\'s own, compared with the same days last month', () => {
+  const out = compose(fixture());
+  const [spend, leads, conversion, , money] = out.story.scenes;
+  assert.equal(spend.current.value, '4,001');
+  assert.equal(spend.previous.value, '4,700');
+  assert.equal(spend.title, 'صرفنا أقل من نفس الفترة');
+  assert.equal(spend.note[0].text, 'أقل 14.9% من نفس الفترة');
+  assert.equal(leads.current.value, '800');
+  assert.equal(leads.previous.value, '700');
+  assert.match(leads.note[0].text, /^\+14\.3% ليدز · والمنصات \+7\.1%$/);
+  assert.match(leads.note[1].text, /6\.67 مقابل 8\.39/);
+  assert.equal(conversion.current.value, '2%');
+  assert.match(conversion.note[0].text, /Lost 300 من 316/);
+  assert.match(conversion.note[2].text, /و[^ ]+ 6% تحويل/);
+  assert.equal(money.current.value, '14,000');
+  assert.match(money.current.label, /50 أوردر/);
+  assert.match(money.note[0].text, /ناقص 30% · والتحصيل ÷ الصرف 3\.5 مقابل 4\.26/);
+  assert.match(out.text, /صرف \$4,001 \(-14\.9%\)، 800 ليد \(\+14\.3%\)، تحويل 2% مقابل 6%، محصّل \$14,000 \(-30%\)/);
+});
+
+test('the media plan: share spent against the month gone, and what is left per day', () => {
+  const spend = compose(fixture()).story.scenes[0];
+  // 4,000.5 of 12,000 = 33%; 3 of 31 days = 10%; 7,999.5 left over 28 days = 286 a day.
+  assert.match(spend.note[1].text, /33% من خطة الشهر والشهر عدّى 10%/);
+  assert.equal(spend.note[2].text, 'باقي 8,000 على 28 يوم = 286 كل يوم');
+  const noPlan = compose({ ...fixture(), plan: null });
+  assert.equal(noPlan.story.scenes[0].note.length, 1);
+  assert.ok(noPlan.pages[0].blocks.some((block) => block.type === 'note' && /خطة الميديا للشهر ما اتقرتش/.test(block.text)));
+});
+
+test('course rows add up to every lead and won deal: what is not shown is «باقي الكورسات»', () => {
+  const now = windowFigures(DEC());
+  const rows = courseRows(now, windowFigures(NOV()), 7);
+  assert.deepEqual(rows.map((row) => row.name), ['Auto', 'PMP', 'CFM', 'Interior', 'BIM', 'CMRP', 'Mech', 'باقي الكورسات']);
+  assert.equal(rows.reduce((total, row) => total + row.leads, 0), now.leads);
+  assert.equal(rows.reduce((total, row) => total + row.won, 0), now.won);
+  assert.equal(rows.at(-1).leads, 800 - 765);
+  assert.equal(rows[1].prev.won, 13, 'last month is matched by course');
+  const scene = compose(fixture()).story.scenes[3];
+  assert.equal(scene.type, 'courses');
+  assert.equal(scene.note[0].text, 'كل الكورسات تحويلها نزل عن نوفمبر');
+});
+
+test('the plan\'s names match the hub\'s: Automotive = Auto, Décor (Interior) = Interior', () => {
+  assert.equal(courseKey('Automotive'), 'auto');
+  assert.equal(courseKey('Décor (Interior)'), 'interior');
+  assert.equal(planFigures(PLAN()).courses.get('auto').targetCpl, 2);
+});
+
+test('interventions: today\'s spike comes first, one card per course, each with its figures', () => {
   const f = fixture();
-  f.overview.totals = totals({ revenue: 0, accountingRevenue: 0, attributedRevenue: 0, attributedRoas: 0, roas: 0 });
+  const all = findings({ day: f.day, now: windowFigures(f.mtd), prev: windowFigures(f.prev), today: windowFigures(f.today), plan: planFigures(f.plan) });
+  assert.equal(all[0].rule, 'spike');
+  assert.equal(all[0].course, 'CFM');
+  assert.equal(all[0].lines[0], '25 دولار لليد يوم 3 · 4 ليدز بـ100');
+  assert.ok(all.some((item) => item.rule === 'costly' && item.course === 'Interior'), 'Interior: 10.91 a lead against a plan of 6');
+  assert.ok(all.some((item) => item.rule === 'lowConv' && item.course === 'PMP'), 'PMP: 2.5% against 11.8% last month');
+  const cards = topFindings(all, 3);
+  assert.equal(new Set(cards.map((item) => item.course)).size, 3);
+  const scene = compose(f).story.scenes.find((item) => item.type === 'cards' && item.kicker === 'حملات محتاجة تدخل');
+  assert.equal(scene.cards.length, 3);
+  assert.equal(scene.cards[0].tag, 'CFM');
+  assert.equal(scene.cards[0].tone, 'bad');
+});
+
+test('what to do: the cards\' steps, and checking the Lost reasons when most closed leads are Lost', () => {
+  const scene = compose(fixture()).story.scenes.find((item) => item.title === 'نعمل إيه');
+  assert.equal(scene.cards.length, 3);
+  assert.equal(scene.cards[0].title, 'راجع حملات CFM');
+  assert.equal(scene.cards[2].title, 'راجع أسباب الـ Lost');
+});
+
+test('rules are adjustable: a looser spike rule drops the CFM card', () => {
+  const out = compose(fixture(), { spikeMultiple: 3 });
+  const cards = out.story.scenes.find((item) => item.kicker === 'حملات محتاجة تدخل').cards;
+  assert.ok(!cards.some((card) => card.title === 'تكلفة الليد قافزة'));
+});
+
+test('before you compare: the cut-off time, the leads\' age and how money is dated', () => {
+  const scene = compose(fixture()).story.scenes.at(-1);
+  assert.equal(scene.stack, true);
+  assert.equal(scene.cards[0].title, 'الأرقام مقطوعة 4 ديسمبر · 09:03');
+  assert.equal(scene.cards[1].lines[0], 'ليدز ديسمبر عمرها 1 إلى 3 يوم');
+  assert.equal(scene.cards[1].lines[1], 'ونوفمبر 31 إلى 33 يوم');
+  assert.equal(scene.cards[2].title, 'المحصّل بتاريخ الدفع');
+});
+
+test('checks: all pass on figures that agree, and each disagreement is caught', () => {
+  const f = fixture();
   const out = compose(f);
-  assert.match(out.text.split('\n')[0], /، ومفيش تحصيل مسجّل في اليوم\.$/);
-  assert.match(out.pages[0].summary[0], /ومفيش تحصيل مسجّل في اليوم/);
+  assert.ok(out.checks.length >= 15);
+  assert.deepEqual(out.checks.filter((check) => !check.ok), []);
+  const failing = (data) => compose(data).checks.filter((check) => !check.ok).map((check) => check.id);
+
+  const offDays = fixture();
+  offDays.mtd.trend[1].leads += 1;
+  assert.deepEqual(failing(offDays), ['الشهر:leadDays']);
+
+  const offPlatforms = fixture();
+  offPlatforms.prev.totals.spendByPlatform.meta += 5;
+  assert.deepEqual(failing(offPlatforms), ['الشهر اللي فات:platforms']);
+
+  const offDay = fixture();
+  offDay.today.totals.spend += 1;
+  offDay.today.trend[0].spend += 1;
+  assert.deepEqual(failing(offDay), ['day:spend']);
+
+  const offWindow = fixture();
+  offWindow.mtd.prevRange = { from: '2026-11-01', to: '2026-11-04' };
+  assert.deepEqual(failing(offWindow), ['mtd:prevRange']);
+
+  const tooManyWon = fixture();
+  tooManyWon.mtd.courseSales.push(course('Arch', 0, 9, 0));
+  assert.deepEqual(failing(tooManyWon), ['الشهر:courses']);
+});
+
+test('a missing source is said in words that hold the report back, never a zero', () => {
+  const noPrev = compose({ ...fixture(), prev: null, errors: { prev: 'HTTP 502' } });
+  assert.ok(noPrev.pages[0].blocks.some((block) => block.type === 'note' && /ما اتقرتش: HTTP 502/.test(block.text)));
+  assert.ok(noPrev.checks.some((check) => !check.ok));
+  const nothing = compose({ day: '2026-12-14', mtd: null, errors: { mtd: 'timeout' } });
+  assert.equal(nothing.story, null);
+  assert.match(nothing.text, /الداشبورد ما ردّش/);
+  cleanReport(nothing.pages[0]);
+});
+
+test('the picture page passes cleanReport untouched', () => {
+  const page = compose(fixture()).pages[0];
+  const clean = cleanReport(page);
+  assert.equal(clean.blocks.length, page.blocks.length);
+  for (const [i, block] of page.blocks.entries()) {
+    if (block.type === 'note') assert.equal(clean.blocks[i].text, block.text);
+    if (block.type === 'table') assert.deepEqual(clean.blocks[i].rows, block.rows);
+  }
+});
+
+test('the video tells the story: intro, the four comparisons, courses, cards, one closing scene', () => {
+  const out = compose(fixture());
+  const { html, total, sceneCount } = videoHtml(out.pages, { name: 'تقرير التسويق اليومي', seed: 'marketing:2026-12-03', story: out.story });
+  // intro + spend + leads + conversion + courses + money + 3 interventions + 3 steps + 1 «قبل ما تقارن»
+  assert.equal(sceneCount, 13);
+  assert.ok(total > 60 && total < 95, `length ${total}`);
+  assert.match(html, /صرفنا أقل من نفس الفترة/);
+  assert.match(html, /<bdi dir="ltr">09:03<\/bdi>/, 'a time stays one left-to-right run');
+  assert.ok(!/undefined|NaN/.test(html));
+});
+
+test('build: four reads for the report day, yesterday on Cairo\'s calendar', async () => {
+  const calls = [];
+  const f = fixture();
+  const call = async (name, args) => {
+    calls.push([args.endpoint, JSON.stringify(args.params)]);
+    if (args.endpoint === '/api/media-plan') return { httpStatus: 200, data: f.plan };
+    const { from, to } = args.params;
+    return { httpStatus: 200, data: from === to ? f.today : from.slice(5, 7) === '12' ? f.mtd : f.prev };
+  };
+  const out = await marketing.build({ call, now: new Date('2026-12-03T22:30:00Z'), settings: {} });
+  assert.deepEqual(calls.sort(), [
+    ['/api/media-plan', '{"month":"2026-12"}'],
+    ['/api/overview', '{"from":"2026-11-01","to":"2026-11-03"}'],
+    ['/api/overview', '{"from":"2026-12-01","to":"2026-12-03"}'],
+    ['/api/overview', '{"from":"2026-12-03","to":"2026-12-03"}'],
+  ]);
+  assert.deepEqual(out.checks.filter((check) => !check.ok), []);
+  assert.equal(DEFAULTS.courseRows, 7);
 });
