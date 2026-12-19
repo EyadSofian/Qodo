@@ -116,13 +116,15 @@ const clip = (value, max) => (String(value).length > max ? `${String(value).slic
  */
 export function offOn(snapshot, day, { today = wallClock().day } = {}) {
   const timeOff = snapshot?.timeOff ?? {};
-  const approved = [timeOff.onReportDay, timeOff.onLeaveToday, ...(timeOff.takenThisYear ?? []), ...(timeOff.upcoming ?? [])].filter(Boolean);
+  const reportRequest = timeOff.reportDay === day ? timeOff.onReportDay : null;
+  const approved = [reportRequest?.approved ? reportRequest : null, timeOff.onLeaveToday, ...(timeOff.takenThisYear ?? []), ...(timeOff.upcoming ?? [])].filter(Boolean);
   const covers = (leave) => leave.from && leave.to && leave.from <= day && leave.to >= day;
   const leave = approved.find((entry) => covers(entry) && !entry.away && !entry.partial);
   if (leave) return { kind: 'leave', type: leave.type, from: leave.from, to: leave.to };
   const away = approved.find((entry) => covers(entry) && entry.away && !entry.partial);
   if (away) return { kind: 'away', type: away.type, from: away.from, to: away.to };
-  const pending = (timeOff.pending ?? []).find(covers);
+  if (reportRequest?.approved && reportRequest.partial) return { kind: 'partial', type: reportRequest.type };
+  const pending = reportRequest && !reportRequest.approved ? reportRequest : (timeOff.pending ?? []).find(covers);
   if (pending) return { kind: 'pending', type: pending.type, from: pending.from, to: pending.to };
   const effective = day === today ? snapshot?.attendance?.today?.effective : null;
   if (effective === 'leave') return { kind: 'leave', type: '' };
@@ -142,6 +144,7 @@ function idleReason(off, label, { checked }) {
   const when = label === 'النهارده' ? 'النهارده' : `يوم ${label}`;
   if (off?.kind === 'leave') return `• BiBo ${label}: مفيش شغل على الجهاز — وده طبيعي: **في إجازة ${when}**${off.type ? ` (${off.type})` : ''}${range(off)} حسب Odoo.`;
   if (off?.kind === 'pending') return `• BiBo ${label}: مفيش شغل على الجهاز — وعنده **طلب إجازة لليوم ده لسه مستني موافقة** في Odoo${off.type ? ` (${off.type})` : ''}${range(off)}.`;
+  if (off?.kind === 'partial') return `• BiBo ${label}: مفيش نشاط كفاية على الجهاز — وفيه **إجازة أو إذن جزئي معتمد**${off.type ? ` (${off.type})` : ''} في Odoo.`;
   if (off?.kind === 'away') return `• BiBo ${label}: مفيش شغل على الجهاز — ومسجّل له **${off.type || 'مأمورية / من البيت'}** ${when} في Odoo.`;
   if (off?.kind === 'holiday') return `• BiBo ${label}: مفيش شغل على الجهاز — ${when} **عطلة رسمية**.`;
   if (off?.kind === 'weekend') return `• BiBo ${label}: مفيش شغل على الجهاز — ${when} **إجازة أسبوعية**.`;

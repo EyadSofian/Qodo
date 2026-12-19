@@ -771,14 +771,14 @@ export async function employeeSnapshot(user, code, range = {}) {
   const odooRow = profile ? people.resolver.odooFor(profile.employeeCode) : people.index ? odooEmployeeByKey(String(code), people.index) : null;
   if (!profile && !odooRow) throw new HRError('hr_employee_not_found', 404);
   const odooPublic = odooRow ? people.resolver.publicFor(odooRow) : null;
-  let attendance = null;
-  try {
-    attendance = await employeeAttendanceFor(user, code, range, people);
-  } catch (error) {
-    attendance = { connected: false, error: error?.code ?? 'attendance_unavailable' };
-  }
   const odooId = odooRow?.id ?? null;
   const today = localDay();
+  const reportDay = isIsoDate(range.reportDay) ? range.reportDay : today;
+  const [attendance, reportTimeOff] = await Promise.all([
+    employeeAttendanceFor(user, code, range, people).catch((error) => ({ connected: false, error: error?.code ?? 'attendance_unavailable' })),
+    attendanceTimeOff(people.timeOff, reportDay < today ? reportDay : today, reportDay > today ? reportDay : today),
+  ]);
+  const reportRequest = leavesByDay(attendanceLeaves(reportTimeOff), odooId, reportDay, reportDay).get(reportDay);
   const requests = (people.timeOff?.leaves ?? [])
     .filter((leave) => leave.odooEmployeeId === odooId)
     .map((leave) => ({ type: leave.type.name, away: leave.type.away, from: leave.from, to: leave.to, days: leave.days, state: leave.state, partial: Boolean(partialLeave(leave)) }));
@@ -836,11 +836,12 @@ export async function employeeSnapshot(user, code, range = {}) {
         }
       : { connected: attendance?.connected ?? false, found: false, note: attendance?.connected ? 'No fingerprint record for this code.' : 'Attendance service not connected.' },
     timeOff: {
-      connected: Boolean(odooId && people.timeOff && !people.timeOff.refreshError && !people.timeOff.attendanceTruncated),
+      connected: Boolean(odooId && reportTimeOff && !reportTimeOff.refreshError && !reportTimeOff.attendanceTruncated),
       workbook: profile?.leave ? { availableNow: profile.leave.availableNow ?? null, annualUsed: profile.leave.annualUsed ?? null, sickRemaining: profile.leave.sickRemaining ?? null } : null,
       balances: balancesFor(people.timeOff, odooId),
-      onLeaveToday: fullDayLeaveOn(people.timeOff, odooId, today),
-      onReportDay: isIsoDate(range.reportDay) ? fullDayLeaveOn(people.timeOff, odooId, range.reportDay) : null,
+      onLeaveToday: fullDayLeaveOn(reportTimeOff, odooId, today),
+      reportDay,
+      onReportDay: reportRequest ? { ...reportRequest, partial: Boolean(partialLeave(reportRequest)) } : null,
       upcoming: requests.filter((leave) => leave.state === 'validate' && leave.from > today),
       pending: requests.filter((leave) => PENDING_STATES.has(leave.state)),
       takenThisYear: requests.filter((leave) => leave.state === 'validate' && leave.to <= today),

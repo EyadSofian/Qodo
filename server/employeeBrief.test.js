@@ -209,7 +209,7 @@ test('an idle BiBo day is read against Odoo first: on leave, a request waiting, 
   assert.ok(!leave.blocks.some((block) => block.tone === 'bad'));
 
   // Yesterday: a leave already taken covers it.
-  const yesterday = await employeeBrief(owner, 'ملخص عمر امبارح', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({ onReportDay: { type: 'Sick', from: shift(-1), to: shift(-1), state: 'validate' } }) }) });
+  const yesterday = await employeeBrief(owner, 'ملخص عمر امبارح', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({ reportDay: shift(-1), onReportDay: { type: 'Sick', from: shift(-1), to: shift(-1), approved: true } }) }) });
   assert.match(yesterday.text, new RegExp(`\\*\\*في إجازة يوم ${shift(-1)}\\*\\* \\(Sick\\)`));
 
   // A request still waiting for approval.
