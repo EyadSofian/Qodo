@@ -118,19 +118,20 @@ test('at 15:00: no punch split by Odoo request, approved leave, away and late, e
   assert.equal(page.title, 'تقرير الحضور اليومي — 15 ديسمبر');
   assert.equal(page.subtitle, 'الثلاثاء 15 ديسمبر 2026 · حتى الساعة 3:00 م');
 
-  // 3 in + 1 on time + 3 late = 7 came in; 6 no punch + 1 leave + 1 away → 15 expected.
+  // Seven punched in and six had no punch. Approved full-day leave and away are excluded.
   assert.equal(stat(page, 'حضروا (بصمة دخول)'), '7');
-  assert.equal(stat(page, 'المطلوبون اليوم'), '15');
+  assert.equal(stat(page, 'المطلوبون اليوم'), '13');
   assert.equal(stat(page, 'متأخرون'), '3');
-  assert.equal(stat(page, 'غياب بلا أي طلب'), '3', 'no request + refused-only + the unlinked absent');
+  assert.equal(stat(page, 'غياب بلا أي طلب'), '2', 'no request and refused-only');
   assert.equal(stat(page, 'طلب إجازة معلّق'), '2');
   assert.equal(stat(page, 'إجازة معتمدة'), '1');
   assert.equal(stat(page, 'مأمورية / من المنزل'), '1');
   assert.equal(stat(page, 'لم تبدأ ورديتهم'), '1', 'the 16:00 shift has not started at 15:00');
 
-  const none = block(page, '① بدون بصمة دخول ولا طلب إجازة (3)');
+  const none = block(page, '① بدون بصمة دخول ولا طلب إجازة (2)');
   assert.ok(none, 'the actionable list');
-  assert.deepEqual(none.rows.map((row) => row[2]), ['607', '541 (غير مربوط بـ Odoo)', '652'], 'by department, the unlinked one flagged');
+  assert.deepEqual(none.rows.map((row) => row[2]), ['607', '652'], 'by department');
+  assert.equal(block(page, 'بدون بصمة · للمراجعة').rows[0][2], '541');
   assert.ok(!none.rows.some((row) => row[0].startsWith('زينب')), 'a shift that has not started is not counted absent');
 
   const pendingTable = block(page, '② طلب إجازة معلّق — لم يُعتمد (2)');
@@ -152,8 +153,8 @@ test('at 15:00: no punch split by Odoo request, approved leave, away and late, e
   assert.ok(page.blocks.some((item) => item.type === 'note' && item.text.includes('زينب خليفة مرشد')), 'not started yet, by name');
   assert.ok(page.blocks.some((item) => item.type === 'note' && item.text.startsWith('الأساس:') && item.text.includes('2:52 م')), 'basis and sync time stated');
 
-  assert.match(out.text, /حضر 7 من 15، منهم 3 متأخر/);
-  assert.match(out.text, /بدون بصمة ولا طلب إجازة: 3 — طلب معلّق \(لم يُعتمد\): 2 — إجازة معتمدة: 1 — مأمورية\/منزل: 1/);
+  assert.match(out.text, /حضر 7 من 13، منهم 3 متأخر/);
+  assert.match(out.text, /بدون بصمة ولا طلب إجازة: 2 — طلب معلّق \(لم يُعتمد\): 2 — إجازة معتمدة: 1 — مأمورية\/منزل: 1/);
   assert.match(out.text, /قراءتي: .*2 طلب إجازة لليوم مستني اعتماد المدير.*أطول تأخير احمد هشام عبدالقادر \(3 س 9 د\)/);
   assert.ok(out.text.split('\n').length <= 4);
 
@@ -166,7 +167,7 @@ test('a past day counts everyone not in as no punch, whatever their shift', () =
   const out = compose({ day: DAY, today: '2026-12-16', time: '15:00', overview, timeOff });
   const page = out.pages[0];
   assert.equal(page.subtitle, 'الثلاثاء 15 ديسمبر 2026 · اليوم كاملًا');
-  assert.equal(stat(page, 'غياب بلا أي طلب'), '4');
+  assert.equal(stat(page, 'غياب بلا أي طلب'), '3');
   assert.equal(stat(page, 'لم تبدأ ورديتهم'), undefined);
   assert.ok(page.summary[0].startsWith('في نهاية اليوم'));
   cleanReport(page);

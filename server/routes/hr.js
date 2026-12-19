@@ -216,7 +216,7 @@ router.get('/employees/:employeeCode/odoo', h((req) => employeeOdoo(req.user, re
 
 /* ── Attendance (ZKTeco fingerprint service, read-only) ─────────── */
 
-const rangeOf = (req) => ({ from: req.query.from, to: req.query.to, site: req.query.site, refresh: req.query.refresh === '1' });
+const rangeOf = (req) => ({ from: req.query.from, to: req.query.to, site: req.query.site, refresh: req.query.refresh === '1', timeOffTimeoutMs: req.query.report === '1' ? 30_000 : undefined });
 router.get('/employees/:employeeCode/attendance', h((req) => employeeAttendance(req.user, req.params.employeeCode, rangeOf(req))));
 // One person in one answer — identity, today at the device, the month, leave — for chat assistants.
 router.get('/employees/:employeeCode/summary', h((req) => employeeSnapshot(req.user, req.params.employeeCode, rangeOf(req))));

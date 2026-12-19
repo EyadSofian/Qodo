@@ -26,7 +26,7 @@
  */
 
 import { find } from '../../store.js';
-import { attendanceOverview } from '../../hr/attendance.js';
+import { attendanceOverview, partialLeave } from '../../hr/attendance.js';
 import { comparableCode } from '../../hr/odooPeople.js';
 import { livePredicate } from '../../taskAccess.js';
 import { nameDirectory, personByName } from '../names.js';
@@ -167,6 +167,8 @@ export function compose(data, options = {}) {
       lastOut: row.lastOut ?? null,
       span,
       timeOff: row.timeOff ?? null,
+      pendingTimeOff: row.pendingTimeOff ?? null,
+      leaveVerified: attendance.timeOffConnected && (row.leaveCheck ?? 'verified') === 'verified',
       bibo: own,
       idleIn,
       idleShare: idleIn !== null ? share(idleIn, span) : null,
@@ -184,10 +186,13 @@ export function compose(data, options = {}) {
     }
   }
 
-  const away = people.filter((person) => person.timeOff || person.group === 'leave' || person.group === 'away');
-  const absent = people.filter((person) => person.group === 'absent' && !person.timeOff);
-  const judged = people.filter((person) => person.attended && !person.timeOff && person.bibo);
-  const attendedNoBibo = people.filter((person) => person.attended && !person.timeOff && !person.bibo);
+  const fullDayOff = (person) => person.group === 'leave' || person.group === 'away' || (person.timeOff && !person.timeOff.partial);
+  const away = people.filter(fullDayOff);
+  const missing = people.filter((person) => person.group === 'absent' && !fullDayOff(person));
+  const absent = missing.filter((person) => person.leaveVerified && !person.timeOff && !person.pendingTimeOff);
+  const needsReview = missing.filter((person) => !absent.includes(person));
+  const judged = people.filter((person) => person.attended && !fullDayOff(person) && person.bibo);
+  const attendedNoBibo = people.filter((person) => person.attended && !fullDayOff(person) && !person.bibo);
   const leastActive = judged
     .filter((person) => (finite(person.bibo.active) ?? 0) < settings.minActiveHours)
     .sort((a, b) => a.bibo.active - b.bibo.active);
@@ -256,7 +261,8 @@ export function compose(data, options = {}) {
       { label: `نشاط أقل من ${settings.minActiveHours} س`, value: both ? String(leastActive.length) : '—' },
       { label: `خمول ${settings.idleSharePct}% فأكثر من الحضور`, value: both ? String(mostIdle.length) : '—' },
       { label: 'إجازة / خارج المكتب', value: attendance.ok ? String(away.length) : '—' },
-      { label: 'غياب بدون إجازة', value: attendance.ok ? String(absent.length) : '—' },
+      { label: 'غياب بدون إجازة', value: attendance.ok && attendance.timeOffConnected ? String(absent.length) : '—' },
+      ...(needsReview.length ? [{ label: 'بدون بصمة · للمراجعة', value: String(needsReview.length) }] : []),
       { label: 'متوسط نشاط الفريق (BiBo)', value: bibo.ok && bibo.average ? hours(bibo.average.active_hours) : '—' },
       { label: 'الخمول من ساعات الحضور', value: idleShareAll === null ? '—' : pct(idleShareAll) },
     ],
@@ -298,6 +304,19 @@ export function compose(data, options = {}) {
       });
     }
   }
+  if (needsReview.length) {
+    blocks1.push({
+      type: 'table',
+      title: `بدون بصمة · حالة الإجازة تحتاج مراجعة (${needsReview.length})`,
+      columns: ['الموظف', 'الإدارة', 'حالة الإجازة'],
+      rows: needsReview.slice(0, MAX_ROWS).map((person) => [
+        shortName(person.name), dept(person.department),
+        !person.leaveVerified ? 'الإجازة لم تُتحقق في Odoo' : person.timeOff?.partial
+          ? `إجازة جزئية معتمدة: ${person.timeOff.type}`
+          : `طلب بانتظار الموافقة: ${person.pendingTimeOff.type}`,
+      ]),
+    });
+  }
   const problems = [];
   if (!attendance.ok) problems.push(`البصمة (${attendance.error || 'غير متاحة'})`);
   if (!bibo.ok) problems.push(`BiBo (${bibo.error || 'غير متاح'})`);
@@ -308,7 +327,7 @@ export function compose(data, options = {}) {
   const summary1 = [];
   if (shifted) summary1.push(shifted);
   if (attendance.ok) {
-    summary1.push(`حضر بالبصمة ${attendedCount} موظف، منهم ${judged.length} لهم بيانات BiBo ويدخلون التصنيف؛ ${away.length} في إجازة أو خارج المكتب و${absent.length} غياب بدون إجازة معتمدة.`);
+    summary1.push(`حضر بالبصمة ${attendedCount} موظف، منهم ${judged.length} لهم بيانات BiBo ويدخلون التصنيف؛ ${away.length} في إجازة أو خارج المكتب.${attendance.timeOffConnected ? ` غياب بدون إجازة: ${absent.length}.` : ' تعذّر التحقق من الإجازات في Odoo.'}${needsReview.length ? ` بدون بصمة وللمراجعة: ${needsReview.length}.` : ''}`);
   }
   if (both) {
     summary1.push(`أقل نشاطًا: ${leastActive.length} · خمول مرتفع: ${mostIdle.length}. الخمول بين البصمتين = ${pct(idleShareAll)} من ساعات حضور من لهم بيانات (${hours(idleTotal)} من ${hours(spanTotal)}).`);
@@ -390,8 +409,9 @@ export function compose(data, options = {}) {
 /* ── fetching ─────────────────────────────────────────────────────── */
 
 async function readAttendance(user, day) {
-  const body = await attendanceOverview(user, { from: day, to: day });
+  const body = await attendanceOverview(user, { from: day, to: day, timeOffTimeoutMs: 30_000 });
   if (!body?.connected) throw new Error('خدمة البصمة غير متصلة');
+  if (body.range?.snapshot !== day || ['nodata', 'future'].includes(body.snapshot?.type)) throw new Error(`البصمة غير متاحة ليوم ${day}`);
   const rows = [];
   for (const [group, list] of Object.entries(body.snapshot?.people ?? {})) {
     for (const row of list ?? []) {
@@ -403,7 +423,9 @@ async function readAttendance(user, day) {
         firstIn: typeof row.first === 'string' ? row.first.slice(0, 5) : null,
         lastOut: typeof row.last === 'string' ? row.last.slice(0, 5) : null,
         lateMinutes: row.late ? Math.round(row.late) : 0,
-        timeOff: row.timeOff ? { type: row.timeOff.type ?? '', away: Boolean(row.timeOff.away) } : null,
+        leaveCheck: row.leaveCheck,
+        pendingTimeOff: row.pendingTimeOff ?? null,
+        timeOff: row.timeOff ? { type: row.timeOff.type ?? '', away: Boolean(row.timeOff.away), partial: Boolean(partialLeave(row.timeOff)) } : null,
       });
     }
   }
@@ -458,9 +480,6 @@ export default {
       skipped.push({ day: target, reason: 'off' });
       do target = addDays(target, -1);
       while (WEEKEND.has(weekday(target)));
-    }
-    if (attendance.ok && attendance.snapshotDay && attendance.snapshotDay !== target) {
-      attendance = { ok: false, error: `البصمة متاحة حتى ${attendance.snapshotDay} فقط` };
     }
 
     const [directory, teamDay, tasks] = await Promise.all([

@@ -32,7 +32,7 @@ import { addCalendarDays, isIsoDate, localDay } from '../../shared/recruitment/s
 import { organizationState } from '../hrModule.js';
 import { HRError, forbidden } from './errors.js';
 import { comparableCode, knownPhoto, odooEmployeeByKey, odooEmployeeIndex } from './odooPeople.js';
-import { odooTimeOff, PENDING_STATES } from './odooTimeOff.js';
+import { attendanceTimeOff, odooTimeOff, PENDING_STATES } from './odooTimeOff.js';
 import { odooResolver } from './odooHR.js';
 import { teamReach } from './teamReach.js';
 import { photoUrlFor } from './recruitment/team.js';
@@ -126,23 +126,29 @@ async function upstream(path, range, { refresh = false } = {}) {
 
 /* ── time off against the attendance days ────────────────────────── */
 
+const attendanceLeaves = (timeOff) => timeOff?.attendanceLeaves ?? timeOff?.leaves ?? [];
+export const partialLeave = (leave) => leave.hours || leave.half || (leave.from === leave.to && leave.days > 0 && leave.days < 1);
+
+function preferredLeave(current, next) {
+  if (!current || next.approved !== current.approved) return !current || next.approved;
+  if (Boolean(partialLeave(next)) !== Boolean(partialLeave(current))) return !partialLeave(next);
+  return current.away && !next.away;
+}
+
 /** Odoo leaves (validated, plus pending ones flagged) covering each day of one employee. */
 export function leavesByDay(leaves, odooEmployeeId, from, to) {
   const days = new Map();
   if (odooEmployeeId === null || odooEmployeeId === undefined) return days;
   for (const leave of leaves ?? []) {
-    if (leave.odooEmployeeId !== odooEmployeeId || !leave.from || !leave.to) continue;
+    if (leave.odooEmployeeId !== odooEmployeeId || !isIsoDate(leave.from) || !isIsoDate(leave.to)) continue;
     const approved = leave.state === 'validate';
     const pending = PENDING_STATES.has(leave.state);
     if (!approved && !pending) continue;
     const start = leave.from > from ? leave.from : from;
     const end = leave.to < to ? leave.to : to;
+    const request = { id: leave.id, type: leave.type.name, color: leave.type.color, away: Boolean(leave.type.away), approved, state: leave.state, from: leave.from, to: leave.to, days: leave.days, hours: Boolean(leave.hours), half: Boolean(leave.half) };
     for (let day = start; day <= end; day = nextDay(day)) {
-      const current = days.get(day);
-      // An approved leave wins over a pending one; a full leave over an away type.
-      if (!current || (approved && !current.approved) || (approved === current.approved && current.away && !leave.type.away)) {
-        days.set(day, { id: leave.id, type: leave.type.name, color: leave.type.color, away: Boolean(leave.type.away), approved, state: leave.state, from: leave.from, to: leave.to, days: leave.days, hours: Boolean(leave.hours) });
-      }
+      if (preferredLeave(days.get(day), request)) days.set(day, request);
     }
   }
   return days;
@@ -160,7 +166,7 @@ function nextDay(day) {
  */
 export function effectiveStatus(status, timeOff) {
   if (!timeOff?.approved) return status;
-  if (status === 'absent' || status === 'pending') return timeOff.away ? 'away' : 'leave';
+  if ((status === 'absent' || status === 'pending') && !partialLeave(timeOff)) return timeOff.away ? 'away' : 'leave';
   if ((status === 'late' || status === 'incomplete') && timeOff.away) return 'excused';
   return status;
 }
@@ -185,12 +191,12 @@ export function reconciledCounts(days) {
  * profile page (the HR file's code, or the Odoo-only code), `odooId` the key
  * into Odoo time off.
  */
-async function directory(user) {
+async function directory(user, { refresh = false, timeOffTimeoutMs = 4000 } = {}) {
   const organizationId = organizationOf(user);
   const [state, index, timeOff] = await Promise.all([
     organizationState(organizationId),
-    odooEmployeeIndex({ timeoutMs: 4000 }),
-    odooTimeOff({ timeoutMs: 4000 }),
+    odooEmployeeIndex({ timeoutMs: timeOffTimeoutMs, refresh }),
+    odooTimeOff({ timeoutMs: timeOffTimeoutMs, refresh }),
   ]);
   const profiles = [...state.profiles.values()];
   const resolver = odooResolver(profiles, index);
@@ -262,7 +268,7 @@ export function withPerson(item, person) {
   };
 }
 
-const PRESENT_TODAY = ['ontime', 'present', 'late', 'incomplete', 'in'];
+const PRESENT_TODAY = ['ontime', 'present', 'late', 'incomplete', 'in', 'excused'];
 const EXPECTED_TODAY = [...PRESENT_TODAY, 'absent', 'pending'];
 const ratio = (part, whole) => (whole ? part / whole : null);
 const mean = (values) => {
@@ -274,9 +280,7 @@ const sum = (rows, key) => rows.reduce((total, row) => total + (Number(row[key])
 /**
  * The service's departments report, regrouped by the department each member
  * has after `withPerson` (Odoo's). Every figure is re-added from the members'
- * own summaries with the service's formulas, so a person's day is judged by
- * the service exactly as before — only who they are counted with changes.
- * `members` must already carry their raw strip (`[day, status]`).
+ * own summaries and strips after approved time off has been applied.
  */
 export function regroupDepartments(serviceDepartments, settings = {}) {
   const departments = serviceDepartments ?? [];
@@ -288,7 +292,7 @@ export function regroupDepartments(serviceDepartments, settings = {}) {
   }
   const grace = Number(settings.grace_minutes) || 0;
   const result = [...groups].map(([name, members]) => {
-    const expected = sum(members, 'expected_days');
+    const expected = members.reduce((total, member) => total + (member.adjusted_expected_days ?? member.expected_days ?? 0), 0);
     const present = sum(members, 'present_days');
     const late = sum(members, 'late_days');
     const judged = sum(members, 'judged_days');
@@ -318,7 +322,7 @@ export function regroupDepartments(serviceDepartments, settings = {}) {
       present_days: present,
       expected_days: expected,
       late_days: late,
-      absent_days: sum(members, 'absent_days'),
+      absent_days: members.reduce((total, member) => total + (member.unexcusedAbsences ?? member.absent_days ?? 0), 0),
       late_minutes: sum(members, 'late_minutes'),
       avg_arrival: mean(members.map((member) => member.avg_arrival)),
       avg_hours: mean(members.map((member) => member.avg_hours)),
@@ -341,22 +345,134 @@ export function regroupDepartments(serviceDepartments, settings = {}) {
 /** Today's approved leave per Odoo id, for the "absent but on leave" split. */
 function leaveToday(timeOff, today) {
   const map = new Map();
-  for (const leave of timeOff?.leaves ?? []) {
+  for (const leave of attendanceLeaves(timeOff)) {
     if (leave.state !== 'validate' || !leave.from || !leave.to || leave.from > today || leave.to < today) continue;
-    const current = map.get(leave.odooEmployeeId);
-    if (!current || (current.away && !leave.type.away)) map.set(leave.odooEmployeeId, { type: leave.type.name, color: leave.type.color, away: Boolean(leave.type.away), from: leave.from, to: leave.to });
+    const request = { type: leave.type.name, color: leave.type.color, away: Boolean(leave.type.away), approved: true, from: leave.from, to: leave.to, days: leave.days, hours: Boolean(leave.hours), half: Boolean(leave.half) };
+    if (preferredLeave(map.get(leave.odooEmployeeId), request)) map.set(leave.odooEmployeeId, request);
   }
   return map;
 }
 
+function fullDayLeaveOn(timeOff, odooId, day) {
+  const leave = leaveToday(timeOff, day).get(odooId);
+  return leave && !partialLeave(leave) ? leave : null;
+}
+
 function stripWithLeave(strip, odooId, timeOff) {
-  if (!Array.isArray(strip) || !strip.length) return { strip: strip ?? [], counts: reconciledCounts([]) };
-  const leaves = leavesByDay(timeOff?.leaves, odooId, strip[0][0], strip[strip.length - 1][0]);
-  const days = strip.map(([day, status]) => {
+  if (!Array.isArray(strip) || !strip.length) return [];
+  const leaves = leavesByDay(attendanceLeaves(timeOff), odooId, strip[0][0], strip.at(-1)[0]);
+  return strip.map(([day, status]) => {
     const off = leaves.get(day) ?? null;
     return { date: day, status, effective: effectiveStatus(status, off), timeOff: off };
   });
-  return { strip: days.map((day) => [day.date, day.effective]), counts: reconciledCounts(days) };
+}
+
+const excusedAbsence = (day) => day.status === 'absent' && (day.effective === 'leave' || day.effective === 'away');
+
+function adjustedAttendance(row, days) {
+  const removed = days.filter(excusedAbsence).length;
+  const expected = Math.max(0, (row.expected_days ?? 0) - removed);
+  return {
+    ...reconciledCounts(days),
+    unexcusedAbsences: Math.max(0, (row.absent_days ?? days.filter((day) => day.status === 'absent').length) - removed),
+    adjusted_expected_days: expected,
+    adjusted_attendance_rate: removed ? ratio(row.present_days ?? 0, expected) : row.attendance_rate ?? null,
+  };
+}
+
+const STRIP_DAYS = 62; // The fingerprint service caps each employee strip at 62 days.
+
+function stripRanges(from, to) {
+  const ranges = [];
+  if (!isIsoDate(from) || !isIsoDate(to)) return ranges;
+  for (let start = from; start <= to;) {
+    const end = addCalendarDays(start, STRIP_DAYS - 1);
+    ranges.push({ from: start, to: end < to ? end : to });
+    start = addCalendarDays(end, 1);
+  }
+  return ranges;
+}
+
+function canAdjust(timeOff, { from, to }) {
+  return attendanceLeaves(timeOff).some((leave) => leave.state === 'validate' && !partialLeave(leave) && leave.from <= to && leave.to >= from);
+}
+
+async function reportStrips(periods, range) {
+  const strips = new Map();
+  const windows = await Promise.all(periods.map((period) => upstream('/dashboard/api/employees', { ...period, site: range.site }, { refresh: range.refresh })));
+  for (const window of windows) {
+    for (const row of window?.employees ?? []) {
+      if (!Array.isArray(row.strip)) continue;
+      const entry = strips.get(row.code) ?? { points: [], employee: row };
+      entry.points.push(...row.strip);
+      strips.set(row.code, entry);
+    }
+  }
+  return strips;
+}
+
+async function overviewCorrections(kpis, period, range, people) {
+  if (!kpis || !canAdjust(people.timeOff, period)) return null;
+  const strips = await reportStrips(stripRanges(period.from, period.to), range).catch(() => null);
+  if (!strips?.size) return null;
+  const byDay = new Map();
+  const leaders = [];
+  let removed = 0;
+  for (const [code, { points, employee }] of strips) {
+    const days = stripWithLeave(points, people.person(code).odooId, people.timeOff);
+    const covered = days.filter(excusedAbsence).length;
+    removed += covered;
+    const value = days.filter((day) => day.effective === 'absent').length;
+    const expected = value + days.filter((day) => PRESENT_TODAY.includes(day.effective)).length;
+    if (value && expected >= 3 && employee.active) leaders.push({ code, name: employee.name, department: employee.department, value });
+    for (const day of days) {
+      if (!excusedAbsence(day) && !(day.status === 'pending' && ['leave', 'away'].includes(day.effective))) continue;
+      const counts = byDay.get(day.date) ?? { absent: 0, pending: 0 };
+      counts[day.status] += 1;
+      byDay.set(day.date, counts);
+    }
+  }
+  const absent = Math.max(0, kpis.absent_days - removed);
+  leaders.sort((left, right) => right.value - left.value);
+  return {
+    byDay,
+    leaders: leaders.slice(0, 5).map((row) => withPerson(row, people.person)),
+    kpis: { ...kpis, absent_days: absent, attendance_rate: ratio(kpis.present_days, kpis.present_days + absent) },
+  };
+}
+
+function adjustedPoint(point, counts) {
+  if (!point || !counts || (!counts.absent && !counts.pending)) return point;
+  const absent = Math.max(0, point.absent - counts.absent);
+  const pending = Math.max(0, point.pending - counts.pending);
+  const expected = Math.max(0, point.expected - (point.absent - absent) - (point.pending - pending));
+  return { ...point, absent, pending, expected, rate: ratio(point.present, expected) };
+}
+
+async function attendanceMembers(rows, period, range, people) {
+  const periods = stripRanges(period?.from, period?.to);
+  const earlier = periods.length > 1
+    ? await reportStrips(periods, range).catch(() => new Map())
+    : new Map();
+  return rows.map((row) => {
+    const enriched = withPerson(row, people.person);
+    const odooId = enriched.hr?.odooId;
+    const days = stripWithLeave(earlier.get(row.code)?.points ?? row.strip, odooId, people.timeOff);
+    const todayOff = row.today && isIsoDate(period?.today)
+      ? leavesByDay(attendanceLeaves(people.timeOff), odooId, period.today, period.today).get(period.today)
+      : null;
+    return {
+      ...enriched,
+      strip: days.map((day) => [day.date, day.effective]),
+      ...adjustedAttendance(row, days),
+      today: effectiveStatus(row.today, todayOff),
+      ...policyPreview(row, period, people, enriched.hr),
+    };
+  });
+}
+
+async function coverReportDates(people, from, to) {
+  if (isIsoDate(from) && isIsoDate(to)) people.timeOff = await attendanceTimeOff(people.timeOff, from, to);
 }
 
 /** The list can preview arrivals, rest and approved leave. Complete workday
@@ -383,10 +499,27 @@ const off = () => ({ connected: false });
 export async function attendanceOverview(user, range = {}) {
   requireWide(user);
   if (!attendanceConfigured()) return off();
-  const [data, people] = await Promise.all([upstream('/dashboard/api/overview', range, { refresh: range.refresh }), directory(user)]);
+  const [data, people] = await Promise.all([upstream('/dashboard/api/overview', range, { refresh: range.refresh }), directory(user, range)]);
+  const snapshotDay = data?.range?.snapshot ?? data?.range?.today ?? localDay();
+  const period = data?.range ?? {};
+  const length = (Date.parse(period.to) - Date.parse(period.from)) / 86400000 + 1;
+  const previousPeriod = data?.previous && isIsoDate(period.from) && isIsoDate(period.to) && length > 0
+    ? { from: addCalendarDays(period.from, -length), to: addCalendarDays(period.from, -1) }
+    : null;
+  await coverReportDates(people, previousPeriod?.from ?? period.from, period.to);
   const { person, timeOff } = people;
-  const snapshotDay = data?.range?.snapshot ?? localDay();
   const onLeave = leaveToday(timeOff, snapshotDay);
+  const timeOffConnected = Boolean(people.index && timeOff && !timeOff.refreshError && !timeOff.attendanceTruncated);
+  const requests = new Map();
+  for (const request of attendanceLeaves(timeOff)) {
+    if (!PENDING_STATES.has(request.state) || !request.from || !request.to || request.from > snapshotDay || request.to < snapshotDay) continue;
+    const current = requests.get(request.odooEmployeeId);
+    if (!current || (partialLeave(current) && !partialLeave(request))) requests.set(request.odooEmployeeId, request);
+  }
+  const [current, previous] = await Promise.all([
+    overviewCorrections(data?.kpis, period, range, people),
+    previousPeriod ? overviewCorrections(data.previous, previousPeriod, range, people) : null,
+  ]);
   const groups = {};
   for (const [status, rows] of Object.entries(data?.snapshot?.people ?? {})) {
     groups[status] = (rows ?? []).map((row) => {
@@ -395,7 +528,13 @@ export async function attendanceOverview(user, range = {}) {
       const preview = snapshotDay === data?.range?.today
         ? policyPreview({ ...row, today: status, today_first: row.first }, data.range, people, enriched.hr)
         : {};
-      return { ...enriched, ...preview, timeOff: leave, effective: effectiveStatus(status, leave ? { ...leave, approved: true } : null) };
+      const pending = requests.get(enriched.hr?.odooId);
+      const leaveCheck = enriched.hr?.odooId == null ? 'unlinked' : timeOffConnected ? 'verified' : 'unavailable';
+      return {
+        ...enriched, ...preview, timeOff: leave, leaveCheck,
+        pendingTimeOff: pending ? { type: pending.type.name, state: pending.state, partial: Boolean(partialLeave(pending)) } : null,
+        effective: effectiveStatus(status, leave),
+      };
     });
   }
   // The service calls a one-punch day "in" whatever the time; someone who is in
@@ -412,13 +551,17 @@ export async function attendanceOverview(user, range = {}) {
     for (const row of groups[status] ?? []) if (row.effective === 'leave' || row.effective === 'away') regrouped[row.effective].push(row);
   }
   const leaders = Object.fromEntries(Object.entries(data?.leaders ?? {}).map(([key, rows]) => [key, (rows ?? []).map((row) => withPerson(row, person))]));
+  if (current) leaders.absent = current.leaders;
+  const snapshotCounts = Object.fromEntries(['absent', 'pending'].map((status) => [status, (groups[status]?.length ?? 0) - regrouped[status].length]));
   return {
     connected: true,
     ...data,
-    snapshot: { ...(data?.snapshot ?? {}), people: regrouped },
+    ...(current ? { kpis: current.kpis, daily: (data.daily ?? []).map((point) => adjustedPoint(point, current.byDay.get(point.date))) } : {}),
+    ...(previous ? { previous: previous.kpis } : {}),
+    snapshot: { ...(data?.snapshot ?? {}), day: adjustedPoint(data?.snapshot?.day, snapshotCounts), people: regrouped },
     leaders,
     feed: (data?.feed ?? []).map((row) => withPerson(row, person)),
-    timeOff: { connected: Boolean(timeOff) },
+    timeOff: { connected: timeOffConnected },
   };
 }
 
@@ -480,13 +623,10 @@ export async function presenceByCode(range) {
 export async function attendanceEmployees(user, range = {}) {
   requireWide(user);
   if (!attendanceConfigured()) return off();
-  const [data, people] = await Promise.all([upstream('/dashboard/api/employees', range, { refresh: range.refresh }), directory(user)]);
+  const [data, people] = await Promise.all([upstream('/dashboard/api/employees', range, { refresh: range.refresh }), directory(user, range)]);
+  await coverReportDates(people, data?.range?.from, data?.range?.to);
   const { person, timeOff } = people;
-  const employees = (data?.employees ?? []).map((row) => {
-    const enriched = withPerson(row, person);
-    const { strip, counts } = stripWithLeave(row.strip, enriched.hr?.odooId ?? null, timeOff);
-    return { ...enriched, strip, ...counts, ...policyPreview(row, data?.range, people, enriched.hr) };
-  });
+  const employees = await attendanceMembers(data?.employees ?? [], data?.range, range, people);
   const departments = [...new Set(employees.map((row) => row.department).filter(Boolean))].sort((left, right) => left.localeCompare(right));
   return { connected: true, ...data, employees, departments, excluded: (data?.excluded ?? []).map((row) => withPerson(row, person)), timeOff: { connected: Boolean(timeOff) } };
 }
@@ -495,18 +635,14 @@ export async function attendanceEmployees(user, range = {}) {
 export async function attendanceDepartments(user, range = {}) {
   requireWide(user);
   if (!attendanceConfigured()) return off();
-  const [data, people] = await Promise.all([upstream('/dashboard/api/departments', range, { refresh: range.refresh }), directory(user)]);
-  const { person, timeOff } = people;
-  // Members placed in their Odoo department first, the figures re-added from the raw strips…
-  const placed = (data?.departments ?? []).map((department) => ({ ...department, members: (department.members ?? []).map((row) => withPerson(row, person)) }));
+  const [data, people] = await Promise.all([upstream('/dashboard/api/departments', range, { refresh: range.refresh }), directory(user, range)]);
+  await coverReportDates(people, data?.range?.from, data?.range?.to);
+  const source = data?.departments ?? [];
+  const members = await attendanceMembers(source.flatMap((department) => department.members ?? []), data?.range, range, people);
+  const placed = [{ members, daily: source.flatMap((department) => department.daily ?? []) }];
   const departments = regroupDepartments(placed, data?.settings).map((department) => ({
     ...department,
     policy: policyFor(department.name),
-    // …then each member's own strip reconciled against Odoo time off, as everywhere else.
-    members: department.members.map((row) => {
-      const { strip, counts } = stripWithLeave(row.strip, row.hr?.odooId ?? null, timeOff);
-      return { ...row, strip, ...counts, ...policyPreview(row, data?.range, people, row.hr) };
-    }),
   }));
   return { connected: true, ...data, departments };
 }
@@ -541,7 +677,10 @@ function mayRead(user, code, people) {
  * taken out of absence.
  */
 export async function employeeAttendance(user, code, range = {}) {
-  const people = await directory(user);
+  return employeeAttendanceFor(user, code, range, await directory(user, range));
+}
+
+async function employeeAttendanceFor(user, code, range, people) {
   if (!mayRead(user, code, people)) throw forbidden(PERMISSIONS.HR_VIEW);
   if (!attendanceConfigured()) return off();
   const fingerprint = fingerprintCode(code, people);
@@ -551,12 +690,12 @@ export async function employeeAttendance(user, code, range = {}) {
   const who = people.person(fingerprint);
   const rangeFrom = data.range?.from ?? range.from ?? localDay();
   const rangeTo = data.range?.to ?? range.to ?? localDay();
-  const leaves = leavesByDay(people.timeOff?.leaves, who.odooId, rangeFrom, rangeTo);
+  const timeOff = await attendanceTimeOff(people.timeOff, rangeFrom, rangeTo);
+  const leaves = leavesByDay(attendanceLeaves(timeOff), who.odooId, rangeFrom, rangeTo);
   const days = (data.days ?? []).map((day) => {
     const timeOff = leaves.get(day.date) ?? null;
     return { ...day, timeOff, effective: effectiveStatus(day.status, timeOff) };
   });
-  const counts = reconciledCounts(days);
   // Attendance rate with approved leave and away days taken out of the expected days.
   const summary = data.employee ?? {};
   const policy = people.policy({ ...summary, code: fingerprint });
@@ -579,8 +718,7 @@ export async function employeeAttendance(user, code, range = {}) {
       boundaryMissing = !boundaryDay;
     }
   }
-  const compliance = evaluateAttendance({ days, policy, boundaryDay, boundaryMissing, range: policyRange, timeOff: people.timeOff, odooId: who.odooId });
-  const expected = Math.max(0, Number(summary.expected_days ?? 0) - counts.leaveDays - counts.awayDays);
+  const compliance = evaluateAttendance({ days, policy, boundaryDay, boundaryMissing, range: policyRange, timeOff, odooId: who.odooId });
   const today = days.find((day) => day.date === data.range?.today) ?? null;
   return {
     connected: true,
@@ -594,15 +732,13 @@ export async function employeeAttendance(user, code, range = {}) {
     compliance: compliance.counts,
     employee: {
       ...summary,
-      ...counts,
-      adjusted_expected_days: expected,
-      adjusted_attendance_rate: expected ? Math.min(1, Number(summary.present_days ?? 0) / expected) : null,
+      ...adjustedAttendance(summary, days),
     },
     today: today ? { date: today.date, status: today.status, effective: today.effective, first: today.first, last: today.last, worked: today.worked, late: today.late, punches: today.punches, timeOff: today.timeOff, inOffice: Boolean(summary.in_office), policy: compliance.days.find((day) => day.date === today.date)?.policy } : null,
     days: compliance.days,
     devices: data.devices ?? [],
     weekdayArrival: data.weekday_arrival ?? [],
-    timeOff: { connected: Boolean(people.timeOff) },
+    timeOff: { connected: Boolean(timeOff) },
   };
 }
 
@@ -629,7 +765,7 @@ function balancesFor(timeOff, odooId) {
  * are left out on purpose; they stay on the full profile endpoints.
  */
 export async function employeeSnapshot(user, code, range = {}) {
-  const people = await directory(user);
+  const people = await directory(user, range);
   if (!mayRead(user, code, people)) throw forbidden(PERMISSIONS.HR_VIEW);
   const profile = people.profiles.find((item) => item.employeeCode === String(code)) ?? null;
   const odooRow = profile ? people.resolver.odooFor(profile.employeeCode) : people.index ? odooEmployeeByKey(String(code), people.index) : null;
@@ -637,7 +773,7 @@ export async function employeeSnapshot(user, code, range = {}) {
   const odooPublic = odooRow ? people.resolver.publicFor(odooRow) : null;
   let attendance = null;
   try {
-    attendance = await employeeAttendance(user, code, range);
+    attendance = await employeeAttendanceFor(user, code, range, people);
   } catch (error) {
     attendance = { connected: false, error: error?.code ?? 'attendance_unavailable' };
   }
@@ -645,7 +781,7 @@ export async function employeeSnapshot(user, code, range = {}) {
   const today = localDay();
   const requests = (people.timeOff?.leaves ?? [])
     .filter((leave) => leave.odooEmployeeId === odooId)
-    .map((leave) => ({ type: leave.type.name, away: leave.type.away, from: leave.from, to: leave.to, days: leave.days, state: leave.state }));
+    .map((leave) => ({ type: leave.type.name, away: leave.type.away, from: leave.from, to: leave.to, days: leave.days, state: leave.state, partial: Boolean(partialLeave(leave)) }));
   const absences = attendance?.found ? attendance.days.filter((day) => day.effective === 'absent').map((day) => day.date) : [];
   const lateDays = attendance?.found ? attendance.days.filter((day) => day.effective === 'late').map((day) => ({ date: day.date, first: day.first, lateMinutes: Math.round(day.late) })) : [];
   const summary = attendance?.found ? attendance.employee : null;
@@ -675,9 +811,9 @@ export async function employeeSnapshot(user, code, range = {}) {
           compliance: attendance.compliance,
           lastPunch: summary.last_seen,
           inOfficeNow: Boolean(summary.in_office),
-          expectedDays: summary.expected_days,
+          expectedDays: summary.adjusted_expected_days,
           presentDays: summary.present_days,
-          absentDays: summary.absent_days,
+          absentDays: summary.unexcusedAbsences,
           unexcusedAbsences: summary.unexcusedAbsences,
           leaveDays: summary.leaveDays,
           awayDays: summary.awayDays,
@@ -685,7 +821,7 @@ export async function employeeSnapshot(user, code, range = {}) {
           excusedDays: summary.excusedDays,
           earlyLeaveDays: summary.early_days,
           missingPunchDays: summary.incomplete_days,
-          attendanceRate: summary.attendance_rate,
+          attendanceRate: summary.adjusted_attendance_rate,
           attendanceRateWithoutLeave: summary.adjusted_attendance_rate,
           punctuality: summary.punctuality,
           score: summary.score,
@@ -700,10 +836,11 @@ export async function employeeSnapshot(user, code, range = {}) {
         }
       : { connected: attendance?.connected ?? false, found: false, note: attendance?.connected ? 'No fingerprint record for this code.' : 'Attendance service not connected.' },
     timeOff: {
-      connected: Boolean(people.timeOff),
+      connected: Boolean(odooId && people.timeOff && !people.timeOff.refreshError && !people.timeOff.attendanceTruncated),
       workbook: profile?.leave ? { availableNow: profile.leave.availableNow ?? null, annualUsed: profile.leave.annualUsed ?? null, sickRemaining: profile.leave.sickRemaining ?? null } : null,
       balances: balancesFor(people.timeOff, odooId),
-      onLeaveToday: requests.find((leave) => leave.state === 'validate' && leave.from <= today && leave.to >= today) ?? null,
+      onLeaveToday: fullDayLeaveOn(people.timeOff, odooId, today),
+      onReportDay: isIsoDate(range.reportDay) ? fullDayLeaveOn(people.timeOff, odooId, range.reportDay) : null,
       upcoming: requests.filter((leave) => leave.state === 'validate' && leave.from > today),
       pending: requests.filter((leave) => PENDING_STATES.has(leave.state)),
       takenThisYear: requests.filter((leave) => leave.state === 'validate' && leave.to <= today),

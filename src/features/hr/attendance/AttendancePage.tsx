@@ -46,6 +46,7 @@ import {
 
 type Tab = 'today' | 'employees' | 'departments' | 'trends' | 'devices';
 const TABS: Tab[] = ['today', 'employees', 'departments', 'trends', 'devices'];
+const employeeRate = (row: EmployeeSummary) => row.adjusted_attendance_rate === undefined ? row.attendance_rate : row.adjusted_attendance_rate;
 
 export function AttendancePage() {
   const { t, lang } = useHRText();
@@ -272,7 +273,7 @@ function EmployeesView({ query }: { query: string }) {
       return [row.code, row.name, row.hr?.nameArabic, row.hr?.nameEnglish, row.department, row.sector, row.deviceDepartment, row.title].some((value) => normaliseSearch(String(value ?? '')).includes(needle));
     });
     const by: Record<Sort, (row: EmployeeSummary) => number | string> = {
-      rate: (row) => row.attendance_rate ?? -1,
+      rate: (row) => employeeRate(row) ?? -1,
       late: (row) => row.late_days ?? 0,
       absent: (row) => row.unexcusedAbsences ?? row.absent_days ?? 0,
       arrival: (row) => -(row.avg_arrival ?? 9999),
@@ -363,7 +364,7 @@ function EmployeesView({ query }: { query: string }) {
                     {row.today_first && <span className="text-[11px] tabular-nums text-neutral-500">{clockText(row.today_first, lang)}{row.today_last ? ` ← ${clockText(row.today_last, lang)}` : ''}</span>}
                   </div>
                 </td>
-                <td className="px-2 py-2"><RateBar value={row.attendance_rate} /></td>
+                <td className="px-2 py-2"><RateBar value={employeeRate(row)} /></td>
                 <td className="px-2 py-2"><RateBar value={row.effective_schedule === 'fixed' ? row.punctuality : null} /></td>
                 <td className="px-2 py-2 tabular-nums"><b className={cx('font-bold', row.late_days ? 'text-warning-700' : 'text-neutral-500')}>{num(row.late_days, lang)}</b>{row.late_minutes > 0 && <span className="block text-[11px] text-neutral-500">{minutesText(row.late_minutes, lang)}</span>}</td>
                 <td className="px-2 py-2 tabular-nums"><b className={cx('font-bold', row.unexcusedAbsences ? 'text-danger-700' : 'text-neutral-500')}>{num(row.unexcusedAbsences ?? row.absent_days, lang)}</b></td>
@@ -415,7 +416,7 @@ function DepartmentsView({ query }: { query: string }) {
               </div>
             </div>
             {department.policy?.plan && <div className="mt-4 rounded-xl bg-neutral-50 p-3"><PlanRules policy={department.policy} department /></div>}
-            <p className="mt-4 text-[11.5px] font-bold text-neutral-500">{t('مؤشرات نظام البصمة', 'Fingerprint system metrics')}</p>
+            <p className="mt-4 text-[11.5px] font-bold text-neutral-500">{t('مؤشرات الحضور', 'Attendance metrics')}</p>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
               <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('الحضور', 'Attendance')}</dt><dd className="mt-1"><RateBar value={department.attendance_rate} /></dd></div>
               <div><dt className="text-[11.5px] font-semibold text-neutral-500">{t('الالتزام', 'Punctuality')}</dt><dd className="mt-1"><RateBar value={department.schedule === 'flexible' ? null : department.punctuality} /></dd></div>
@@ -434,12 +435,12 @@ function DepartmentsView({ query }: { query: string }) {
             </button>
             {expanded && (
               <ul className="mt-3 grid grid-cols-1 gap-1.5 md:grid-cols-2">
-                {department.members.map((member) => (
+              {department.members.map((member) => (
                   <li key={member.code} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-neutral-50 px-2 py-1.5 ring-1 ring-neutral-200/70">
                     <PersonCell row={member} sub={member.title || `#${member.code}`} />
                     <span className="flex shrink-0 flex-col items-end gap-1">
                       {member.todayPolicy && <PolicyDayBadge day={member.todayPolicy} preview />}
-                      <span className="text-[12px] font-bold tabular-nums text-ink">{member.attendance_rate === null ? '—' : pct(Math.round(member.attendance_rate * 100), lang)}</span>
+                      <span className="text-[12px] font-bold tabular-nums text-ink">{employeeRate(member) === null ? '—' : pct(Math.round((employeeRate(member) ?? 0) * 100), lang)}</span>
                       <DayStrip days={member.strip ?? []} max={14} size={6} />
                     </span>
                   </li>

@@ -169,6 +169,19 @@ test('Odoo leave unreadable: classification marked provisional', () => {
   assert.match(out.text, /مبدئي/);
 });
 
+test('no-punch rows with pending, partial or unverified leave go to review', () => {
+  const data = fixture();
+  const sample = data.attendance.rows.find((row) => row.group === 'absent');
+  data.attendance.rows.push(
+    { ...sample, code: '901', name: 'Pending employee', pendingTimeOff: { type: 'Annual leave' } },
+    { ...sample, code: '902', name: 'Partial employee', timeOff: { type: 'Half day', partial: true } },
+    { ...sample, code: '903', name: 'Unlinked employee', leaveCheck: 'unlinked' },
+  );
+  const out = compose(data);
+  assert.deepEqual(out.facts.absent, [sample.code]);
+  assert.equal(table(out.pages[0], 'بدون بصمة · حالة الإجازة تحتاج مراجعة').rows.length, 3);
+});
+
 test('a source down: the rest still shows, no one is classified, the gap is named', () => {
   const out = compose(fixture({ bibo: { ok: false, error: 'timeout' } }));
   const [page1, page2] = out.pages;

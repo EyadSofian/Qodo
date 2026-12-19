@@ -231,7 +231,10 @@ export function fixedReportTools({ chat } = {}) {
         try {
           const out = await runFixedReport(args.template, { user: ctx.user, app: ctx.app, day: args.day });
           if (Array.isArray(ctx.outbox)) ctx.outbox.push(...out.files);
-          return { attached: Array.isArray(ctx.outbox) && out.files.length > 0, pictures: out.files.length, text: out.text, ...(out.renderError ? { renderError: out.renderError } : {}) };
+          const attached = Array.isArray(ctx.outbox) && out.files.length > 0;
+          const verbatim = attached && ['attendance', 'productivity'].includes(args.template);
+          if (verbatim) ctx.reportReplies?.push(out.text);
+          return { attached, ...(verbatim ? { answerMode: 'verbatim' } : {}), pictures: out.files.length, text: out.text, ...(out.renderError ? { renderError: out.renderError } : {}) };
         } catch (error) {
           return { attached: false, error: error.message };
         }

@@ -26,6 +26,7 @@
  * shift starts after the report time is listed apart as not started yet.
  */
 
+import { partialLeave } from '../../hr/attendance.js';
 import { cairoDay, cairoTime, count, dayLabel, longDayLabel } from './common.js';
 
 const PENDING = new Set(['confirm', 'validate1']);
@@ -106,7 +107,7 @@ const stateText = (state) => (state === 'validate1' ? 'موافقة أولى —
 /** Odoo requests covering `day`, per Odoo employee id: { approved: [...], pending: [...] }. */
 function requestsOn(timeOff, day) {
   const map = new Map();
-  for (const leave of timeOff?.leaves ?? []) {
+  for (const leave of timeOff?.attendanceLeaves ?? timeOff?.leaves ?? []) {
     if (!leave?.from || !leave?.to || leave.from > day || leave.to < day) continue;
     const kind = leave.state === 'validate' ? 'approved' : PENDING.has(leave.state) ? 'pending' : null;
     if (!kind) continue;
@@ -154,8 +155,10 @@ export function compose(data) {
   const title = `تقرير الحضور اليومي — ${dayLabel(day)}`;
   const subtitle = `${longDayLabel(day)} · ${isToday ? `حتى الساعة ${clock(time)}` : 'اليوم كاملًا'}`;
 
-  if (!overview || overview.connected === false) {
-    const why = errors.find((error) => error.part === 'fingerprint')?.message || 'خدمة البصمة غير مربوطة بـ Qodo';
+  const wrongDay = overview?.range?.snapshot && overview.range.snapshot !== day;
+  const noData = ['nodata', 'future'].includes(overview?.snapshot?.type);
+  if (!overview || overview.connected === false || wrongDay || noData) {
+    const why = wrongDay || noData ? 'المزامنة لا تغطي يوم التقرير' : errors.find((error) => error.part === 'fingerprint')?.message || 'خدمة البصمة غير مربوطة بـ Qodo';
     return {
       text: `تقرير الحضور ${dayLabel(day)}: ما قدرتش أقرا بيانات البصمة (${why}). مفيش أرقام في التقرير ده.`,
       pages: [{ title, subtitle, blocks: [{ type: 'note', tone: 'bad', text: `تعذّرت قراءة بيانات البصمة: ${why}. لم يُحسب أي رقم.` }] }],
@@ -170,13 +173,10 @@ export function compose(data) {
   const syncedTo = String(overview.range?.data_until ?? '');
   const syncedText = syncedTo ? `${syncedTo.slice(0, 10) === day ? '' : `${dayLabel(syncedTo.slice(0, 10))} `}${clock(syncedTo.slice(11, 16))}` : '—';
   const leaveConnected = Boolean(overview.timeOff?.connected);
-  const pendingKnown = Boolean(timeOff);
+  const pendingKnown = Boolean(timeOff && !timeOff.refreshError && !timeOff.attendanceTruncated);
   const odooOk = leaveConnected && pendingKnown;
   const warnings = [];
   const odooWarnings = [];
-  if (overview.range?.snapshot && overview.range.snapshot !== day) {
-    warnings.push({ type: 'note', tone: 'warning', text: `البصمة رجّعت يوم ${dayLabel(overview.range.snapshot)} بدل ${dayLabel(day)} — الأرقام تخص ${dayLabel(overview.range.snapshot)}.` });
-  }
   if (Number(overview.range?.unsynced_days) > 0) {
     warnings.push({ type: 'note', tone: 'warning', text: `أجهزة البصمة لم تتزامن بعد ${dayLabel(overview.range.today ?? day)}؛ الأيام بعدها ناقصة.` });
   }
@@ -223,13 +223,14 @@ export function compose(data) {
     (waiting && !pendingOf(row).length ? notStarted : noPunch).push(row);
   }
   const withRequest = noPunch.filter((row) => pendingOf(row).length).sort(byDepartmentThenName);
-  const noRequest = noPunch.filter((row) => !pendingOf(row).length).sort(byDepartmentThenName);
-  const unlinked = odooOk ? noRequest.filter((row) => odooIdOf(row) === null) : [];
+  const withoutPending = noPunch.filter((row) => !pendingOf(row).length);
+  const review = withoutPending.filter((row) => (odooOk && odooIdOf(row) === null) || (row.timeOff && partialLeave(row.timeOff)));
+  const noRequest = withoutPending.filter((row) => !review.includes(row)).sort(byDepartmentThenName);
   const onLeave = group('leave').slice().sort(byDepartmentThenName);
   const away = group('away').slice().sort(byDepartmentThenName);
   const late = group('late').slice().sort((a, b) => (Number(b.late) || 0) - (Number(a.late) || 0) || personName(a).localeCompare(personName(b), 'ar'));
   const here = HERE.reduce((sum, key) => sum + group(key).length, 0);
-  const expected = here + group('absent').length + group('pending').length + onLeave.length + away.length;
+  const expected = here + group('absent').length + group('pending').length;
 
   /* blocks */
   const stats = [
@@ -241,6 +242,7 @@ export function compose(data) {
     { label: 'إجازة معتمدة', value: leaveConnected ? count(onLeave.length) : '—' },
   ];
   if (away.length) stats.push({ label: 'مأمورية / من المنزل', value: count(away.length) });
+  if (review.length) stats.push({ label: 'بدون بصمة · للمراجعة', value: count(review.length) });
   if (notStarted.length) stats.push({ label: 'لم تبدأ ورديتهم', value: count(notStarted.length) });
 
   const blocks = [{ type: 'stats', items: stats }, ...warnings, ...odooWarnings];
@@ -302,8 +304,13 @@ export function compose(data) {
   if (notStarted.length) {
     blocks.push({ type: 'note', tone: 'info', text: `لم تبدأ ورديتهم بعد (لا يُحسبون غيابًا الآن): ${notStarted.map(personName).join('، ')}.`.slice(0, 300) });
   }
-  if (unlinked.length) {
-    blocks.push({ type: 'note', tone: 'warning', text: `${count(unlinked.length)} في القائمة ① غير مربوطين بموظف في Odoo، فلا يمكن معرفة إن كان لهم طلب إجازة.` });
+  if (review.length) {
+    blocks.push(...tableBlock(
+      `بدون بصمة · للمراجعة (${count(review.length)})`,
+      ['الاسم', 'القسم', 'الكود', 'حالة الإجازة'],
+      review.sort(byDepartmentThenName).map((row) => [personName(row), departmentName(row), codeOf(row),
+        odooIdOf(row) === null ? 'غير مربوط بـ Odoo' : `إجازة جزئية معتمدة: ${typeName(row.timeOff.type)}`]),
+    ));
   }
   blocks.push({
     type: 'note',
@@ -316,6 +323,7 @@ export function compose(data) {
   const summary = [
     `${isToday ? `حتى ${clock(time)}` : 'في نهاية اليوم'}: حضر ${count(here)} من ${count(expected)} مطلوبين، منهم ${count(late.length)} متأخر.`,
     `${odooOk ? 'بدون بصمة ولا أي طلب إجازة' : 'بدون بصمة دخول'}: ${count(noRequest.length)}${absentDepartments.sorted.length > 1 ? ` من ${count(absentDepartments.sorted.length)} أقسام` : ''} — القائمة ① هي المطلوب متابعتها.`,
+    ...(review.length ? [`بدون بصمة وللمراجعة: ${count(review.length)}.`] : []),
     odooOk
       ? `طلب إجازة معلّق لم يُعتمد: ${count(withRequest.length)} · إجازة معتمدة: ${count(onLeave.length)}${away.length ? ` · مأمورية/من المنزل: ${count(away.length)}` : ''}.`
       : 'إجازات Odoo لم تُقرأ كاملة هذه المرة، فالإجازات والطلبات المعلّقة غير مفصولة.',
@@ -352,16 +360,17 @@ export default {
     const today = cairoDay(now);
     const target = day || today;
     const errors = [];
-    const [{ attendanceOverview }, { odooTimeOff }] = await Promise.all([import('../../hr/attendance.js'), import('../../hr/odooTimeOff.js')]);
+    const [{ attendanceOverview }, { odooTimeOff, attendanceTimeOff }] = await Promise.all([import('../../hr/attendance.js'), import('../../hr/odooTimeOff.js')]);
     // Load Odoo time off fully first: the overview only waits 4 s for it, and a
     // cold load would leave approved leave unapplied.
     // Odoo drops a connection now and then: one more try before reporting without it.
     let timeOff = await within(odooTimeOff().catch(() => null), 45_000);
     if (!timeOff) timeOff = await within(odooTimeOff({ refresh: true }).catch(() => null), 45_000);
+    if (timeOff) timeOff = await attendanceTimeOff(timeOff, target, target);
     if (!timeOff) errors.push({ part: 'odoo', message: 'Odoo time off unavailable' });
     let overview = null;
     try {
-      overview = await attendanceOverview(user, { from: target, to: target });
+      overview = await attendanceOverview(user, { from: target, to: target, timeOffTimeoutMs: 30_000 });
     } catch (error) {
       errors.push({ part: 'fingerprint', message: error?.status === 403 || error?.code === 'forbidden' ? 'لا تملك صلاحية عرض حضور الموظفين' : String(error?.message || error) });
     }

@@ -116,11 +116,11 @@ const clip = (value, max) => (String(value).length > max ? `${String(value).slic
  */
 export function offOn(snapshot, day, { today = wallClock().day } = {}) {
   const timeOff = snapshot?.timeOff ?? {};
-  const approved = [timeOff.onLeaveToday, ...(timeOff.takenThisYear ?? []), ...(timeOff.upcoming ?? [])].filter(Boolean);
+  const approved = [timeOff.onReportDay, timeOff.onLeaveToday, ...(timeOff.takenThisYear ?? []), ...(timeOff.upcoming ?? [])].filter(Boolean);
   const covers = (leave) => leave.from && leave.to && leave.from <= day && leave.to >= day;
-  const leave = approved.find((entry) => covers(entry) && !entry.away);
+  const leave = approved.find((entry) => covers(entry) && !entry.away && !entry.partial);
   if (leave) return { kind: 'leave', type: leave.type, from: leave.from, to: leave.to };
-  const away = approved.find((entry) => covers(entry) && entry.away);
+  const away = approved.find((entry) => covers(entry) && entry.away && !entry.partial);
   if (away) return { kind: 'away', type: away.type, from: away.from, to: away.to };
   const pending = (timeOff.pending ?? []).find(covers);
   if (pending) return { kind: 'pending', type: pending.type, from: pending.from, to: pending.to };
@@ -129,6 +129,7 @@ export function offOn(snapshot, day, { today = wallClock().day } = {}) {
   if (effective === 'away') return { kind: 'away', type: '' };
   if (effective === 'holiday') return { kind: 'holiday' };
   if (effective === 'off') return { kind: 'weekend' };
+  if (effective && snapshot?.attendance?.today?.date === day) return null;
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
   if (weekday === 5 || weekday === 6) return { kind: 'weekend' };
   return null;
@@ -236,7 +237,7 @@ function hrPart(snapshot) {
   const timeOff = snapshot.timeOff ?? {};
   const today = attendance.today ?? null;
   const onLeave = timeOff.onLeaveToday;
-  if (onLeave) lines.push(`• النهارده: **في إجازة** (${onLeave.type}${onLeave.to && onLeave.to !== onLeave.from ? ` لحد ${onLeave.to}` : ''}).`);
+  if (onLeave && !onLeave.away) lines.push(`• النهارده: **في إجازة** (${onLeave.type}${onLeave.to && onLeave.to !== onLeave.from ? ` لحد ${onLeave.to}` : ''}).`);
   else if (today) {
     const status = STATUS[today.effective] ?? today.effective;
     lines.push(`• النهارده: **${status}**${today.first ? ` — أول بصمة ${clock(today.first)}${today.last && today.last !== today.first ? `، آخر بصمة ${clock(today.last)}` : ''}` : ''}${today.late ? ` (متأخر ${Math.round(today.late)} د)` : ''}.`);
@@ -326,6 +327,8 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   }
   const person = matches[0]?.user ?? null;
   const date = intent.day === 'yesterday' ? shiftDay(wallClock().day, -1) : undefined;
+  const askedDay = date ?? wallClock().day;
+  const snapshotFor = (code) => (deps.employeeSnapshot ?? employeeSnapshot)(viewer, code, { reportDay: askedDay });
   // Each person's Arabic and English names (./names.js): BiBo is searched by the English one.
   const directory = await (deps.nameDirectory ?? nameDirectory)(viewer).catch(() => null);
   const known = person ? personByName(directory, { userId: person.id }) : personByName(directory, { name: intent.raw });
@@ -346,7 +349,7 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
       : Promise.resolve({ off: true }),
     (async () => {
       const code = await (deps.hrCodeFor ?? hrCodeFor)(viewer, person, intent.raw);
-      return code ? (deps.employeeSnapshot ?? employeeSnapshot)(viewer, code) : null;
+      return code ? snapshotFor(code) : null;
     })().catch((error) => {
       log.warn?.('[agent] HR brief failed —', error?.message);
       return null;
@@ -375,7 +378,7 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
     for (const name of [who.email, who.name_ar, who.name].filter(Boolean)) {
       const code = await (deps.hrCodeFor ?? hrCodeFor)(viewer, null, name).catch(() => null);
       if (!code) continue;
-      hrSnapshot = await (deps.employeeSnapshot ?? employeeSnapshot)(viewer, code).catch(() => null);
+      hrSnapshot = await snapshotFor(code).catch(() => null);
       if (hrSnapshot) break;
     }
   }
@@ -396,7 +399,6 @@ export async function employeeBrief(viewer, text, { deps = {}, log = console } =
   const head = `**${name}**${otherName ? ` · ${otherName}` : ''}${role ? ` — ${role}` : ''}`;
 
   // Before an idle day is called idle: was this person off that day in Odoo?
-  const askedDay = date ?? wallClock().day;
   const off = hrSnapshot ? offOn(hrSnapshot, askedDay) : null;
   const biboHalf = biboResult.off
     ? { lines: ['• BiBo مش متوصّل هنا.'], blocks: [] }

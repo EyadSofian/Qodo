@@ -69,7 +69,9 @@ export function createScheduledReportRunner({ chat, app, log = console, graphFac
     await recordTurn(user);
     const result = await graph.invoke({ messages: [new HumanMessage(prompt)], steps: 0 }, config);
     const { text: words, blocks } = extractBlocks(lastAnswer(result.messages));
-    return { text: tidyFigures(toChatText(words, 7600, { keepBold: true })), blocks, files: [...(graph.outbox ?? [])] };
+    const files = [...(graph.outbox ?? [])];
+    const reportText = graph.reportReplies?.filter(Boolean).join('\n\n');
+    return reportText && files.length ? { text: reportText, blocks: [], files } : { text: tidyFigures(toChatText(words, 7600, { keepBold: true })), blocks, files };
   };
 }
 
@@ -206,9 +208,10 @@ export async function buildChatGraph({ user, now = nowClock(), lite = false, rea
   ].filter(Boolean).join('\n\n');
   // Files a tool made this turn (a report as PNG/PDF) — they go out with the reply.
   const outbox = [];
+  const reportReplies = [];
   const graph = buildAgentGraph({
     model: createChatModel(config, { cacheKey: `qodo:${cheap ? 'lite' : 'full'}:${user.role}:${user.department ?? 'general'}${dialect === 'fusha' ? ':fusha' : ''}` }),
-    tools: bindTools(definitions, { user, app, outbox }, { onCall: observe.onCall }),
+    tools: bindTools(definitions, { user, app, outbox, reportReplies }, { onCall: observe.onCall }),
     writeNames: definitions.filter((definition) => definition.write && !CHAT_RUNS_IMMEDIATELY.has(definition.name)).map((definition) => definition.name),
     systemPrompt,
     checkpointer: checkpointer ?? (await agentCheckpointer()),
@@ -218,6 +221,7 @@ export async function buildChatGraph({ user, now = nowClock(), lite = false, rea
     },
   });
   graph.outbox = outbox;
+  graph.reportReplies = reportReplies;
   return graph;
 }
 
@@ -336,6 +340,7 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     tiers.set(threadId, lite);
     await recordTurn(user);
     graph.outbox?.splice(0);
+    graph.reportReplies?.splice(0);
     let result;
     if (waiting) {
       if (isApproval(text)) {
@@ -361,6 +366,8 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     const files = [...(graph.outbox ?? [])];
     // Visual blocks (stat cards, bars…) travel beside the words, not inside them.
     const { text: words, blocks } = extractBlocks(lastAnswer(result.messages));
+    const reportText = graph.reportReplies?.filter(Boolean).join('\n\n');
+    if (!interrupt && reportText && files.length) return { text: reportText, pendingAction: false, blocks: [], files };
     const said = toChatText(words, 7800, { keepBold: true });
     if (interrupt) {
       const actions = actionsAsText(await describeActions(interrupt.value?.actions ?? [], 'ar'));

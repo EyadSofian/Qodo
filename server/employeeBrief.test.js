@@ -91,10 +91,11 @@ test('the brief puts BiBo first — cards, then what they worked on, coloured by
 
 test('no BiBo activity, on leave today, or BiBo down — each said plainly; and only the owner gets it', async () => {
   const quietBibo = { config: { enabled: true }, personFor: async () => ({ user_id: 'b-1' }), day: async () => ({ ...biboDay, metrics: { verdict: 'insufficient_data', active_hours: 0 } }) };
-  const onLeave = async () => ({ ...snapshot, timeOff: { ...snapshot.timeOff, onLeaveToday: { type: 'Sick Time Off', from: '2026-12-09', to: '2026-12-10' } } });
+  const today = wallClock().day;
+  const onLeave = async () => ({ ...snapshot, timeOff: { ...snapshot.timeOff, onLeaveToday: { type: 'Sick Time Off', from: today, to: today } } });
   const quiet = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps({ bibo: quietBibo, employeeSnapshot: onLeave }) });
-  assert.match(quiet.text, /مفيش نشاط كفاية على الجهاز لسه/);
-  assert.match(quiet.text, /النهارده: \*\*في إجازة\*\* \(Sick Time Off لحد 2026-12-10\)/);
+  assert.match(quiet.text, /BiBo النهارده: .*في إجازة النهارده/);
+  assert.match(quiet.text, /النهارده: \*\*في إجازة\*\* \(Sick Time Off\)/);
   assert.deepEqual(quiet.blocks, []);
   const down = await employeeBrief(owner, 'تفاصيل عمر', { log: { warn() {} }, deps: deps({ bibo: { config: { enabled: true }, personFor: async () => { throw new Error('timeout'); }, day: async () => null } }) });
   assert.match(down.text, /BiBo مش بيرد دلوقتي/);
@@ -200,7 +201,7 @@ test('an idle BiBo day is read against Odoo first: on leave, a request waiting, 
     return date.toISOString().slice(0, 10);
   };
   const idle = { config: { enabled: true }, personFor: async () => ({ user_id: 'b-1' }), day: async (_id, { date } = {}) => ({ ...biboDay, day: date ?? today, final: Boolean(date), metrics: { verdict: 'low', active_hours: 0.2, idle_pct: 96 }, work: { tasks: [] }, analysis: null }) };
-  const withTimeOff = (timeOff, attendanceToday = { effective: 'absent' }) => async () => ({ ...snapshot, attendance: { ...snapshot.attendance, today: attendanceToday }, timeOff: { connected: true, balances: [], upcoming: [], pending: [], takenThisYear: [], onLeaveToday: null, ...timeOff } });
+  const withTimeOff = (timeOff, attendanceToday = { date: today, effective: 'absent' }) => async () => ({ ...snapshot, attendance: { ...snapshot.attendance, today: attendanceToday }, timeOff: { connected: true, balances: [], upcoming: [], pending: [], takenThisYear: [], onLeaveToday: null, ...timeOff } });
 
   // Approved leave in Odoo covering today: «إجازة», not idle, and no «ضعيف».
   const leave = await employeeBrief(owner, 'تفاصيل عمر', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({ onLeaveToday: { type: 'Annual', from: today, to: shift(1), state: 'validate' } }) }) });
@@ -208,7 +209,7 @@ test('an idle BiBo day is read against Odoo first: on leave, a request waiting, 
   assert.ok(!leave.blocks.some((block) => block.tone === 'bad'));
 
   // Yesterday: a leave already taken covers it.
-  const yesterday = await employeeBrief(owner, 'ملخص عمر امبارح', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({ takenThisYear: [{ type: 'Sick', from: shift(-1), to: shift(-1), state: 'validate' }] }) }) });
+  const yesterday = await employeeBrief(owner, 'ملخص عمر امبارح', { deps: deps({ bibo: idle, employeeSnapshot: withTimeOff({ onReportDay: { type: 'Sick', from: shift(-1), to: shift(-1), state: 'validate' } }) }) });
   assert.match(yesterday.text, new RegExp(`\\*\\*في إجازة يوم ${shift(-1)}\\*\\* \\(Sick\\)`));
 
   // A request still waiting for approval.

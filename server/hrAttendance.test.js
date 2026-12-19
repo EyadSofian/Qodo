@@ -134,6 +134,8 @@ describe('time off over attendance days', () => {
     assert.equal(effectiveStatus('incomplete', { approved: true, away: true }), 'excused');
     assert.equal(effectiveStatus('late', { approved: true, away: false }), 'late');
     assert.equal(effectiveStatus('absent', { approved: false, away: false }), 'absent');
+    assert.equal(effectiveStatus('absent', { approved: true, half: true }), 'absent');
+    assert.equal(effectiveStatus('pending', { approved: true, away: true, hours: true }), 'pending');
     assert.equal(effectiveStatus('absent', null), 'absent');
     assert.equal(effectiveStatus('ontime', { approved: true, away: false }), 'ontime');
   });
@@ -221,13 +223,24 @@ function startFingerprint() {
     };
     if (req.headers.authorization !== `Bearer ${ATTENDANCE_TOKEN}`) return json(401, { error: 'unauthorized' });
     const range = { from: '2026-11-23', to: '2026-11-25', today: '2026-11-25', real_today: '2026-11-25', data_until: '2026-11-25T15:00:00', unsynced_days: 0, snapshot: '2026-11-24' };
+    const reportDays = [{ date: '2026-11-24', type: 'work', absent: 1, pending: 0, expected: 2, present: 1, rate: 0.5 }];
     if (['/dashboard/api/employees', '/dashboard/api/departments'].includes(url.pathname)) {
-      const employee = { code: '216', department: 'العمليات', today: 'late', today_first: '11:12:00', strip: [['2026-11-25', 'late']] };
+      if (url.searchParams.get('from') === '2026-11-20') {
+        return json(200, { employees: [{ code: '216', active: true, strip: [['2026-11-22', 'absent']] }] });
+      }
+      const employee = { code: '216', department: 'العمليات', active: true, expected_days: 3, present_days: 2, absent_days: 1, attendance_rate: 2 / 3, today: 'late', today_first: '11:12:00', strip: [['2026-11-23', 'ontime'], ['2026-11-24', 'absent'], ['2026-11-25', 'late']] };
       return json(200, url.pathname.endsWith('/departments')
-        ? { range, departments: [{ name: 'العمليات', members: [employee] }] }
+        ? { range, departments: [{ name: 'العمليات', daily: reportDays, members: [employee] }] }
         : { range, employees: [employee], departments: ['العمليات'] });
     }
     if (url.pathname === '/dashboard/api/employees/216') {
+      if (url.searchParams.get('from') === '2025-11-24') {
+        return json(200, {
+          range: { ...range, from: '2025-11-24', to: '2025-11-24' },
+          employee: { code: '216', department: 'العمليات', expected_days: 1, present_days: 0, absent_days: 1 },
+          days: [day('2025-11-24', 'absent')],
+        });
+      }
       return json(200, {
         range,
         settings: { shift_start: '11:00' },
@@ -242,8 +255,11 @@ function startFingerprint() {
     if (url.pathname === '/dashboard/api/overview') {
       return json(200, {
         range,
-        snapshot: { type: 'work', in_office: 0, people: { absent: [{ code: '216', name: 'محمود', department: 'العمليات', first: null, last: null, late: 0 }], ontime: [{ code: '91', name: 'سارة', department: 'التسويق', first: '10:58:00', last: '19:00:00', late: 0 }], in: [{ code: '64', name: 'علي', department: 'التسويق', first: '11:40:00', last: null, late: 40, in_office: true }, { code: '107', name: 'منى', department: 'التسويق', first: '10:50:00', last: null, late: 0, in_office: true }] } },
-        leaders: { late: [{ code: '216', name: 'محمود', department: 'العمليات', value: 1 }] },
+        kpis: { absent_days: 1, present_days: 3, attendance_rate: 0.75 },
+        previous: { absent_days: 1, present_days: 0, attendance_rate: 0 },
+        daily: reportDays,
+        snapshot: { day: reportDays[0], type: 'work', in_office: 0, people: { absent: [{ code: '216', name: 'محمود', department: 'العمليات', first: null, last: null, late: 0 }], ontime: [{ code: '91', name: 'سارة', department: 'التسويق', first: '10:58:00', last: '19:00:00', late: 0 }], in: [{ code: '64', name: 'علي', department: 'التسويق', first: '11:40:00', last: null, late: 40, in_office: true }, { code: '107', name: 'منى', department: 'التسويق', first: '10:50:00', last: null, late: 0, in_office: true }] } },
+        leaders: { late: [{ code: '216', name: 'محمود', department: 'العمليات', value: 1 }], absent: [{ code: '216', name: 'محمود', department: 'العمليات', value: 1 }] },
         feed: [],
       });
     }
@@ -261,7 +277,9 @@ function startOdoo() {
     'hr.leave': [
       { id: 10, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [1, 'Annual leave'], request_date_from: '2026-11-24', request_date_to: '2026-11-24', number_of_days: 1, state: 'validate' },
       { id: 11, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [2, 'Late permission'], request_date_from: '2026-11-25', request_date_to: '2026-11-25', number_of_days: 0.25, state: 'validate' },
-      { id: 12, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [1, 'Annual leave'], request_date_from: '2099-01-04', request_date_to: '2099-01-05', number_of_days: 2, state: 'confirm' },
+      { id: 12, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [1, 'Annual leave'], request_date_from: '2027-01-04', request_date_to: '2027-01-05', number_of_days: 2, state: 'confirm' },
+      { id: 13, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [1, 'Annual leave'], request_date_from: '2026-11-22', request_date_to: '2026-11-22', number_of_days: 1, state: 'validate' },
+      { id: 14, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [1, 'Annual leave'], request_date_from: '2025-11-24', request_date_to: false, number_of_days: 1, state: 'validate' },
     ],
     'hr.leave.allocation': [{ id: 20, employee_id: [7, 'Mahmoud Hassan'], holiday_status_id: [1, 'Annual leave'], number_of_days: 21, leaves_taken: 6, state: 'validate', date_from: '2026-01-01', date_to: false }],
   };
@@ -288,7 +306,15 @@ function startOdoo() {
           for (const row of rows[model] ?? []) for (const key of Object.keys(row)) fields[key] = { type: 'char' };
           for (const key of ['name', 'color', 'time_type', 'request_unit', 'requires_allocation', 'active', 'unpaid', 'sequence', 'leaves_taken', 'date_from', 'date_to', 'state']) fields[key] ??= { type: 'char' };
           result = fields;
-        } else if (method === 'search_read') result = rows[model] ?? [];
+        } else if (method === 'search_read') {
+          result = rows[model] ?? [];
+          if (model === 'hr.leave') {
+            const domain = args[5]?.[0] ?? [];
+            const from = domain.find(([field, op]) => field === 'request_date_to' && op === '>=')?.[2];
+            const to = domain.find(([field, op]) => field === 'request_date_from' && op === '<=')?.[2];
+            result = result.filter((leave) => leave.request_date_from <= to && (leave.request_date_to || leave.request_date_from) >= from);
+          }
+        }
         else if (method === 'read') result = [];
       }
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -401,6 +427,14 @@ describe('attendance routes and MCP tools', () => {
     assert.equal((await get('/api/hr/employees/216/attendance?from=26-11-01')).status, 400);
   });
 
+  test('a historical report reads older single-day Odoo leave outside the HR cache', async () => {
+    const { status, body } = await get('/api/hr/employees/216/attendance?from=2025-11-24&to=2025-11-24');
+    assert.equal(status, 200);
+    assert.equal(body.days[0].effective, 'leave');
+    assert.equal(body.employee.unexcusedAbsences, 0);
+    assert.equal(body.employee.adjusted_expected_days, 0);
+  });
+
   test('the employee list and department members expose the same plan and preview', async () => {
     const employees = await get('/api/hr/attendance/employees');
     const departments = await get('/api/hr/attendance/departments');
@@ -411,6 +445,11 @@ describe('attendance routes and MCP tools', () => {
     assert.equal(department.policy.plan, 'rotating');
     assert.equal(employee.todayPolicy.reason, 'rest_days_required');
     assert.deepEqual(employee.todayPolicy, department.members[0].todayPolicy);
+    assert.equal(employee.unexcusedAbsences, 0);
+    assert.equal(employee.adjusted_attendance_rate, 1);
+    assert.equal(department.attendance_rate, 1);
+    assert.equal(department.absent_days, 0);
+    assert.equal(department.daily[0].absent, 0);
   });
 
   test('the overview moves absent people on leave into their own list', async () => {
@@ -419,6 +458,11 @@ describe('attendance routes and MCP tools', () => {
     assert.equal(body.snapshot.people.absent.length, 0);
     assert.equal(body.snapshot.people.leave.length, 1);
     assert.equal(body.snapshot.people.leave[0].hr.hrCode, '216');
+    assert.deepEqual(body.kpis, { absent_days: 0, present_days: 3, attendance_rate: 1 });
+    assert.deepEqual(body.previous, { absent_days: 0, present_days: 0, attendance_rate: null });
+    assert.equal(body.daily[0].absent, 0);
+    assert.equal(body.snapshot.day.expected, 1);
+    assert.deepEqual(body.leaders.absent, []);
     assert.equal(body.leaders.late[0].hr.nameEnglish, 'Mahmoud Hassan');
     // In with one punch but after shift start + grace: late today, still in.
     assert.deepEqual(body.snapshot.people.late.map((row) => row.code), ['64']);
@@ -467,6 +511,14 @@ describe('attendance routes and MCP tools', () => {
     assert.equal(all.result.isError, false, all.text);
     assert.equal(all.json.counts.leave, 1);
     assert.equal(all.json.people.leave[0].timeOff, 'Annual leave');
+    assert.equal(all.json.people.leave[0].leaveCheck, 'verified');
+    assert.equal(all.json.people.leave[0].approvedTimeOff.partial, false);
+    const wrongDate = await mcpCall('hr_attendance_today', { date: '2026-11-25' });
+    assert.equal(wrongDate.json.status, 'requested_day_unavailable');
+    assert.deepEqual(wrongDate.json.people, {});
+    const page = await mcpCall('hr_attendance_today', { group: 'leave' });
+    assert.deepEqual(Object.keys(page.json.people), ['leave']);
+    assert.equal(page.json.counts.ontime, 1);
     const marketing = await mcpCall('hr_attendance_today', { department: 'التسويق' });
     assert.deepEqual(Object.keys(marketing.json.people).sort(), ['in', 'late', 'ontime']);
   });

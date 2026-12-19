@@ -187,7 +187,7 @@ const employeeProfile = {
     'One employee\'s full profile: HR code, Arabic and English name, job, department, manager, hiring date, status, ' +
     'today\'s fingerprint punches (first in, last out, in the office now), the period\'s attendance (present, absent, ' +
     'unexcused absences, late days and minutes, early leave, missing punches, average arrival and hours, overtime, ' +
-    'attendance rate with and without leave) and Odoo time off (balances left per type, approved, upcoming and pending ' +
+    'attendance rate adjusted for approved full-day leave) and Odoo time off (balances left per type, approved, upcoming and pending ' +
     'requests). Pass an HR employee code or a name in Arabic or English. If several people match, the matches come back ' +
     'to choose from. Defaults to the last 30 days; pass from/to (YYYY-MM-DD) for another period.',
   inputSchema: {
@@ -238,49 +238,77 @@ const attendanceToday = {
   description:
     'Who is in the office, on time, late, absent, on approved Odoo leave or away (WFH, mission), or not in yet, on one day, ' +
     'from the ZKTeco fingerprint devices, with first and last punch per person. Defaults to today (the last synced day). ' +
-    'Optionally narrow to one department.',
+    'Returns the requested and observed dates, verified and unverified no-punch rows, and approved and pending leave. Counts cover all matching staff. Use group and offset to page through names.',
   inputSchema: {
     type: 'object',
     properties: {
       date: { ...DAY_PATTERN, description: 'The day, YYYY-MM-DD. Default: today.' },
       department: { type: 'string', description: 'Optional Odoo department or sector name (or part of it) to narrow to, e.g. "Quality" or "Sales B2C".' },
+      group: { type: 'string', description: 'Optional status group to list. Counts always cover all matching groups.' },
+      offset: { type: 'integer', minimum: 0, description: 'Pass pagination.nextOffset to continue a list of people.' },
     },
     additionalProperties: false,
   },
   annotations: READ_ONLY,
   run: async (args, ctx) => {
-    const params = args.date ? { from: args.date, to: args.date } : {};
+    const params = { from: args.date, to: args.date, report: '1' };
     const { status, body } = await internalGet(ctx, '/api/hr/attendance', params);
     if (status !== 200) refusedOrFailed(status, body, 'Attendance');
     if (!body?.connected) throw new McpToolError('The fingerprint attendance service is not connected to Qodo.');
+
+    const day = body.range?.snapshot ?? null;
+    const timeOffConnected = body.timeOff?.connected === true;
+    const exactDay = Boolean(day && (!args.date || day === args.date) && body.snapshot?.type && !['nodata', 'future'].includes(body.snapshot.type));
     const department = String(args.department || '').trim().toLowerCase();
     const groups = {};
-    for (const [key, rows] of Object.entries(body.snapshot?.people ?? {})) {
-      // Odoo's department and sector first; the device roster's own name still matches.
-      const kept = (rows ?? []).filter((row) => !department || [row.department, row.sector, row.deviceDepartment].some((value) => String(value || '').toLowerCase().includes(department)));
-      if (!kept.length) continue;
-      groups[key] = kept.map((row) => ({
-        code: row.hr?.hrCode ?? row.code,
-        name: row.hr?.nameArabic || row.name || row.hr?.nameEnglish || '',
-        department: row.department || '',
-        firstIn: minuteText(row.first),
-        lastOut: minuteText(row.last),
-        lateMinutes: row.late ? Math.round(row.late) : 0,
-        inOfficeNow: Boolean(row.in_office),
-        timeOff: row.timeOff?.type ?? undefined,
-      }));
+    for (const [key, rows] of Object.entries(exactDay ? body.snapshot?.people ?? {} : {})) {
+      for (const row of rows ?? []) {
+        if (department && ![row.department, row.sector, row.deviceDepartment].some((value) => String(value || '').toLowerCase().includes(department))) continue;
+        const group = key === 'absent' && row.leaveCheck !== 'verified'
+          ? 'no_punch_unverified'
+          : key === 'absent' && row.pendingTimeOff ? 'no_punch_pending_leave'
+            : key === 'absent' && row.timeOff ? 'no_punch_partial_leave' : key;
+        const approvedTimeOff = row.timeOff ? { type: row.timeOff.type, from: row.timeOff.from, to: row.timeOff.to, away: row.timeOff.away, partial: Boolean(row.timeOff.hours || row.timeOff.half || (row.timeOff.from === row.timeOff.to && row.timeOff.days > 0 && row.timeOff.days < 1)) } : null;
+        (groups[group] ??= []).push({
+          code: row.hr?.hrCode ?? row.code,
+          name: row.hr?.nameArabic || row.name || row.hr?.nameEnglish || '',
+          department: row.department || '',
+          status: group,
+          firstIn: minuteText(row.first),
+          lastOut: minuteText(row.last),
+          lateMinutes: row.late ? Math.round(row.late) : 0,
+          inOfficeNow: Boolean(row.in_office),
+          leaveCheck: row.leaveCheck,
+          timeOff: approvedTimeOff?.type,
+          ...(approvedTimeOff ? { approvedTimeOff } : {}),
+          ...(row.pendingTimeOff ? { pendingTimeOff: row.pendingTimeOff } : {}),
+        });
+      }
     }
+    const allRows = (args.group ? groups[args.group] ?? [] : Object.values(groups).flat());
+    const offset = Number.isInteger(args.offset) ? Math.max(0, args.offset) : 0;
+    const people = {};
+    for (const row of allRows.slice(offset, offset + 40)) (people[row.status] ??= []).push(row);
     return {
-      day: body.range?.snapshot,
+      status: exactDay ? 'available' : 'requested_day_unavailable',
+      requestedDay: args.date ?? null,
+      day,
       dataUntil: body.range?.data_until,
+      timeZone: 'Africa/Cairo',
+      timeOffConnected,
       dayType: body.snapshot?.type,
-      inOfficeNow: body.snapshot?.in_office,
+      inOfficeNow: exactDay ? body.snapshot?.in_office : null,
       counts: Object.fromEntries(Object.entries(groups).map(([key, rows]) => [key, rows.length])),
-      people: groups,
+      people,
+      pagination: { group: args.group ?? null, offset, total: allRows.length, nextOffset: offset + 40 < allRows.length ? offset + 40 : null },
       legend: {
         ontime: 'arrived on time', late: 'arrived after shift start + grace', in: 'in, one punch so far', present: 'present (flexible shift)',
-        incomplete: 'one punch only on a past day', absent: 'no punch, no approved leave', pending: 'not in yet, shift still running',
-        leave: 'on approved Odoo leave', away: 'away on an Odoo away type (WFH, mission, permission)', extra: 'worked on a day off',
+        incomplete: 'one punch only on a past day', absent: 'no punch and no approved or pending leave found for the linked employee',
+        no_punch_unverified: 'no punch; individual Odoo leave was not verified',
+        no_punch_pending_leave: 'no punch; an Odoo request awaits approval',
+        no_punch_partial_leave: 'no punch; approved time off is partial and working time remains',
+        pending: 'not in yet, shift still running',
+        leave: 'on approved full-day Odoo leave', away: 'away on approved full-day Odoo time off', extra: 'worked on a day off',
       },
     };
   },
@@ -365,7 +393,7 @@ export const QODO_MCP = {
   instructions:
     'Engosoft workspace: one MCP for every Engosoft dashboard. ' +
     'Qodo (company workspace): quick answers with list_projects, task_summary, decision_brief, list_team, recent_activity; ' +
-    'one employee\'s profile, attendance and leave with hr_employee_profile; who is in, late or absent today with hr_attendance_today; the monthly sales KPI per person with sales_kpi; ' +
+    'one employee\'s profile, attendance and leave with hr_employee_profile; use hr_attendance_today for the exact date in Cairo and only the absent group for verified no-punch cases without a request. Pending, partial and unverified cases have separate groups. Use counts across all pages. BiBo activity is not evidence of fingerprint absence. The monthly sales KPI per person is sales_kpi; ' +
     'full data of every module, HR first, with qodo_list_endpoints then qodo_get. ' +
     'Insights Hub (marketing, ads, CRM, sales, accounting, P&L, courses from Odoo): insights_list_surfaces/insights_read for ' +
     'headline figures, insights_list_endpoints/insights_get for every ad set, ad, creative, lead and row. ' +

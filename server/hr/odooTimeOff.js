@@ -21,29 +21,24 @@ let loading = null;
 
 const many2one = (value) => (Array.isArray(value) ? { id: value[0], name: String(value[1] ?? '') } : null);
 
-async function load() {
-  const today = localDay();
-  const year = Number(today.slice(0, 4));
-  const from = `${year - 1}-12-20`;
-  const leaveViewFrom = `${year}-01-01`;
-  const to = `${year + 1}-03-31`;
-  const [typeFields, leaveFields, allocationFields] = await Promise.all([
-    existingFields('hr.leave.type', ['name', 'color', 'time_type', 'request_unit', 'requires_allocation', 'active', 'unpaid', 'sequence']),
-    existingFields('hr.leave', ['employee_id', 'holiday_status_id', 'request_date_from', 'request_date_to', 'number_of_days', 'number_of_hours', 'date_from', 'date_to', 'duration_display', 'state', 'create_date', 'request_unit_hours', 'request_unit_half', 'department_id']),
-    existingFields('hr.leave.allocation', ['employee_id', 'holiday_status_id', 'number_of_days', 'leaves_taken', 'state', 'date_from', 'date_to']),
-  ]);
-  const [types, leaves, allocations] = await Promise.all([
-    searchRead('hr.leave.type', [], typeFields, { limit: 500, context: { active_test: false } }),
-    searchRead('hr.leave', [['request_date_to', '>=', from], ['request_date_from', '<=', to]], leaveFields, { limit: 5000, order: 'request_date_from desc' }),
-    searchRead('hr.leave.allocation', [['state', 'in', ['confirm', 'validate']], '|', ['date_to', '=', false], ['date_to', '>=', leaveViewFrom]], allocationFields, { limit: 5000 }),
-  ]);
-  const typeById = new Map(types.map((type) => [type.id, type]));
-  const typeOf = (value) => {
+const LEAVE_FIELDS = ['employee_id', 'holiday_status_id', 'request_date_from', 'request_date_to', 'number_of_days', 'number_of_hours', 'date_from', 'date_to', 'duration_display', 'state', 'create_date', 'request_unit_hours', 'request_unit_half', 'department_id'];
+const overlaps = (from, to) => [
+  ['request_date_from', '<=', to],
+  '|', ['request_date_to', '>=', from],
+  '&', ['request_date_to', '=', false], ['request_date_from', '>=', from],
+];
+
+function leaveTypeLookup(types) {
+  const byId = new Map(types.map((type) => [type.id, type]));
+  return (value) => {
     const ref = many2one(value);
-    const type = ref ? typeById.get(ref.id) : null;
-    return { id: ref?.id ?? null, name: ref?.name ?? '', color: Number(type?.color) || 0, away: type?.time_type === 'other' };
+    const type = byId.get(ref?.id);
+    return { id: ref?.id ?? null, name: ref?.name ?? '', color: Number(type?.color) || 0, away: Boolean(type?.away || type?.time_type === 'other') };
   };
-  const attendanceLeaves = leaves
+}
+
+function attendanceRequests(rows, typeOf) {
+  return rows
     .filter((row) => Array.isArray(row.employee_id))
     .map((row) => ({
       id: row.id,
@@ -62,6 +57,26 @@ async function load() {
       state: String(row.state || ''),
       createdAt: row.create_date || null,
     }));
+}
+
+async function load() {
+  const today = localDay();
+  const year = Number(today.slice(0, 4));
+  const from = `${year - 1}-12-20`;
+  const leaveViewFrom = `${year}-01-01`;
+  const to = `${year + 1}-03-31`;
+  const [typeFields, leaveFields, allocationFields] = await Promise.all([
+    existingFields('hr.leave.type', ['name', 'color', 'time_type', 'request_unit', 'requires_allocation', 'active', 'unpaid', 'sequence']),
+    existingFields('hr.leave', LEAVE_FIELDS),
+    existingFields('hr.leave.allocation', ['employee_id', 'holiday_status_id', 'number_of_days', 'leaves_taken', 'state', 'date_from', 'date_to']),
+  ]);
+  const [types, leaves, allocations] = await Promise.all([
+    searchRead('hr.leave.type', [], typeFields, { limit: 500, context: { active_test: false } }),
+    searchRead('hr.leave', overlaps(from, to), leaveFields, { limit: 5000, order: 'request_date_from desc' }),
+    searchRead('hr.leave.allocation', [['state', 'in', ['confirm', 'validate']], '|', ['date_to', '=', false], ['date_to', '>=', leaveViewFrom]], allocationFields, { limit: 5000 }),
+  ]);
+  const typeOf = leaveTypeLookup(types);
+  const attendanceLeaves = attendanceRequests(leaves, typeOf);
   return {
     at: Date.now(),
     year,
@@ -116,6 +131,20 @@ export async function odooTimeOff({ wait = true, timeoutMs = null, refresh = fal
 }
 
 export const PENDING_STATES = new Set(['confirm', 'validate1']);
+
+/** Read the report's dates when they extend beyond the shared HR time-off cache. */
+export async function attendanceTimeOff(data, from, to) {
+  if (!data || (!data.attendanceTruncated && data.from <= from && data.to >= to)) return data;
+  try {
+    const fields = await existingFields('hr.leave', LEAVE_FIELDS);
+    const rows = await searchRead('hr.leave', [...overlaps(from, to), ['state', 'in', ['validate', ...PENDING_STATES]]], fields, { limit: 5000 });
+    const leaves = attendanceRequests(rows, leaveTypeLookup(data.types));
+    return { ...data, attendanceLeaves: leaves, attendanceTruncated: rows.length >= 5000, refreshError: false };
+  } catch (error) {
+    console.warn('[hr] Odoo attendance time off unavailable:', error?.message ?? error);
+    return { ...data, refreshError: true };
+  }
+}
 
 export function timeOffFreshness(data) {
   if (!data) return null;
