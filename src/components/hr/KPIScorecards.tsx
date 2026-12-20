@@ -26,9 +26,10 @@ import {
 
 } from 'lucide-react';
 import { matchesKpiSearch } from '@shared/kpiSearch';
+import { PersonAvatar } from '../../features/hr/ui/primitives';
 import { api, errorMessage } from '../../lib/api';
 import { cx } from '../../lib/utils';
-import { Avatar, EmptyState, Field, Modal, Spinner, useToast } from '../ui';
+import { EmptyState, Field, Modal, Spinner, useToast } from '../ui';
 import { KPISubjectSearch } from './KPISubjectSearch';
 import { AccountingWorkbookDesk, AccountingWorkbookTable, AccountingRatingGuide } from './AccountingWorkbook';
 import {
@@ -486,7 +487,7 @@ function ScorecardRow({ card, lang, onOpen }: { card: KPIScorecard; lang: 'ar' |
       onClick={onOpen}
       className="flex w-full flex-col gap-3 p-4 text-start transition-colors hover:bg-brand-50/40 sm:flex-row sm:items-center sm:gap-4"
     >
-      <Avatar name={card.subjectName} size={38} color={rating?.color ?? '#A3A3A3'} />
+      <PersonAvatar name={card.subjectName} size={38} />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">

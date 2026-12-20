@@ -7,12 +7,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { animate, motion, useReducedMotion } from 'framer-motion';
-import { ChevronRight, type LucideIcon } from 'lucide-react';
+import { ChevronRight, UserRound, type LucideIcon } from 'lucide-react';
 import { cx } from '../../../lib/utils';
-import { date as formatDate, initialsOf, num, useHRText, workingDays } from '../format';
+import { date as formatDate, num, useHRText, workingDays } from '../format';
 import { PRIORITY_LABEL, SLA_LABEL, STATUS_LABEL } from '../labels';
 import type { Priority, RequestStatus, SlaSnapshot } from '../types';
-import { AREA_THEME, areaOf, initialsGradient } from './theme';
+import { AREA_THEME, areaOf, labelColor } from './theme';
 import { PRIORITY_TONE, SLA_TONE, STATUS_TONE, TONE, type Tone } from './tones';
 
 export function Card({ children, className, as: Tag = 'section', padded = true }: { children: ReactNode; className?: string; as?: 'section' | 'div' | 'article'; padded?: boolean }) {
@@ -24,7 +24,7 @@ export interface Face {
   photoUrl?: string | null;
 }
 
-/** Overlapping faces — real photos first, colourful initials after. */
+/** Overlapping profile photos with a person icon for missing photos. */
 export function FaceStack({ faces, size = 34, max = 6, className }: { faces: Face[]; size?: number; max?: number; className?: string }) {
   if (!faces.length) return null;
   const shown = faces.slice(0, max);
@@ -195,9 +195,8 @@ export function SlaMeter({ sla, compact = false, source }: { sla: SlaSnapshot; c
 const failedPhotos = new Set<string>();
 
 /**
- * A real photo when Odoo has one; otherwise initials on a colour of their
- * own, never a grey disc and never a generated face. A URL that 404s is
- * remembered and not asked for again.
+ * Show the Odoo photo when available and a person icon otherwise.
+ * Remember failed image URLs to avoid retrying them on every render.
  */
 export function PersonAvatar({ name, photoUrl, size = 40, className, ring = false }: { name: string; photoUrl?: string | null; size?: number; className?: string; ring?: boolean }) {
   const [failed, setFailed] = useState(() => Boolean(photoUrl && failedPhotos.has(photoUrl)));
@@ -207,8 +206,8 @@ export function PersonAvatar({ name, photoUrl, size = 40, className, ring = fals
   const showPhoto = Boolean(photoUrl) && !failed;
   const face = (
     <span
-      className={cx('relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full font-bold text-white', !ring && className)}
-      style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.36)), backgroundImage: showPhoto ? undefined : initialsGradient(name), backgroundColor: showPhoto ? '#EEEEEE' : undefined }}
+      className={cx('relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full text-white', !ring && className)}
+      style={{ width: size, height: size, backgroundColor: showPhoto ? '#EEEEEE' : `rgb(${labelColor(name)})` }}
       aria-hidden="true"
     >
       {showPhoto ? (
@@ -224,7 +223,7 @@ export function PersonAvatar({ name, photoUrl, size = 40, className, ring = fals
           }}
         />
       ) : (
-        <span>{initialsOf(name)}</span>
+        <UserRound size={Math.round(size * 0.5)} />
       )}
     </span>
   );

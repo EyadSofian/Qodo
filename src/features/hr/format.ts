@@ -73,11 +73,6 @@ export function shortName(value: Localised | null | undefined, lang: Lang) {
   return lang === 'en' ? value.en || value.ar : value.ar || value.en;
 }
 
-export function initialsOf(name: string) {
-  const words = String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
-  return words.map((word) => [...word][0] ?? '').join('').toUpperCase() || '؟';
-}
-
 export function currentPeriod() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }).slice(0, 7);
 }

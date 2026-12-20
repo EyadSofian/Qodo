@@ -56,20 +56,15 @@ export function areaOf(pathname: string): Area {
 
 export const gradient = (theme: AreaTheme, angle = 135) => `linear-gradient(${angle}deg, rgb(${theme.a1}), rgb(${theme.a2}))`;
 
-/**
- * Initials sit on a brand tone picked by a hash of the name, so a person
- * keeps the same disc everywhere they appear. Brand blues and neutrals only;
- * white initials on every one of them pass AA.
- */
-const INITIAL_GRADIENTS = [
-  ['0 70 255', '0 70 255'],
-  ['0 27 183', '0 27 183'],
-  ['0 116 212', '0 116 212'],
-  ['64 64 64', '64 64 64'],
-  ['0 57 217', '0 57 217'],
-  ['90 90 90', '90 90 90'],
-  ['0 22 143', '0 22 143'],
-  ['39 39 39', '39 39 39'],
+const LABEL_COLORS = [
+  '0 70 255',
+  '0 27 183',
+  '0 116 212',
+  '64 64 64',
+  '0 57 217',
+  '90 90 90',
+  '0 22 143',
+  '39 39 39',
 ] as const;
 
 export function nameHash(value: string) {
@@ -78,15 +73,9 @@ export function nameHash(value: string) {
   return hash;
 }
 
-export function initialsGradient(name: string) {
-  const [from, to] = INITIAL_GRADIENTS[nameHash(name) % INITIAL_GRADIENTS.length];
-  return `linear-gradient(135deg, rgb(${from}), rgb(${to}))`;
-}
-
-/** A soft, stable colour for a label (a department, a leave type). */
+/** A stable brand colour for a label or profile placeholder. */
 export function labelColor(value: string) {
-  const [from] = INITIAL_GRADIENTS[nameHash(value) % INITIAL_GRADIENTS.length];
-  return from;
+  return LABEL_COLORS[nameHash(value) % LABEL_COLORS.length];
 }
 
 /** Odoo's 12-colour index (hr.leave.type.color) mapped onto the brand palette. */
