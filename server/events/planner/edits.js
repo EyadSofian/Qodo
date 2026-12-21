@@ -6,6 +6,7 @@
  */
 
 import { DAYS, NOT_A_PERSON, cleanName, dayOf, emptyDraft, familyOf, live, overlaps, seriesOf, toDay, toIso, weekday } from './engine.js';
+import { clashNote, planRemarks, rates } from './notes.js';
 
 export class Refused extends Error {}
 
@@ -34,9 +35,11 @@ export function overview(p) {
     targetGapDays: Object.fromEntries([...p.state].map(([s, z]) => [s, Math.round(z.target)])),
     withoutInstructor: p.new.filter((r) => !r.who).map(showRound),
     suggestedInstructors: p.new.filter((r) => r.note.includes('تأكيد')).map(showRound),
-    certainClashes: p.clashes().filter((c) => c.sure).map(showClash),
-    possibleClashes: { why: 'Odoo has no session length for these, 3 hours assumed; they may not overlap at all', list: p.clashes().filter((c) => !c.sure).map(showClash) },
+    certainClashes: p.clashes().filter((c) => c.sure).map((c) => ({ ...showClash(c), advice: clashNote(p, c) })),
+    possibleClashes: { why: 'Odoo has no session length for these, 3 hours assumed; `advice` says what past sessions show', list: p.clashes().filter((c) => !c.sure).map((c) => ({ ...showClash(c), advice: clashNote(p, c) })) },
     proposedMovesOfOdooEvents: p.changes().map((c) => ({ code: c.code, name: c.name, registered: c.reg, odooStart: c.old ? toIso(c.old[0]) : null, proposedStart: toIso(c.new[0]), proposedEnd: toIso(c.new[1]), reason: c.why })),
+    operationsSheetFrequency: { what: 'months between rounds: `suggested` by operations\' sheet from the registration rate, `plan` in this plan', departments: rates(p) },
+    remarks: planRemarks(p),
     notPlanned: [...p.rounds.keys()].filter((s) => !p.state.has(s)),
     droppedChanges: p.stale.length ? { of: p.stale, why: 'Odoo changed since they were made (started, cancelled, or a newer round was added)' } : undefined,
     holidayNote: 'Eid dates are astronomical estimates and can move by a day.',

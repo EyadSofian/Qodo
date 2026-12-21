@@ -468,7 +468,8 @@ The planning agent's proposal for a year, on a link to send. It is a
 in `trainingPlans` and never touches Odoo.
 
 - `server/events/planner` computes it from Odoo (`engine.js`, a port of the
-  planning agent's `engine.py`): "احسب الخطة من أودو" on the page, or
+  planning agent's `engine.py`): the page does it by itself when
+  the plan is over an hour old (`currentPlan`), "حدّث من أودو" does it now, or
   `POST /api/events/plan/rebuild` (`events.manage_layout`). The file the agent
   exports (`web_plan.py`) can still be uploaded with `PUT /api/events/plan`.
   `shared/trainingPlan.js` rebuilds it from known fields and refuses the rest.

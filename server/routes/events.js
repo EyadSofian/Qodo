@@ -29,7 +29,7 @@ import {
 } from '../elearning.js';
 import { OdooError, odooConfigured, odooMissingConfig } from '../odoo.js';
 import { LayoutConflictError, LayoutRequestError, readLayout, resetLayout, saveLayout, searchLayoutCourses, staleReferences } from '../events/layout.js';
-import { publishPlan, readPlan, rebuildPlan } from '../events/plan.js';
+import { currentPlan, publishPlan, rebuildPlan } from '../events/plan.js';
 import { PlanValidationError } from '../../shared/trainingPlan.js';
 import { LayoutValidationError, arrangeSchedule } from '../../shared/eventsLayout.js';
 import { organizationOf } from '../../shared/organization.js';
@@ -268,10 +268,10 @@ router.get(
 
 /* ── the yearly plan ─────────────────────────────────────────────── */
 
-/** `?year=2027`, or the latest published. A proposal, read by everybody with the Events tile. */
+/** `?year=2027`, or the latest; computed from Odoo by itself. A proposal, read by everybody with the Events tile. */
 router.get('/plan', async (req, res) => {
   try {
-    res.json({ ...(await readPlan(req.user, req.query.year)), canManage: can(req.user, PERMISSIONS.EVENTS_MANAGE_LAYOUT) });
+    res.json({ ...(await currentPlan(req.user, req.query.year)), canManage: can(req.user, PERMISSIONS.EVENTS_MANAGE_LAYOUT) });
   } catch (error) {
     fail(res, error);
   }

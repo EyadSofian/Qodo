@@ -16,7 +16,7 @@ export class PlanValidationError extends Error {
 }
 
 export const PLAN_STATUSES = ['existing', 'proposed', 'confirm', 'missing'];
-const LIMITS = { rounds: 600, courses: 30, holidays: 80, instructors: 200, clashes: 200, gaps: 60 };
+const LIMITS = { rounds: 600, courses: 30, holidays: 80, instructors: 200, clashes: 200, gaps: 60, remarks: 60 };
 
 const bad = (where) => {
   throw new PlanValidationError(where);
@@ -47,6 +47,12 @@ const span = (row, where) => {
   const end = day(row?.end, `${where}.end`);
   if (end < start) bad(`${where}.end`);
   return { start, end };
+};
+
+/** Whole or fractional: months, clients a month. */
+const amount = (value, where) => {
+  if (!Number.isFinite(value) || value < 0 || value > 100_000) bad(where);
+  return Math.round(value * 10) / 10;
 };
 
 const entries = (value, where, max, read) => {
@@ -104,6 +110,7 @@ export function validatePlan(input) {
       registered: maybeNumber(row.registered, `${at}.registered`),
       expected: maybeNumber(row.expected, `${at}.expected`),
       note: maybeText(row.note, `${at}.note`, 500),
+      remarks: list(row.remarks ?? [], `${at}.remarks`, LIMITS.remarks).map((r, j) => text(r, `${at}.remarks[${j}]`, 600)),
       courses: list(row.courses, `${at}.courses`, LIMITS.courses).map((course, j) => ({
         name: text(course?.name, `${at}.courses[${j}].name`),
         code: maybeText(course.code, `${at}.courses[${j}].code`, 40),
@@ -146,6 +153,7 @@ export function validatePlan(input) {
       first: day(c.first, `clashes[${i}].first`),
       sessions: number(c.sessions, `clashes[${i}].sessions`),
       certain: c.certain === true,
+      note: maybeText(c.note, `clashes[${i}].note`, 600),
     })),
     gaps: list(input.gaps, 'gaps', LIMITS.gaps).map((g, i) => ({
       series: text(g?.series, `gaps[${i}].series`),
@@ -155,6 +163,16 @@ export function validatePlan(input) {
       median: number(g.median, `gaps[${i}].median`),
       target: number(g.target, `gaps[${i}].target`),
     })),
+    rates: list(input.rates ?? [], 'rates', LIMITS.gaps).map((r, i) => {
+      const at = `rates[${i}]`;
+      return {
+        department: text(r?.department, `${at}.department`),
+        ...Object.fromEntries(['runs', 'min', 'max', 'planned', 'expected'].map((key) => [key, number(r[key], `${at}.${key}`)])),
+        ...Object.fromEntries(['rate', 'suggested', 'plan'].map((key) => [key, amount(r[key], `${at}.${key}`)])),
+        note: text(r.note, `${at}.note`, 500),
+      };
+    }),
+    remarks: list(input.remarks ?? [], 'remarks', LIMITS.remarks).map((r, i) => ({ topic: text(r?.topic, `remarks[${i}].topic`), text: text(r.text, `remarks[${i}].text`, 600) })),
     notPlanned: list(input.notPlanned, 'notPlanned', 60).map((s, i) => text(s, `notPlanned[${i}]`)),
     draft: validateDraft(input.draft),
   };

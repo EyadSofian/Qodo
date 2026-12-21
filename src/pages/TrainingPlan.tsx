@@ -190,7 +190,6 @@ export function TrainingPlan() {
               <Sparkles size={16} /> <span className="hidden sm:inline">اطلب من</span> مساعد
             </button>
             {data.canManage && <RebuildButton year={plan.year} onDone={uploaded} quiet />}
-            {data.canManage && <UploadButton onDone={uploaded} quiet />}
           </div>
         </div>
         <Summary plan={plan} />
@@ -485,6 +484,14 @@ function Details({ round, plan }: { round: PlanRound; plan: Plan }) {
         ))}
       </dl>
       {round.note && <p className="mt-3 rounded-xl bg-status-warnBg px-3.5 py-2.5 text-[13px] leading-relaxed text-status-warn">{round.note}</p>}
+      {Boolean(round.remarks?.length) && (
+        <div className="mt-3 rounded-xl bg-surface-sunken px-3.5 py-2.5 text-[13px] leading-relaxed text-ink">
+          <h3 className="mb-0.5 font-bold text-ink">ملاحظات</h3>
+          {round.remarks!.map((remark) => (
+            <p key={remark} dir="auto">{remark}</p>
+          ))}
+        </div>
+      )}
       <h3 className="mb-1 mt-5 text-[14px] font-bold text-ink">{round.courses.length === 1 ? 'الكورس' : `${countLabel(round.courses.length, '', 'كورسين', 'كورسات', 'كورس')} ورا بعض`}</h3>
       <ol className="divide-y divide-surface-line">
         {round.courses.map((course, i) => (
@@ -667,6 +674,7 @@ function Review({ plan, onOpen }: { plan: Plan; onOpen: (round: PlanRound) => vo
             <span className="text-ink-muted">
               <bdi>{round.instructor ?? 'لسه من غير محاضر'}</bdi> · تبدأ {planDay(round.start, plan.year)}
             </span>
+            {round.note && <Note>{round.note}</Note>}
           </Row>
         ))}
       </Panel>
@@ -693,6 +701,7 @@ function Review({ plan, onOpen }: { plan: Plan; onOpen: (round: PlanRound) => vo
             <span className="text-ink-muted">
               {lectures(clash.sessions)}، أولها {planDay(clash.first, plan.year)}
             </span>
+            {clash.note && <Note>{clash.note}</Note>}
           </Row>
         ))}
         {plan.clashes.some((c) => !c.certain) && (
@@ -731,9 +740,36 @@ function Review({ plan, onOpen }: { plan: Plan; onOpen: (round: PlanRound) => vo
           </li>
         )}
       </Panel>
+      {Boolean(plan.rates?.length) && (
+        <Panel title="كل كام شهر دورة: الخطة وشيت العمليات" count={plan.rates!.length} empty="">
+          {plan.rates!.map((row) => (
+            <Row key={row.department}>
+              <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <bdi className="font-semibold text-ink">{row.department}</bdi>
+                <span className="font-bold text-ink">الخطة {row.plan} · الشيت {row.suggested}</span>
+              </span>
+              <span className="text-ink-muted">بيسجّل حوالي {row.rate} عميل في الشهر</span>
+              <Note>{row.note}</Note>
+            </Row>
+          ))}
+        </Panel>
+      )}
+      {Boolean(plan.remarks?.length) && (
+        <Panel title="قرارات الخطة" count={plan.remarks!.length} empty="">
+          {plan.remarks!.map((row) => (
+            <Row key={row.topic}>
+              <bdi className="font-semibold text-ink">{row.topic}</bdi>
+              <span className="text-ink-muted">{row.text}</span>
+            </Row>
+          ))}
+        </Panel>
+      )}
     </div>
   );
 }
+
+/** What the plan decided or suggests, beside the thing it is about. */
+const Note = ({ children }: { children: React.ReactNode }) => <span className="mt-1 rounded-lg bg-surface-sunken px-2.5 py-1.5 text-[12.5px] text-ink">{children}</span>;
 
 function Panel({ title, count, empty, children }: { title: string; count: number; empty: string; children: React.ReactNode }) {
   return (

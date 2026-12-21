@@ -29,6 +29,8 @@ export interface PlanRound {
   registered: number | null;
   expected: number | null;
   note: string | null;
+  /** Missing in a plan stored before they existed. */
+  remarks?: string[];
   courses: PlanCourse[];
 }
 
@@ -48,8 +50,10 @@ export interface TrainingPlan {
   rounds: PlanRound[];
   holidays: PlanHoliday[];
   instructors: Array<{ name: string; months: number[]; parallel: number; usual: number }>;
-  clashes: Array<{ instructor: string; a: string; b: string; first: string; sessions: number; certain: boolean }>;
+  clashes: Array<{ instructor: string; a: string; b: string; first: string; sessions: number; certain: boolean; note?: string | null }>;
   gaps: Array<{ series: string; runs: number; min: number; max: number; median: number; target: number }>;
+  rates?: Array<{ department: string; runs: number; min: number; max: number; rate: number; suggested: number; planned: number; plan: number; expected: number; note: string }>;
+  remarks?: Array<{ topic: string; text: string }>;
   notPlanned: string[];
 }
 

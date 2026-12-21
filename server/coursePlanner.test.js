@@ -17,7 +17,8 @@ const { Planner, dayOf, emptyDraft, toDay, toIso, toOdoo, weekday } = await impo
 const { applyChange, courseInstructorOptions, needPerson, overview, search } = await import('../server/events/planner/edits.js');
 const { buildPlan } = await import('../server/events/planner/page.js');
 const { validateDraft, validatePlan } = await import('../shared/trainingPlan.js');
-const { changePlan, readPlan, rebuildPlan } = await import('../server/events/plan.js');
+const { clashNote, rates } = await import('../server/events/planner/notes.js');
+const { changePlan, currentPlan, publishPlan, readPlan, rebuildPlan } = await import('../server/events/plan.js');
 const { applyOdooChange, getChange, previewChange } = await import('../server/events/odooChange.js');
 const { describePlanAction, mayChangePlan, planTools, resultText } = await import('../server/agent/planTools.js');
 const { describeActions, actionsAsText } = await import('../server/agent/actions.js');
@@ -197,6 +198,43 @@ test('the plan is built, changed, undone and rebuilt in the store', async () => 
   assert.equal((await changePlan(admin, 'undo', {}, options)).ok, true);
   assert.equal((await readPlan(admin, 2027)).plan.draft.closed.length, 0);
   assert.equal((await changePlan(admin, 'undo', {}, options)).ok, false);
+});
+
+test('the page computes the plan by itself, once an hour, and keeps the last one when Odoo is away', async () => {
+  const boss = { ...admin, organizationId: 'org-auto' };
+  let pulls = 0;
+  const source = async () => ((pulls += 1), odoo.source());
+  const now = Date.parse(`${TODAY}T10:00:00Z`);
+  assert.equal((await currentPlan(boss, undefined, { configured: false, source, now })).plan, null);
+  const [first, second] = await Promise.all([1, 2].map(() => currentPlan(boss, undefined, { configured: true, source, now })));
+  assert.deepEqual([first.plan.year, first.updatedBy, second.revision, pulls], [2027, null, 1, 1], 'two visitors, one computation');
+  const saved = Date.parse(first.updatedAt);
+  const next = { ...first.plan, dataAsOf: new Date(saved + 3 * 3_600_000).toISOString().slice(0, 10) };
+  await publishPlan(boss, next);
+  await currentPlan(boss, undefined, { configured: true, source, now: saved + 60_000 });
+  assert.equal(pulls, 1, 'still fresh');
+  const away = async () => { throw new Error('odoo_unreachable'); };
+  assert.equal((await currentPlan(boss, undefined, { configured: true, source: away, now: saved + 2 * 3_600_000 })).plan.year, 2027);
+  assert.equal((await currentPlan(boss, 2026, { configured: true, source, now })).plan, null, 'only the year being planned');
+});
+
+test('answers stand beside what they are about', () => {
+  // The same instructor an hour later on the same days, in a course whose length Odoo does not hold.
+  const data = odoo.data();
+  const solo = data.events.find((e) => e.code === odoo.codes.solo);
+  const other = { ...structuredClone(solo), id: 900, name: 'CFM Course - 9900', code: 'E09900' };
+  data.events.push(other);
+  for (const t of data.tracks.filter((x) => x.event_id[0] === solo.id)) data.tracks.push({ ...t, id: t.id + 5000, event_id: [900, 'x'], date: t.date.replace('16:00', '17:00'), duration: 0 });
+  const p = new Planner(data, emptyDraft(), { today: TODAY });
+  const clash = p.clashes().find((c) => c.b === 'E09900');
+  assert.equal(clash.sure, true, 'the first one has a recorded length, so they do meet');
+  assert.match(clashNote(p, clash), /تعارض فعلي، ساعتين.*E09900 \(0 مسجّل\) يبدأ 2027-/);
+  const page = validatePlan(buildPlan(p));
+  assert.ok(page.rounds.find((r) => r.id === odoo.codes.solo).remarks[0].includes('E09900'));
+  const pmp = rates(p).find((r) => r.department === 'PMP');
+  assert.deepEqual([pmp.min, pmp.max, pmp.runs, pmp.rate], [25, 50, 6, 8.4]);
+  assert.equal(pmp.suggested, 4.5, 'the middle of 25 and 50 at that rate, to the nearest half month');
+  assert.match(pmp.note, /أقل من الحد الأدنى \(25\)/);
 });
 
 const deps = () => ({ api: odoo.api, source: odoo.source });

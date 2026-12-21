@@ -97,7 +97,7 @@ function readPeople(rows) {
     const job = squash(row.job_title);
     const from = row.country_id?.[1];
     const country = from ? (from.includes('Saudi') ? 'SA' : from.includes('Egypt') ? 'EG' : from) : job.toUpperCase().includes('KSA') ? 'SA' : 'EG';
-    out.set(name, { id: row.id, name, job, active: row.active, country });
+    out.set(name, { id: row.id, name, job, active: row.active, country, assumed: !from && !job.toUpperCase().includes('KSA') });
   }
   return out;
 }
@@ -300,7 +300,8 @@ export class Planner {
           if (!out.has(key)) out.set(key, { who, a, b, n: 0, at, sure: true });
           const row = out.get(key);
           row.n += 1;
-          if (x[2] || y[2]) row.sure = false;
+          // Only the length of the one that starts first decides whether they meet.
+          if (x[2] && y[0][0] > x[0][0]) row.sure = false;
         }
       });
     }
@@ -411,11 +412,11 @@ export class Planner {
     // Thursday and Friday starts are rare.
     const cost = (o) => Math.abs(o) + 4 * ([3, 4].includes(weekday(want + o)) ? 1 : 0);
     const offsets = pin.date ? [0] : Array.from({ length: 64 }, (_, i) => i - 21).sort((a, b) => cost(a) - cost(b) || a - b);
-    const best = () => {
+    const best = (names) => {
       for (const off of offsets) {
         const d = want + off;
         if (!pin.date && (d - z.last < z.lo || d - z.last > z.hi)) continue;
-        for (const who of people) {
+        for (const who of names) {
           if (this.cal.closed(d, who) || (!pin.date && this.cal.noStart(d, who))) continue;
           for (const days of z.patterns) {
             const courses = days.includes(weekday(d)) ? this.free(z, d, who, days) : null;
@@ -425,14 +426,22 @@ export class Planner {
       }
       return null;
     };
-    const r = { id, series: s, start: want, who: null, days: [], courses: [], mode: z.chain[0].mode, gap: want - z.last, note: '' };
-    const found = best();
+    const r = { id, series: s, want, start: want, who: null, days: [], courses: [], mode: z.chain[0].mode, gap: want - z.last, note: '' };
+    let found = best(people);
+    let suggested = '';
+    if (!found && !pin.who && !pin.date) {
+      // Nobody usual is free: somebody who taught every course of the package, for people to confirm.
+      const able = this.knowers(z).filter((k) => k.knows.size === k.need.size).sort((a, b) => (r.mode === 'offline' ? b.offline - a.offline : 0));
+      found = best(able.map((k) => k.who));
+      const k = found && able.find((x) => x.who === found.who);
+      if (k) suggested = `محاضر مقترح: محتاج تأكيد. ${people.join('، ')} مش فاضي، و${k.who} درّس كل كورسات الباقة وفاضي${r.mode === 'offline' && !k.offline ? '، بس مفيش تدريس Offline مسجّل ليه' : ''}.`;
+    }
     if (found) {
       const end = dayOf(last(last(found.courses).sessions)[0]);
       push(this.booked, found.who, ...found.courses.flatMap((c) => c.sessions));
       push(this.runs, found.who, [found.d, end]);
       z.prev = found.who;
-      Object.assign(r, { start: found.d, end, who: found.who, days: found.days, courses: found.courses, gap: found.d - z.last, note: pin.who ? 'محاضر مقترح: محتاج تأكيد' : '' });
+      Object.assign(r, { start: found.d, end, who: found.who, days: found.days, courses: found.courses, gap: found.d - z.last, note: pin.who ? 'محاضر مقترح: محتاج تأكيد' : suggested });
     } else {
       r.note = this.blocked(z, want, people, Boolean(pin.date));
     }
@@ -447,9 +456,8 @@ export class Planner {
   }
 
   // ---- questions
-  /** Active instructors who taught the package's courses since October 2025, and when each is free from `start`. */
-  alternatives(series, start) {
-    const z = this.state.get(series);
+  /** Active instructors, other than the usual ones, who taught any of the package's courses since October 2025. */
+  knowers(z) {
     const need = new Set(z.chain.map(familyOf).filter(Boolean));
     const since = toDay('2025-10-01');
     const out = [];
@@ -457,13 +465,22 @@ export class Planner {
       if (!person.active || NOT_A_PERSON.has(who) || z.people.includes(who)) continue;
       const mine = [...this.events.values()].filter((e) => e.who === who && live(e) && dayOf(e.begin) >= since);
       const knows = new Set(mine.map(familyOf).filter((f) => need.has(f)));
-      if (!knows.size) continue;
+      if (knows.size) out.push({ who, need, knows, offline: mine.some((e) => e.mode === 'offline') });
+    }
+    return out;
+  }
+
+  /** Those people, and when each is free from `start`. */
+  alternatives(series, start) {
+    const z = this.state.get(series);
+    const out = [];
+    for (const { who, need, knows, offline } of this.knowers(z)) {
       let when = null;
       for (let o = 0; o < 29 && when === null; o += 1) {
         const d = start + o;
         if (z.patterns.some((days) => days.includes(weekday(d)) && !this.cal.noStart(d, who) && this.free(z, d, who, days))) when = d;
       }
-      out.push({ who, covers: `${knows.size}/${need.size}`, share: knows.size / need.size, missing: [...need].filter((f) => !knows.has(f)).sort(), taughtOffline: mine.some((e) => e.mode === 'offline'), freeFrom: when });
+      out.push({ who, covers: `${knows.size}/${need.size}`, share: knows.size / need.size, missing: [...need].filter((f) => !knows.has(f)).sort(), taughtOffline: offline, freeFrom: when });
     }
     return out.sort((a, b) => b.share - a.share || (a.freeFrom ?? Infinity) - (b.freeFrom ?? Infinity));
   }
