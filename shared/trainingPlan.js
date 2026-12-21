@@ -1,9 +1,9 @@
 /**
  * The yearly training plan — its shape, and the questions the page asks of it.
  *
- * The planning agent (Operation AI, course-planner/web_plan.py) builds the plan
- * and exports one JSON file; somebody with `events.manage_layout` publishes it
- * here. It is a proposal: nothing in it has been created in Odoo, and dates are
+ * Computed from Odoo by server/events/planner (Mosaed builds and changes it), or
+ * uploaded as the file course-planner/web_plan.py exports. It is a proposal:
+ * nothing in it has been created in Odoo, and dates are
  * plain KSA calendar days ("YYYY-MM-DD"), so nothing here converts a timezone.
  */
 
@@ -48,6 +48,33 @@ const span = (row, where) => {
   if (end < start) bad(`${where}.end`);
   return { start, end };
 };
+
+const entries = (value, where, max, read) => {
+  const rows = Object.entries(value ?? {});
+  if (typeof (value ?? {}) !== 'object' || Array.isArray(value) || rows.length > max) bad(where);
+  return Object.fromEntries(rows.map(([key, row]) => [text(key, where), read(row, `${where}.${key}`)]));
+};
+
+/** The changes people asked for on top of the computed plan (server/events/planner). */
+export function validateDraft(input) {
+  const draft = input ?? {};
+  return {
+    pins: entries(draft.pins, 'draft.pins', 300, (pin, at) => ({
+      ...(pin?.date ? { date: day(pin.date, `${at}.date`) } : {}),
+      ...(pin?.who ? { who: text(pin.who, `${at}.who`) } : {}),
+      ...(pin?.after ? { after: text(pin.after, `${at}.after`, 40) } : {}),
+    })),
+    gaps: entries(draft.gaps, 'draft.gaps', 60, number),
+    closed: list(draft.closed ?? [], 'draft.closed', 100).map((c, i) => {
+      const at = `draft.closed[${i}]`;
+      if (day(c?.to, at) < day(c.from, at)) bad(at);
+      return { from: c.from, to: c.to, name: text(c.name, at), who: maybeText(c.who, at) };
+    }),
+    policy: entries(draft.policy, 'draft.policy', 60, (value, at) => (['closed', 'work'].includes(value) ? value : bad(at))),
+    moves: entries(draft.moves, 'draft.moves', 300, day),
+    log: list(draft.log ?? [], 'draft.log', 5000).slice(-200).map((row, i) => (row && typeof row === 'object' && JSON.stringify(row).length <= 800 ? row : bad(`draft.log[${i}]`))),
+  };
+}
 
 /** Rebuilds the plan from known fields only; anything malformed is a 400 naming the field. */
 export function validatePlan(input) {
@@ -129,6 +156,7 @@ export function validatePlan(input) {
       target: number(g.target, `gaps[${i}].target`),
     })),
     notPlanned: list(input.notPlanned, 'notPlanned', 60).map((s, i) => text(s, `notPlanned[${i}]`)),
+    draft: validateDraft(input.draft),
   };
 }
 

@@ -467,12 +467,36 @@ The planning agent's proposal for a year, on a link to send. It is a
 **proposal**: publishing it stores one JSON document per organization and year
 in `trainingPlans` and never touches Odoo.
 
-- The file comes from the agent (`web_plan.py` → `plan-<year>-qodo.json`).
-  Somebody with `events.manage_layout` uploads it on the page, or sends it to
-  `PUT /api/events/plan`; publishing the same year again replaces it.
+- `server/events/planner` computes it from Odoo (`engine.js`, a port of the
+  planning agent's `engine.py`): "احسب الخطة من أودو" on the page, or
+  `POST /api/events/plan/rebuild` (`events.manage_layout`). The file the agent
+  exports (`web_plan.py`) can still be uploaded with `PUT /api/events/plan`.
   `shared/trainingPlan.js` rebuilds it from known fields and refuses the rest.
 - Reading is `GET /api/events/plan?year=` for anybody with the Events tile. A
   link asks for sign-in first: the page names staff and registration counts.
 - Four views: months, year, instructors, review. View, month, filters and the
   open course are all in the address, so a sent link opens what the sender saw.
-- It works without an Odoo connection.
+- Reading a stored plan works without an Odoo connection; computing it does not.
+
+#### Changing it through Mosaed
+
+The plan keeps a `draft`: the changes people asked for. Every change recomputes
+the year, so later rounds follow and nothing collides; one that cannot work is
+refused with the nearest free dates. Tools: `server/agent/planTools.js`.
+
+| What | Who | How |
+| --- | --- | --- |
+| Ask about the plan | the Events tile | runs at once |
+| Change the plan (never Odoo) | `events.manage_layout` or `events.edit_odoo` | at once in chat, a card in the panel; `undo` takes it back |
+| Change a course in Odoo: dates, instructor | `events.edit_odoo` (admins, or granted per person on the Users page) | preview → the person confirms → written once |
+
+`server/events/odooChange.js` writes to Odoo. It moves a course that has not
+started with all its sessions, the later courses of its package and their Zoom
+meetings, skipping closed days. It refuses when the instructor would be in two
+places, when the course already started, or when Odoo changed since the preview;
+it reads Odoo again afterwards to confirm, leaves an internal note naming who
+asked, and records before and after in `eventChanges`.
+
+It needs `ODOO_LOGIN` to be an account in **Events / User** (write on
+`event.event` and `event.track`). Without that, Mosaed shows the preview and
+says that the account may not write.

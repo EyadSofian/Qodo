@@ -45,7 +45,7 @@ import { NotificationsMenu } from './NotificationsMenu';
 import { SearchPalette } from './SearchPalette';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { DevicesModal } from './DevicesModal';
-import { Assistant } from './Assistant';
+import { ASK_ASSISTANT, Assistant } from './Assistant';
 import { TaskSummaryPopup } from './TaskSummaryPopup';
 import { IncomingNotificationPopup } from './IncomingNotificationPopup';
 import { ReworkGuard } from './ReworkGuard';
@@ -93,6 +93,16 @@ export function Shell({ children }: { children: ReactNode }) {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  // A page may open the assistant with the start of a request already written.
+  const [assistantDraft, setAssistantDraft] = useState('');
+  useEffect(() => {
+    const onAsk = (event: Event) => {
+      setAssistantDraft(String((event as CustomEvent<string>).detail ?? ''));
+      setAssistantOpen(true);
+    };
+    window.addEventListener(ASK_ASSISTANT, onAsk);
+    return () => window.removeEventListener(ASK_ASSISTANT, onAsk);
+  }, []);
   const [push, setPush] = useState<PushState>('unsupported');
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [immersiveChoice, setImmersiveChoice] = useState(() => readImmersive());
@@ -520,7 +530,7 @@ export function Shell({ children }: { children: ReactNode }) {
       {!hrOnly && <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />}
       <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <DevicesModal open={devicesOpen} onClose={() => setDevicesOpen(false)} />
-      {!hrOnly && <Assistant open={assistantOpen} onClose={() => setAssistantOpen(false)} />}
+      {!hrOnly && <Assistant open={assistantOpen} initialDraft={assistantDraft} onClose={() => (setAssistantOpen(false), setAssistantDraft(''))} />}
       {!hrOnly && <TaskSummaryPopup />}
       <IncomingNotificationPopup />
       {!hrOnly && <ReworkGuard />}

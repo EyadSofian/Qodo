@@ -7,9 +7,11 @@
  * weekdays, and one `event.track` per lecture generated from those. This module
  * is the only place that knows how to talk to it.
  *
- * Read-only by design. Nothing here writes to Odoo, and nothing should: Odoo is
- * where the courses are *run*, and a second system quietly editing them is how
- * two sources of truth start disagreeing. The workspace shows them, no more.
+ * Reads, with two exceptions. Odoo is where the courses are *run*, and a second
+ * system quietly editing them is how two sources of truth start disagreeing. So
+ * only two things write: an employee's own leave request (`createRecord`), and a
+ * date or instructor change somebody with `events.edit_odoo` asked for and
+ * confirmed (./events/odooChange.js, through `writeRecords` and `callRecords`).
  *
  * Entirely optional. With no credentials configured every call reports
  * `configured: false` and the page says so plainly instead of erroring — the
@@ -86,7 +88,7 @@ async function rpc(service, method, args) {
   }
 }
 
-async function rpcOnce(service, method, args) {
+async function rpcOnce(service, method, args, { allowEmpty = false } = {}) {
   const { url } = CONFIG();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45_000);
@@ -111,6 +113,8 @@ async function rpcOnce(service, method, args) {
         payload.error?.data?.message || payload.error?.message || 'odoo_rpc_error';
       throw new OdooError(detail);
     }
+    // Odoo leaves `result` out when a method returned None; only a caller that expects it says so.
+    if (allowEmpty && !Object.hasOwn(payload, 'result')) return null;
     // A body carrying neither `result` nor `error` is a broken response, not an
     // empty one. Returning `undefined` here is how a truncated reply turned into
     // "running is not iterable" three call frames away, which says nothing about
@@ -177,8 +181,7 @@ export async function searchRead(model, domain, fields, options = {}) {
 }
 
 /**
- * Create one record — the only write Qodo makes to Odoo: an employee's own
- * leave request from the Qodo Chat app (server/hr/selfService.js).
+ * Create one record: an employee's own leave request from the Qodo Chat app (server/hr/selfService.js).
  *
  * Never retried, unlike reads: a create that timed out may still have landed,
  * and a second attempt would file the same request twice.
@@ -188,6 +191,27 @@ export async function createRecord(model, values, context = {}) {
   const { db, apiKey } = CONFIG();
   const user = await uid();
   return rpcOnce('object', 'execute_kw', [db, user, apiKey, model, 'create', [values], { context }]);
+}
+
+/** Write the same values on records. Not retried, for the same reason. */
+export async function writeRecords(model, ids, values, context = {}) {
+  return callRecords(model, 'write', ids, [values], { context });
+}
+
+/** Call a public method on records, e.g. a form's button. Not retried; null when it returns nothing. */
+export async function callRecords(model, method, ids, args = [], kwargs = {}) {
+  if (!odooConfigured()) throw new OdooError('odoo_not_configured', 503);
+  const { db, apiKey } = CONFIG();
+  const user = await uid();
+  return rpcOnce('object', 'execute_kw', [db, user, apiKey, model, method, [ids, ...args], kwargs], { allowEmpty: true });
+}
+
+/** Whether Qodo's own Odoo account may write on a model. */
+export async function mayWrite(model) {
+  if (!odooConfigured()) return false;
+  const { db, apiKey } = CONFIG();
+  const user = await uid();
+  return Boolean(await rpc('object', 'execute_kw', [db, user, apiKey, model, 'check_access_rights', ['write'], { raise_exception: false }]));
 }
 
 /**

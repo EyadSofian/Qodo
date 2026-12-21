@@ -6,13 +6,16 @@
 
 import { find } from '../store.js';
 import { DEPARTMENTS } from '../../shared/departments.js';
+import { describePlanAction } from './planTools.js';
 
 /** A confirmation card the person can read: who, what, when — not raw JSON. */
 export async function describeActions(actions, lang) {
   const users = await find('users', () => true);
   const ar = lang !== 'en';
-  return actions.map((action) => {
+  return Promise.all(actions.map(async (action) => {
     const args = action.args ?? {};
+    const plan = await describePlanAction(action, ar);
+    if (plan) return plan;
     if (action.name === 'create_task') {
       const byEmail = (email) => users.find((u) => String(u.email || '').toLowerCase() === String(email).toLowerCase())?.name ?? email;
       const assignees = [args.assigneeEmail ? byEmail(args.assigneeEmail) : null, args.assigneeName].filter(Boolean);
@@ -63,7 +66,7 @@ export async function describeActions(actions, lang) {
       title: ar ? `إجراء: ${readable}` : readable,
       details: Object.entries(args).slice(0, 8).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]),
     };
-  });
+  }));
 }
 
 /** The same actions as chat text: one bullet per action, its details on the lines under it. */

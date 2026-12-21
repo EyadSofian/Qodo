@@ -109,11 +109,11 @@ export const LITE_TOOLS = new Set([
  * and chat_send_message still pause for a dashboard-panel «موافق» / «إلغاء»
  * (see server/routes/agent.js), which is a different, deliberate UI there.
  */
-export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule', 'set_name_spelling', 'set_report_setting']);
+export const CHAT_RUNS_IMMEDIATELY = new Set(['create_task', 'chat_send_message', 'update_task_status', 'create_reminder', 'cancel_reminder', 'create_schedule', 'cancel_schedule', 'set_name_spelling', 'set_report_setting', 'course_plan_change']);
 
 /** Words that mean figures, dashboards or analysis: those always go to the full agent. */
 // «تقرير» is not here on purpose: "remind me to send the report" is a plain task; a report of figures names them (sales, target…).
-const HEAVY = /مبيع|سيلز|تارجت|تحقيق|ليدز|ليد|حمل|اعلان|تحليل|ارقام|رقم|ايراد|تحصيل|اوردر|كورس|مشروع|مشاريع|فريق|قسم|الشركه|قارن|مقارن|نسبه|kpi|sales|lead|campaign|revenue|compare|team|project|insight|dashboard|داشبورد|بيبو|bibo|سوشيال|بوست|منافس|pdf|png|بي دي اف|صوره/i;
+const HEAVY = /مبيع|سيلز|تارجت|تحقيق|ليدز|ليد|ايفنت|ايفينت|محاضر|\be\d{4,5}\b|\b[a-z]{3,6}-\d{2}\b|event|حمل|اعلان|تحليل|ارقام|رقم|ايراد|تحصيل|اوردر|كورس|مشروع|مشاريع|فريق|قسم|الشركه|قارن|مقارن|نسبه|kpi|sales|lead|campaign|revenue|compare|team|project|insight|dashboard|داشبورد|بيبو|bibo|سوشيال|بوست|منافس|pdf|png|بي دي اف|صوره/i;
 /** A simple personal request: make a task, remind, message someone, "what's on me". */
 const LIGHT = /(اعمل|اعملي|اعملها|اعمله|ضيف|ضيفي|سجل|سجلي|انشئ|حط|create|add|make).{0,40}(مهم|تاسك|task)|^\s*(خلي|خليه|خليها|خلّي|خلّيه|خلّيها)\s|فكرني|ذكرني|فكّرني|ذكّرني|remind|ابعت|ابعتلي|ابعتله|ابعتلها|بلغ|بلّغ|قول ل|send|مهمتي|مهامي|تاسكاتي|خلصت|خلّصت|اتأخرت في|خطتي|خطة النهارده|تليجرام|تلجرام|telegram/i;
 

@@ -37,6 +37,7 @@ import { workVideoTools } from './biboVideo.js';
 import { peopleTools } from './people.js';
 import { annotateToolOutput, nameDirectory, nameTools } from './names.js';
 import { telegramTools } from '../telegram.js';
+import { planTools } from './planTools.js';
 
 /**
  * When a tool fails, what else answers the same question. Appended to the error
@@ -116,6 +117,8 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   definitions.push(...peopleTools());
   definitions.push(...nameTools());
   definitions.push(...telegramTools());
+  // The yearly training plan, and course changes in Odoo for those allowed to make them.
+  definitions.push(...planTools({ user, chat }));
   // A task created for someone else is also announced in their Qodo Assistant chat.
   return withRightNames(withAssigneeNotice(definitions, { chat, user })).map((definition) => ({ ...definition, write: definition.write === true || WRITE_TOOLS.has(definition.name) }));
 }

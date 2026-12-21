@@ -140,6 +140,10 @@ export const COLLECTIONS = [
   // The yearly training plan the planning agent proposes, one document per
   // organization and year. A proposal: Odoo is not touched by publishing it.
   'trainingPlans',
+  // A change to a course in Odoo asked for through Mosaed
+  // (server/events/odooChange.js): the exact before and after somebody
+  // confirmed, who, and how it ended.
+  'eventChanges',
   // Personal MCP keys (server/mcpKeys.js): a hash, a scope, an expiry and a
   // revoke stamp per person or agent. The key itself is never stored.
   'mcpKeys',

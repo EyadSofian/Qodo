@@ -1066,6 +1066,10 @@ const CORE_STRINGS = {
     ar: 'ترتيب جدول الإيفينتات (الباقات والمستويات)',
     en: 'Arrange the Events schedule (packages and levels)',
   },
+  'perm.events.edit_odoo': {
+    ar: 'تعديل مواعيد ومحاضرين الإيفنتات في Odoo عن طريق مساعد',
+    en: 'Change course dates and instructors in Odoo through Mosaed',
+  },
   'perm.settings.manage': { ar: 'الدخول لإعدادات المساحة', en: 'Access workspace settings' },
   'perm.elearning_production.view': { ar: 'إنتاج المحتوى: رؤية كل الكورسات', en: 'E-Learning Production: see every course' },
   'perm.elearning_production.course.create': { ar: 'إنتاج المحتوى: إنشاء كورس', en: 'E-Learning Production: create courses' },

@@ -59,6 +59,9 @@ export const PERMISSIONS = {
   // Arranging the Events schedule into packages and levels. Reading it needs
   // only the Events tile; this key never reaches Odoo — it edits Qodo's layout.
   EVENTS_MANAGE_LAYOUT: 'events.manage_layout',
+  // Changing a course in Odoo through Mosaed: its dates (with its sessions and
+  // Zoom meetings) and its instructor. In no role: granted one person at a time.
+  EVENTS_EDIT_ODOO: 'events.edit_odoo',
   BOOKING_MANAGE: 'calendar.booking',
   USERS_VIEW: 'users.view',
   USERS_MANAGE: 'users.manage',

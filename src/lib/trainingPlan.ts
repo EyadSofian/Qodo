@@ -64,6 +64,7 @@ export interface PlanResponse {
 
 export const fetchPlan = (year?: string | null) => api.get<PlanResponse>(`/events/plan${year ? `?year=${encodeURIComponent(year)}` : ''}`);
 export const publishPlan = (plan: unknown) => api.put<PlanResponse>('/events/plan', plan);
+export const rebuildPlan = (year?: number) => api.post<PlanResponse>('/events/plan/rebuild', { year });
 
 export const STATUS_LABEL: Record<PlanStatus, string> = {
   existing: 'موجودة في أودو',

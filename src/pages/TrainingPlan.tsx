@@ -4,15 +4,17 @@
  * Built for a phone first: one column, a month strip under the thumb, and a
  * bottom sheet for the details; wider screens get the same parts side by side.
  * Every filter lives in the address, so "ابعت اللينك" sends exactly the view on
- * screen. Read-only: dates change in the planning agent and are published again.
+ * screen. Dates change by asking Mosaed, from here or from chat; the page picks
+ * the new plan up when the answer ends or when somebody comes back to it.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, CalendarDays, CalendarRange, ChevronRight, ListChecks, Share2, Upload, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarDays, CalendarRange, ChevronRight, ListChecks, RefreshCw, Share2, Sparkles, Upload, Users, X } from 'lucide-react';
 import { filterRounds, holidaysInMonth, movedCourses, packLanes, roundsByMonth, yearSpan } from '@shared/trainingPlan';
 import { PillSelect, SearchField } from '../components/events/EventsFilters';
 import { TONE, type Tone } from '../components/events/tones';
+import { ASSISTANT_DONE, askAssistant } from '../components/Assistant';
 import { EmptyState, Modal, Segmented, Spinner, useToast } from '../components/ui';
 import { errorMessage } from '../lib/api';
 import {
@@ -24,6 +26,7 @@ import {
   monthName,
   planDay,
   publishPlan,
+  rebuildPlan,
   timeLabel,
   weekday,
   type PlanCourse,
@@ -69,6 +72,17 @@ export function TrainingPlan() {
       cancelled = true;
     };
   }, [year, attempt]);
+
+  // Somebody changed the plan through Mosaed, here or on another screen.
+  useEffect(() => {
+    const refresh = () => document.visibilityState === 'visible' && setAttempt((n) => n + 1);
+    window.addEventListener(ASSISTANT_DONE, refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener(ASSISTANT_DONE, refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
 
   const view = (VIEWS.some((v) => v.value === params.get('view')) ? params.get('view') : 'months') as View;
   const month = MONTHS.includes(Number(params.get('month'))) ? Number(params.get('month')) : 0;
@@ -138,8 +152,15 @@ export function TrainingPlan() {
         <EmptyState
           icon={<CalendarRange size={28} />}
           title={year ? `مفيش خطة منشورة لسنة ${year}` : 'لسه مفيش خطة منشورة'}
-          body={data.canManage ? 'ارفع ملف الخطة اللي طلع من وكيل التخطيط.' : 'هتظهر هنا أول ما فريق العمليات ينشرها.'}
-          action={data.canManage ? <UploadButton onDone={uploaded} /> : undefined}
+          body={data.canManage ? 'احسبها من بيانات أودو الحالية. بتاخد أقل من دقيقة.' : 'هتظهر هنا أول ما فريق العمليات ينشرها.'}
+          action={
+            data.canManage ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                <RebuildButton year={Number(year) || undefined} onDone={uploaded} />
+                <UploadButton onDone={uploaded} quiet />
+              </div>
+            ) : undefined
+          }
         />
       </Frame>
     );
@@ -158,13 +179,17 @@ export function TrainingPlan() {
             </Link>
             <h1 className="text-[24px] font-extrabold leading-tight text-ink sm:text-[30px]">خطة الدورات {plan.year}</h1>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
-              اقتراح لسه ماتعتمدش ومفيش منه حاجة اتغيّرت في أودو. البيانات لحد {dayMonthYear(plan.dataAsOf)}.
+              اقتراح لسه ماتعتمدش، والدورات المقترحة مش موجودة في أودو. البيانات لحد {dayMonthYear(plan.dataAsOf)}.
             </p>
           </div>
           <div className="flex w-full gap-2 sm:w-auto">
-            <button type="button" className="btn-primary flex-1 sm:flex-none" onClick={share}>
+            <button type="button" className="btn-primary flex-1 whitespace-nowrap max-sm:px-3 sm:flex-none" onClick={share}>
               <Share2 size={16} /> ابعت اللينك
             </button>
+            <button type="button" aria-label="اطلب من مساعد" className="btn-ghost flex-1 whitespace-nowrap max-sm:px-3 sm:flex-none" onClick={() => askAssistant('بخصوص خطة الدورات: ')}>
+              <Sparkles size={16} /> <span className="hidden sm:inline">اطلب من</span> مساعد
+            </button>
+            {data.canManage && <RebuildButton year={plan.year} onDone={uploaded} quiet />}
             {data.canManage && <UploadButton onDone={uploaded} quiet />}
           </div>
         </div>
@@ -206,6 +231,18 @@ export function TrainingPlan() {
 
       <Modal open={open !== null} onClose={() => set({ round: '' })} title={open ? <bdi>{open.series}</bdi> : ''} width="md">
         {open && <Details round={open} plan={plan} />}
+        {open && (
+          <button
+            type="button"
+            className="btn-primary mt-4 w-full"
+            onClick={() => {
+              set({ round: '' });
+              askAssistant(`${open.id} (${open.series}): `);
+            }}
+          >
+            <Sparkles size={16} /> عدّلها مع مساعد
+          </button>
+        )}
       </Modal>
     </Frame>
   );
@@ -216,6 +253,28 @@ function Frame({ children }: { children: React.ReactNode }) {
     <div dir="rtl" className="mx-auto w-full max-w-[1280px] px-3 py-3 sm:px-6 sm:py-6">
       {children}
     </div>
+  );
+}
+
+/** Computes the plan again from Odoo as it is now; the changes people asked for stay. */
+function RebuildButton({ year, onDone, quiet = false }: { year?: number; onDone: (result: PlanResponse) => void; quiet?: boolean }) {
+  const { push } = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      onDone(await rebuildPlan(year));
+      push('الخطة اتحسبت من بيانات أودو دلوقتي.', 'ok');
+    } catch (err) {
+      push(errorMessage(err, 'ar'), 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" disabled={busy} onClick={() => void run()} className={cx(quiet ? 'btn-ghost max-sm:w-11 max-sm:px-0' : 'btn-primary')}>
+      {busy ? <Spinner size={15} /> : <RefreshCw size={16} />} <span className={cx(quiet && 'sr-only sm:not-sr-only')}>{quiet ? 'حدّث من أودو' : 'احسب الخطة من أودو'}</span>
+    </button>
   );
 }
 

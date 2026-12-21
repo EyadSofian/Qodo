@@ -1,8 +1,10 @@
 # Odoo — الإيفينتات والكورسات
 
 The workspace reads Engosoft's training out of Odoo 17 as **two** apps.
-Read-only: courses are run in Odoo, and a second system quietly editing them is
-how two sources of truth start disagreeing.
+Courses are run in Odoo, and a second system quietly editing them is how two
+sources of truth start disagreeing. So these pages only read; the one exception
+is a date or instructor change somebody with `events.edit_odoo` asks Mosaed for
+and confirms (see "Changing it through Mosaed" in [EVENTS_SCHEDULE.md](EVENTS_SCHEDULE.md)).
 
 They are separate because they are different things wearing the same word:
 
@@ -30,8 +32,9 @@ erroring, and the rest of the workspace is unaffected.
 | `ODOO_UID` | Optional. Saves one authentication round trip after a restart |
 | `ODOO_FREE_COURSE_TEMPLATE_IDS` | Optional comma-separated `product.template` ids excluded from paid comparisons. Defaults to Engosoft's free Freelance Masterclass (`2056`) |
 
-The key inherits **that user's** permissions. A read-only Odoo account is the
-right thing to point this at; nothing here writes, so nothing more is needed.
+The key inherits **that user's** permissions. Reading needs a read-only account.
+Changing courses through Mosaed needs that account in Odoo's **Events / User**
+group; without it, Mosaed previews a change and says that it may not write it.
 
 ## What it reads
 

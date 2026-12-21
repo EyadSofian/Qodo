@@ -29,7 +29,7 @@ import {
 } from '../elearning.js';
 import { OdooError, odooConfigured, odooMissingConfig } from '../odoo.js';
 import { LayoutConflictError, LayoutRequestError, readLayout, resetLayout, saveLayout, searchLayoutCourses, staleReferences } from '../events/layout.js';
-import { publishPlan, readPlan } from '../events/plan.js';
+import { publishPlan, readPlan, rebuildPlan } from '../events/plan.js';
 import { PlanValidationError } from '../../shared/trainingPlan.js';
 import { LayoutValidationError, arrangeSchedule } from '../../shared/eventsLayout.js';
 import { organizationOf } from '../../shared/organization.js';
@@ -292,6 +292,17 @@ router.put('/plan', manageLayout, async (req, res) => {
     res.json({ ...saved, canManage: true });
   } catch (error) {
     if (error instanceof PlanValidationError) return res.status(400).json({ error: error.message, detail: error.detail });
+    fail(res, error);
+  }
+});
+
+/** Computes the plan again from what Odoo holds now, keeping the changes people asked for. */
+router.post('/plan/rebuild', manageLayout, async (req, res) => {
+  try {
+    const saved = await rebuildPlan(req.user, { year: req.body?.year });
+    await logActivity({ actorId: req.user.id, organizationId: organizationOf(req.user), action: 'events.plan_rebuilt', subject: 'trainingPlan', subjectId: String(saved.plan.year), meta: { revision: saved.revision } });
+    res.json({ ...saved, canManage: true });
+  } catch (error) {
     fail(res, error);
   }
 });

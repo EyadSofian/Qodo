@@ -94,6 +94,11 @@ const FALLBACK_SUGGESTION_KEYS: StringKey[] = [
   'assistant.suggest4',
 ];
 
+/** `window` events: a page opens the panel (detail: the draft); the panel says a turn has ended, so the page may refresh. */
+export const ASK_ASSISTANT = 'qodo:ask-assistant';
+export const ASSISTANT_DONE = 'qodo:assistant-done';
+export const askAssistant = (draft: string) => window.dispatchEvent(new CustomEvent(ASK_ASSISTANT, { detail: draft }));
+
 /**
  * The workspace assistant panel.
  *
@@ -101,7 +106,7 @@ const FALLBACK_SUGGESTION_KEYS: StringKey[] = [
  * announced while it runs — a data question can take several seconds, and a
  * silent spinner reads as broken.
  */
-export function Assistant({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function Assistant({ open, onClose, initialDraft = '' }: { open: boolean; onClose: () => void; initialDraft?: string }) {
   const { user } = useAuth();
   const { t, lang } = useI18n();
   const location = useLocation();
@@ -144,6 +149,16 @@ export function Assistant({ open, onClose }: { open: boolean; onClose: () => voi
     })();
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
+
+  useEffect(() => {
+    if (open && initialDraft) setDraft(initialDraft);
+  }, [open, initialDraft]);
+
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy && !confirming) window.dispatchEvent(new Event(ASSISTANT_DONE));
+    wasBusy.current = busy || confirming;
+  }, [busy, confirming]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
