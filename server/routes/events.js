@@ -29,7 +29,10 @@ import {
 } from '../elearning.js';
 import { OdooError, odooConfigured, odooMissingConfig } from '../odoo.js';
 import { LayoutConflictError, LayoutRequestError, readLayout, resetLayout, saveLayout, searchLayoutCourses, staleReferences } from '../events/layout.js';
+import { publishPlan, readPlan } from '../events/plan.js';
+import { PlanValidationError } from '../../shared/trainingPlan.js';
 import { LayoutValidationError, arrangeSchedule } from '../../shared/eventsLayout.js';
+import { organizationOf } from '../../shared/organization.js';
 import { refreshInsightsRevenueSource } from '../insightsRevenue.js';
 
 const router = Router();
@@ -262,6 +265,36 @@ router.get(
     };
   })
 );
+
+/* ── the yearly plan ─────────────────────────────────────────────── */
+
+/** `?year=2027`, or the latest published. A proposal, read by everybody with the Events tile. */
+router.get('/plan', async (req, res) => {
+  try {
+    res.json({ ...(await readPlan(req.user, req.query.year)), canManage: can(req.user, PERMISSIONS.EVENTS_MANAGE_LAYOUT) });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+/** Body: the file the planning agent exports. Replaces that year's plan; Odoo is untouched. */
+router.put('/plan', manageLayout, async (req, res) => {
+  try {
+    const saved = await publishPlan(req.user, req.body);
+    await logActivity({
+      actorId: req.user.id,
+      organizationId: organizationOf(req.user),
+      action: 'events.plan_published',
+      subject: 'trainingPlan',
+      subjectId: String(saved.plan.year),
+      meta: { revision: saved.revision, rounds: saved.plan.rounds.length },
+    });
+    res.json({ ...saved, canManage: true });
+  } catch (error) {
+    if (error instanceof PlanValidationError) return res.status(400).json({ error: error.message, detail: error.detail });
+    fail(res, error);
+  }
+});
 
 router.get('/:id', handle((req) => eventDetail(req.params.id)));
 

@@ -465,6 +465,7 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
     en: 'Odoo returned an error. The details were logged on the server.',
   },
   invalid_course: { ar: 'رقم الكورس مش صحيح.', en: 'That course id is not valid.' },
+  plan_invalid: { ar: 'ملف الخطة مش مظبوط. صدّره تاني من وكيل التخطيط وارفعه.', en: 'The plan file is not valid. Export it again and upload it.' },
   layout_conflict: {
     ar: 'حد تاني عدّل ترتيب الجدول. حمّل آخر نسخة قبل ما تحفظ.',
     en: 'This layout was changed by another user. Reload the latest version before saving.',

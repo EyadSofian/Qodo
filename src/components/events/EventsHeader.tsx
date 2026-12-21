@@ -4,7 +4,8 @@
  * bottom. Compact on purpose: a band, not a hero.
  */
 
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, CalendarRange, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { agoLabel, cairoTime, type ScheduleResponse } from '../../lib/eventsSchedule';
 import { cx } from '../../lib/utils';
 import { Spinner } from '../ui';
@@ -72,7 +73,10 @@ export function EventsHeader({
           <h1 className="mt-1 text-[26px] font-extrabold leading-tight text-ink sm:text-[30px]">إيفينتات التدريب</h1>
           <p className="mt-1 text-[14px] text-ink-muted">تابع كل برامج التدريب الشغّالة والجاية — مقروءة مباشرة من أودو.</p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link to="/events/plan" className="btn-ghost">
+            <CalendarRange size={16} /> خطة السنة
+          </Link>
           {ready && <Freshness schedule={schedule} loading={loading && !schedule} />}
           <button
             type="button"

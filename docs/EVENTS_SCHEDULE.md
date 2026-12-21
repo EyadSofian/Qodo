@@ -460,3 +460,19 @@ cancelled), each by its next relevant moment. Columns: Course (name + code),
 Package (+ level), Instructor, Type, Schedule, Days, Time (KSA), Status,
 Trainees, Next lecture. There are no session columns and no comments. Phones
 get the same rows as stacked cards.
+
+### The yearly plan (`/events/plan`)
+
+The planning agent's proposal for a year, on a link to send. It is a
+**proposal**: publishing it stores one JSON document per organization and year
+in `trainingPlans` and never touches Odoo.
+
+- The file comes from the agent (`web_plan.py` → `plan-<year>-qodo.json`).
+  Somebody with `events.manage_layout` uploads it on the page, or sends it to
+  `PUT /api/events/plan`; publishing the same year again replaces it.
+  `shared/trainingPlan.js` rebuilds it from known fields and refuses the rest.
+- Reading is `GET /api/events/plan?year=` for anybody with the Events tile. A
+  link asks for sign-in first: the page names staff and registration counts.
+- Four views: months, year, instructors, review. View, month, filters and the
+  open course are all in the address, so a sent link opens what the sender saw.
+- It works without an Odoo connection.

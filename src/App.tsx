@@ -35,6 +35,7 @@ import { AppErrorBoundary, PageErrorBoundary } from './components/PageErrorBound
  * the bundle everybody downloads at sign-in. The Gantt in particular must never
  * reach the main chunk. See §73 and ADR-6.
  */
+const TrainingPlan = lazyPage(() => import('./pages/TrainingPlan').then((module) => ({ default: module.TrainingPlan })));
 const SsoHandoff = lazyPage(() => import('./pages/SsoHandoff'));
 const ProjectsList = lazyPage(() =>
   import('./pages/projects/ProjectsList').then((module) => ({ default: module.ProjectsList }))
@@ -364,6 +365,7 @@ function Gate() {
               launcher with no explanation. */}
           <Route path="/management" element={<Management />} />
           <Route path="/events" element={<Events />} />
+          <Route path="/events/plan" element={<Suspended><TrainingPlan /></Suspended>} />
           <Route path="/elearning" element={<Elearning />} />
           <Route path="/users" element={<Users />} />
           {/* Reachable by anybody who can see the person at all — the endpoints

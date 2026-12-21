@@ -137,6 +137,9 @@ export const COLLECTIONS = [
   // document per organization, revisioned so two editors cannot overwrite
   // each other.
   'eventLayouts',
+  // The yearly training plan the planning agent proposes, one document per
+  // organization and year. A proposal: Odoo is not touched by publishing it.
+  'trainingPlans',
   // Personal MCP keys (server/mcpKeys.js): a hash, a scope, an expiry and a
   // revoke stamp per person or agent. The key itself is never stored.
   'mcpKeys',
