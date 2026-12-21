@@ -28,6 +28,7 @@ import { chatTools } from './chatTools.js';
 import { departmentGatewayTools } from './departmentAccess.js';
 import { withAssigneeNotice } from './taskNotice.js';
 import { checkinTools } from './checkinTools.js';
+import { crmTools } from './crmTools.js';
 import { reminderTools } from './reminders.js';
 import { scheduleTools } from './schedules.js';
 import { reportFileTools } from './reportFile.js';
@@ -104,6 +105,8 @@ export async function toolDefinitionsFor(user, { chat } = {}) {
   else definitions.push(...departmentGatewayTools(user, gateway));
   definitions.push(...chatTools(chat));
   definitions.push(...checkinTools());
+  // Odoo CRM AI: the person's customers and follow-ups, answered by Odoo as them (./crmTools.js).
+  definitions.push(...crmTools());
   definitions.push(...reminderTools());
   definitions.push(...scheduleTools());
   definitions.push(...reportFileTools());

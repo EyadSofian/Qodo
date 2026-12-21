@@ -16,6 +16,8 @@ import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
 import { createTelegram, setTelegram, telegramConfig } from './telegram.js';
 import checkinRoutes from './routes/checkins.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
+import { createCrmBridgeRouter } from './crmBridge.js';
+import { sendAsAssistant } from './agent/checkins.js';
 import { chatWatchHost } from './agent/groupWatch.js';
 import { startDailyCheckins } from './agent/checkins.js';
 import { createAppBridgeRouter } from './routes/appBridge.js';
@@ -101,6 +103,11 @@ if (telegram) {
   setTelegram(telegram);
   app.use('/api/telegram', telegram.router);
 }
+// Odoo's CRM AI telling Mosaed what happened with a customer (server/crmBridge.js): signed, raw body first.
+let crmChat = null; // set once the chat module exists, below
+app.use('/api/crm-bridge', createCrmBridgeRouter({
+  deliverAssistant: (user, text, meta) => (crmChat ? sendAsAssistant(crmChat, user, text, meta) : Promise.reject(new Error('chat_starting'))),
+}));
 // The Qodo Chat app's tabs (leave, attendance, tasks, reminders), signed the same way.
 app.use('/api/app-bridge', createAppBridgeRouter());
 app.use(express.json({ limit: '256kb' }));
@@ -175,6 +182,7 @@ app.use('/api/mcp-keys', mcpKeyRoutes);
 // adapters/qodo.js. Like Projects, it needs DATABASE_URL and answers 503
 // without one. See docs/QODO_CHAT.md.
 const chat = createChatModule({ adapter: createQodoAdapter() });
+crmChat = chat;
 app.use('/api/chat', chat.router);
 // The Qodo agent (LangGraph): answers and acts across the workspace as the
 // signed-in person, with the MCP tools plus Qodo Chat. See docs/AGENT.md.

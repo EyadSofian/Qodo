@@ -27,6 +27,7 @@ export const NOTIFICATION_KINDS = [
   { id: 'hr', ar: 'الإجازات وشؤون الموظفين', en: 'Leave and HR', match: /^(personnel|recruitment|hr|leave)\./ },
   { id: 'reports', ar: 'التقارير والتوصيات', en: 'Reports and recommendations', match: /^(insights|digest)\./ },
   { id: 'messages', ar: 'الرسايل والبريد', en: 'Messages and mail', match: /^(mail|chat)\./ },
+  { id: 'crm', ar: 'العملاء والمتابعات', en: 'Customers and follow-ups', match: /^crm\./ },
 ];
 
 export const NOTIFICATION_LEVELS = ['all', 'bell', 'off'];

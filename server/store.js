@@ -30,6 +30,8 @@ const DATA_FILE = path.join(DATA_DIR, 'workspace.json');
 const BLOB_DIR = path.join(DATA_DIR, 'uploads');
 
 export const COLLECTIONS = [
+  // One row per CRM event delivered to one person (server/crmBridge.js): Odoo may retry, Mosaed speaks once.
+  'crmBridgeSends',
   'organizations',
   'users',
   'invites',
