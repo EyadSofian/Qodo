@@ -12,7 +12,7 @@ import {
   verifyPassword,
   verifySsoToken,
 } from '../auth.js';
-import { canOpenApp, isActiveUser, publicUser } from '../../shared/permissions.js';
+import { can, canOpenApp, isActiveUser, publicUser } from '../../shared/permissions.js';
 import { getSession, liveSessionsOf, publicSession, revokeSession } from '../sessions.js';
 import { visiblePeople } from '../taskAccess.js';
 import { organizationOf } from '../../shared/organization.js';
@@ -239,7 +239,7 @@ router.post('/password', requireAuth, async (req, res) => {
  */
 router.post('/sso/token', requireAuth, async (req, res) => {
   const appId = String(req.body?.appId || '');
-  if (appId === 'insights' && organizationOf(req.user) !== 'engosoft') {
+  if (['insights', 'data-analysis'].includes(appId) && organizationOf(req.user) !== 'engosoft') {
     return res.status(403).json({ error: 'app_not_allowed' });
   }
   const app = await findOne('apps', (a) => a.id === appId);
@@ -260,6 +260,9 @@ function handoffTarget(appId) {
   if (appId === 'insights' && process.env.INSIGHTS_SSO_SECRET?.trim()) {
     return 'https://engosoft-insights-hub-production.up.railway.app/api/auth/sso';
   }
+  if (appId === 'data-analysis' && process.env.DATA_ANALYSIS_SSO_SECRET?.trim()) {
+    return 'https://data-analysis-production-2b3070ad.up.railway.app/api/auth/sso';
+  }
   if (appId === 'chat' && process.env.CHAT_STANDALONE_URL) {
     try {
       return new URL('/api/chat/auth/sso/form', process.env.CHAT_STANDALONE_URL).href;
@@ -277,7 +280,7 @@ function handoffTarget(appId) {
  */
 router.post('/sso/handoff', requireAuth, async (req, res) => {
   const appId = String(req.body?.appId || '');
-  if (appId === 'insights' && organizationOf(req.user) !== 'engosoft') {
+  if (['insights', 'data-analysis'].includes(appId) && organizationOf(req.user) !== 'engosoft') {
     return res.status(403).json({ error: 'app_not_allowed' });
   }
   const action = handoffTarget(appId);
@@ -285,6 +288,7 @@ router.post('/sso/handoff', requireAuth, async (req, res) => {
   const app = await findOne('apps', (a) => a.id === appId);
   if (!app) return res.status(404).json({ error: 'unknown_app' });
   if (!canOpenApp(req.user, app.id)) return res.status(403).json({ error: 'app_not_allowed' });
+  if (app.requires && !can(req.user, app.requires)) return res.status(403).json({ error: 'app_not_allowed' });
   res.set('Cache-Control', 'no-store').json({ token: await issueSsoToken(req.user, app.id), action, expiresIn: 300 });
 });
 

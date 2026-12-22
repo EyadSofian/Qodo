@@ -21,6 +21,11 @@ export function useOpenApp() {
         navigate(app.url);
         return;
       }
+      if (app.id === 'data-analysis') {
+        // Its own tab, signed in on the way: a framed session would need third-party cookies.
+        window.open('/sso/data-analysis', '_blank', 'noopener,noreferrer');
+        return;
+      }
       if (app.embed === 'newtab') {
         // noopener: the opened dashboard must not get a handle on window.opener.
         window.open(app.url, '_blank', 'noopener,noreferrer');

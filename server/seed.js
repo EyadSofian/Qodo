@@ -124,6 +124,21 @@ export const DEFAULT_APPS = [
     order: 20,
   },
   {
+    // Admins only while it is being tried out. It signs people in through /sso/data-analysis, never in a frame.
+    id: 'data-analysis',
+    kind: 'external',
+    nameAr: 'تحليل البيانات',
+    nameEn: 'Data Analysis',
+    descAr: 'المبيعات والتارجت والليدز والتسويق والحسابات في مكان واحد.',
+    url: 'https://data-analysis-production-2b3070ad.up.railway.app/',
+    icon: 'funnel',
+    color: '#4353F0',
+    group: 'growth',
+    embed: 'newtab',
+    requires: 'settings.manage',
+    order: 21,
+  },
+  {
     id: 'engosoft-ui-project',
     kind: 'external',
     nameAr: 'Engosoft UI Project',

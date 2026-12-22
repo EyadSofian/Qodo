@@ -43,10 +43,12 @@ function secret(name, fallbackLabel) {
 
 const sessionSecret = () => secret('SESSION_SECRET', 'sessions reset on restart');
 const ssoSecret = () => secret('SSO_SECRET', 'SSO tokens reset on restart');
-const ssoAudienceSecret = (audience) =>
-  audience === 'insights' && process.env.INSIGHTS_SSO_SECRET?.trim()
-    ? new TextEncoder().encode(process.env.INSIGHTS_SSO_SECRET.trim())
-    : ssoSecret();
+/** Apps that hold finance data verify with a key of their own, so another app's key can never open them. */
+const DEDICATED_SSO_KEYS = { insights: 'INSIGHTS_SSO_SECRET', 'data-analysis': 'DATA_ANALYSIS_SSO_SECRET' };
+const ssoAudienceSecret = (audience) => {
+  const own = Object.hasOwn(DEDICATED_SSO_KEYS, audience ?? '') && process.env[DEDICATED_SSO_KEYS[audience]]?.trim();
+  return own ? new TextEncoder().encode(own) : ssoSecret();
+};
 
 export const hashPassword = (plain) => bcrypt.hash(plain, 10);
 export const verifyPassword = (plain, hash) => bcrypt.compare(plain, hash || '');

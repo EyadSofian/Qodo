@@ -103,7 +103,11 @@ export function AppFrame() {
   }, [app?.id, frameUrl]);
 
   useEffect(() => {
-    if (!appId || appId === "insights") return;
+    if (app?.id === "data-analysis") window.location.replace("/sso/data-analysis");
+  }, [app?.id]);
+
+  useEffect(() => {
+    if (!appId || appId === "insights" || appId === "data-analysis") return;
     setCheck(null);
     setFrameLoaded(false);
     setSlow(false);
