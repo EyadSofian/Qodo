@@ -32,6 +32,17 @@ function startUpstream() {
         }
         const message = JSON.parse(body);
         upstreamCalls.push(message);
+        if (req.url === '/data-analysis') {
+          const result = message.method === 'tools/list'
+            ? { tools: [
+              { name: 'sales', annotations: { readOnlyHint: true } },
+              { name: 'refresh', annotations: { readOnlyHint: false } },
+            ] }
+            : { content: [{ type: 'text', text: message.params.name }] };
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+          return;
+        }
         const result = message.method === 'tools/list'
           ? { tools: [
             { name: 'insights_get', title: 'Read', description: 'Reads.', inputSchema: { type: 'object', properties: {} } },
@@ -84,6 +95,8 @@ before(async () => {
       // stand-in through the override below.
       INSIGHTS_MCP_URL: `http://127.0.0.1:${upstreamPort}/mcp`,
       INSIGHTS_MCP_TOKEN: UPSTREAM_TOKEN,
+      DATA_ANALYSIS_MCP_URL: `http://127.0.0.1:${upstreamPort}/data-analysis`,
+      DATA_ANALYSIS_MCP_TOKEN: UPSTREAM_TOKEN,
       MCP_GATEWAY_ALLOW_HTTP: '1',
       HR_FX_LIVE: 'off',
       OPENAI_API_KEY: '',
@@ -282,6 +295,21 @@ test('an Insights-only key reaches the upstream and nothing in Qodo', async () =
   const withActions = await keysApi(cookie, '', { name: 'Insights admin', scopes: { insights: null, actions: true } });
   const actionNames = (await rpc('tools/list', {}, withActions.data.token)).body.result.tools.map((tool) => tool.name);
   assert.ok(actionNames.includes('insights_refresh_data'));
+});
+
+test('an all-dashboard reader cannot update task status', async () => {
+  const cookie = await adminCookie();
+  const { data } = await keysApi(cookie, '', {
+    name: 'All-dashboard reader',
+    scopes: { qodo: null, insights: null, dataAnalysis: null, pulse: null, bibo: null, actions: false },
+  });
+  const names = (await rpc('tools/list', {}, data.token)).body.result.tools.map((tool) => tool.name);
+  assert.ok(names.includes('qodo_get') && names.includes('insights_get'));
+  assert.ok(!names.includes('update_task_status'));
+  assert.ok(names.includes('data_analysis_sales'));
+  assert.ok(!names.includes('data_analysis_refresh'));
+  assert.equal((await callWith(data.token, 'data_analysis_sales')).text, 'sales');
+  assert.ok((await callWith(data.token, 'update_task_status', { taskId: 'x', status: 'started' })).error);
 });
 
 test('revoking a key stops it at once and logs who used which key', async () => {

@@ -12,7 +12,7 @@ import { useI18n } from '../lib/i18n';
 import { EmptyState, Field, Modal, Spinner, useToast } from '../components/ui';
 import { cx, timeAgo } from '../lib/utils';
 
-type App = 'qodo' | 'insights' | 'pulse' | 'bibo';
+type App = 'qodo' | 'insights' | 'dataAnalysis' | 'pulse' | 'bibo';
 type Section = { id: string; ar: string; en: string };
 type Scopes = Partial<Record<App, string[] | null>> & { actions?: boolean };
 type McpKey = {
@@ -32,6 +32,7 @@ type Listing = { keys: McpKey[]; sections: Record<App, Section[]>; masterConfigu
 const APPS: { id: App; ar: string; en: string }[] = [
   { id: 'qodo', ar: 'Qodo', en: 'Qodo' },
   { id: 'insights', ar: 'Insights Hub', en: 'Insights Hub' },
+  { id: 'dataAnalysis', ar: 'تحليل البيانات', en: 'Data Analysis' },
   { id: 'pulse', ar: 'مبدع', en: 'Mobde3' },
   { id: 'bibo', ar: 'BiBo (إنتاجية الموظفين)', en: 'BiBo (employee productivity)' },
 ];
@@ -223,8 +224,8 @@ function CreateKey({
   const L = (ar: string, en: string) => (lang === 'en' ? en : ar);
   const { push } = useToast();
   const [name, setName] = useState('');
-  const [choice, setChoice] = useState<Record<App, Choice>>({ qodo: 'none', insights: 'none', pulse: 'none', bibo: 'none' });
-  const [picked, setPicked] = useState<Record<App, string[]>>({ qodo: [], insights: [], pulse: [], bibo: [] });
+  const [choice, setChoice] = useState<Record<App, Choice>>({ qodo: 'none', insights: 'none', dataAnalysis: 'none', pulse: 'none', bibo: 'none' });
+  const [picked, setPicked] = useState<Record<App, string[]>>({ qodo: [], insights: [], dataAnalysis: [], pulse: [], bibo: [] });
   const [actions, setActions] = useState(false);
   const [days, setDays] = useState('');
   const [busy, setBusy] = useState(false);
@@ -232,8 +233,8 @@ function CreateKey({
   useEffect(() => {
     if (!open) return;
     setName('');
-    setChoice({ qodo: 'none', insights: 'none', pulse: 'none', bibo: 'none' });
-    setPicked({ qodo: [], insights: [], pulse: [], bibo: [] });
+    setChoice({ qodo: 'none', insights: 'none', dataAnalysis: 'none', pulse: 'none', bibo: 'none' });
+    setPicked({ qodo: [], insights: [], dataAnalysis: [], pulse: [], bibo: [] });
     setActions(false);
     setDays('');
   }, [open]);
@@ -291,7 +292,7 @@ function CreateKey({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[13px] font-bold text-ink">{L(app.ar, app.en)}</p>
               <div className="flex gap-1">
-                {(['none', 'all', 'some'] as Choice[]).map((value) => (
+                {(['none', 'all', 'some'] as Choice[]).filter((value) => value !== 'some' || sections[app.id]?.length).map((value) => (
                   <button
                     key={value}
                     type="button"
