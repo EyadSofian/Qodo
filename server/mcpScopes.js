@@ -129,6 +129,7 @@ export const SECTIONS = {
       tools: [],
     },
   },
+  dataAnalysis: {},
   bibo: {
     productivity: {
       ar: 'إنتاجية الموظفين (BiBo: البرامج والمواقع والخمول وتقييم اليوم)',
@@ -139,10 +140,11 @@ export const SECTIONS = {
   },
 };
 
-export const APPS = ['qodo', 'insights', 'pulse', 'bibo'];
+export const APPS = ['qodo', 'insights', 'dataAnalysis', 'pulse', 'bibo'];
 
 /** Which dashboard a tool belongs to. */
 export function appOfTool(name) {
+  if (name.startsWith('data_analysis_')) return 'dataAnalysis';
   if (name.startsWith('pulse_')) return 'pulse';
   if (name.startsWith('bibo_')) return 'bibo';
   if (name.startsWith('insights_')) return 'insights';
@@ -156,7 +158,7 @@ const WHOLE_APP_PATHS = { qodo: ['/api/search'], insights: ['/api/search', '/api
 const LIST_TOOLS = new Set(['qodo_list_endpoints', 'insights_list_endpoints', 'insights_list_surfaces', 'pulse_list_endpoints']);
 const GET_TOOLS = new Set(['qodo_get', 'insights_get', 'pulse_get']);
 
-export const FULL_ACCESS = Object.freeze({ qodo: null, insights: null, pulse: null, bibo: null, actions: true });
+export const FULL_ACCESS = Object.freeze({ qodo: null, insights: null, dataAnalysis: null, pulse: null, bibo: null, actions: true });
 
 /** Normalizes a stored or submitted scope, dropping unknown apps and sections. */
 export function cleanScopes(input) {
@@ -268,7 +270,7 @@ export function filterEndpoints(data, keep) {
 
 /** A short human summary of a scope, for lists and the audit log. */
 export function describeScopes(scopes, lang = 'ar') {
-  const names = { qodo: 'Qodo', insights: 'Insights Hub', pulse: lang === 'ar' ? 'مبدع' : 'Mobde3', bibo: 'BiBo' };
+  const names = { qodo: 'Qodo', insights: 'Insights Hub', dataAnalysis: 'Data Analysis', pulse: lang === 'ar' ? 'مبدع' : 'Mobde3', bibo: 'BiBo' };
   return APPS.filter((app) => appAllowed(scopes, app)).map((app) =>
     scopes[app] === null
       ? `${names[app]}: ${lang === 'ar' ? 'كله' : 'all'}`

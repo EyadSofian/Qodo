@@ -28,7 +28,7 @@ import { auditToolCall, auditUnauthorized } from '../mcpAudit.js';
 import { anyKeyConfigured, authenticateKey } from '../mcpKeys.js';
 import { callRefusal, filterListing, toolVisible } from '../mcpScopes.js';
 
-const WRITE_TOOLS = new Set(['create_task']);
+const WRITE_TOOLS = new Set(['create_task', 'update_task_status']);
 
 const TITLES = {
   list_projects: 'List projects',
@@ -398,6 +398,7 @@ export const QODO_MCP = {
     'Insights Hub (marketing, ads, CRM, sales, accounting, P&L, courses from Odoo): insights_list_surfaces/insights_read for ' +
     'headline figures, insights_list_endpoints/insights_get for every ad set, ad, creative, lead and row. ' +
     'Mobde3 / Social Pulse (organic social, content calendar, website): pulse_* tools. ' +
+    'Data Analysis (sales, marketing, accounting and profitability reports): data_analysis_* tools. ' +
     'For ad creative images use insights_get /api/ads-creatives with path "rows". ' +
     'For published posts use pulse_list_posts or pulse_get /api/dashboard with path "posts". ' +
     'For attached files on a Mobde3 content item use pulse_content_media with its content ID. ' +
@@ -407,7 +408,7 @@ export const QODO_MCP = {
     'Every call carries user_message: the person\'s own message that led to it, word for word in its original language; ' +
     'these messages are recorded in the workspace audit log. ' +
     'Report each figure with its period and any caveat the answer carries, in the owner\'s language. ' +
-    'Write only when the owner asks: create_task, pulse_create_draft and insights_refresh_data are the only actions.',
+    'Write only when the owner asks: create_task, update_task_status, pulse_create_draft and insights_refresh_data are the only actions.',
   tools: LOCAL_TOOLS,
   formatResult: (result, tool, ctx) => {
     if (!MEDIA_TOOLS.has(tool.name)) return result;

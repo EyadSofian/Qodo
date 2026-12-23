@@ -42,6 +42,12 @@ function upstreams() {
       token: String(process.env.INSIGHTS_MCP_TOKEN || '').trim(),
     },
     {
+      id: 'dataAnalysis',
+      label: 'Data Analysis',
+      url: String(process.env.DATA_ANALYSIS_MCP_URL || '').trim(),
+      token: String(process.env.DATA_ANALYSIS_MCP_TOKEN || '').trim(),
+    },
+    {
       id: 'pulse',
       label: 'Mobde3 (Social Pulse)',
       url: String(process.env.PULSE_MCP_URL || '').trim(),
@@ -118,10 +124,13 @@ export async function gatewayTools(localNames) {
   const out = [];
   for (const { upstream, tools } of lists) {
     for (const tool of tools) {
-      if (!tool?.name || taken.has(tool.name)) continue;
-      taken.add(tool.name);
+      if (!tool?.name) continue;
+      if (upstream.id === 'dataAnalysis' && tool.annotations?.readOnlyHint !== true) continue;
+      const name = upstream.id === 'dataAnalysis' ? `data_analysis_${tool.name}` : tool.name;
+      if (taken.has(name)) continue;
+      taken.add(name);
       out.push({
-        name: tool.name,
+        name,
         title: tool.title ? `${tool.title} · ${upstream.label}` : tool.name,
         description: `[${upstream.label}] ${tool.description || ''}`.trim(),
         inputSchema: tool.inputSchema || { type: 'object', properties: {} },
