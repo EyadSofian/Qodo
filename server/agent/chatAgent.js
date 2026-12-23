@@ -19,8 +19,6 @@ import { ASSISTANT_ID, plainText } from '../../shared/chat/protocol.js';
 import { findOne } from '../store.js';
 import { hrWorkspaceOnly, isActiveUser } from '../../shared/permissions.js';
 import { chatUser } from '../chat/adapters/qodo.js';
-import { WANTS_VIDEO, briefVideoPlan, offerWorkVideo, startWorkVideo, takeWorkVideoOffer } from './biboVideo.js';
-import { videoRendererConfig } from './reportVideo/render.js';
 import { agentConfig, createChatModel, liteConfig, liteModelGone } from './model.js';
 import { bindTools, toolDefinitionsFor, unwrap } from './tools.js';
 import { buildAgentGraph } from './graph.js';
@@ -149,9 +147,6 @@ const normalise = (text) =>
     .split(/\s+/)
     .filter(Boolean);
 
-/** Arabic typed loosely («أيوه اعمله!») → the shape WANTS_VIDEO reads. */
-const normaliseVideo = (text) => normalise(text).join(' ');
-
 /** A plain yes: every word is a yes-word ("تمام نفّذ" yes; "تمام بس غيّر التاريخ" no). */
 export function isApproval(text) {
   const words = normalise(text);
@@ -230,7 +225,7 @@ export function filesToWire(files = []) {
   return files.map((file) => ({ name: file.name, mime: file.mime, data: Buffer.from(file.bytes).toString('base64') }));
 }
 
-const WIRE_TYPES = new Set(['image/png', 'application/pdf', 'video/mp4']);
+const WIRE_TYPES = new Set(['image/png', 'application/pdf']);
 export function filesFromWire(files) {
   return (Array.isArray(files) ? files : [])
     .slice(0, 3)
@@ -302,26 +297,9 @@ export function createChatAgentHandler({ chat, app, log = console, graphFactory 
     let graph = probe ?? (await graphFor(user, now, { lite, dialect }));
     const waiting = pendingInterrupt(await graph.getState(config));
     if (!waiting) {
-      // «آه» to «تحب أعملك فيديو بشغله؟» after a brief: the video starts, no model.
-      const offer = takeWorkVideoOffer(user.id);
-      if (offer && (isApproval(text) || (normaliseVideo(text) && WANTS_VIDEO.test(normaliseVideo(text))))) {
-        startWorkVideo(user, { employee: offer.name, known: offer, date: offer.date, chat });
-        const said = `تمام، بجهزلك فيديو بشغل ${offer.name} — هيوصلك هنا كمان دقايق.`;
-        await graph.updateState(config, { messages: [new HumanMessage(text), new AIMessage(said)] }, 'agent').catch(() => {});
-        await recordTurn(user, { quick: true });
-        return { text: said, pendingAction: false, blocks: [] };
-      }
       // "مهامي" / "رصيد اجازاتي" / "بصمتي" / «تفاصيل فلان»: answered from the data, no model, no tokens.
       const quick = await quickReply(user, text, { log });
       if (quick) {
-        // After a brief: the video of that day — sent at once when the day is over, offered while it runs.
-        const plan = quick.video && videoRendererConfig().enabled ? briefVideoPlan(quick.video) : null;
-        if (plan === 'auto' && startWorkVideo(user, { employee: quick.video.name, known: quick.video, date: quick.video.date, chat })) {
-          quick.text = `${quick.text}\n\n🎬 وبجهزلك فيديو بشغله في اليوم ده — هيوصلك هنا كمان دقايق.`;
-        } else if (plan === 'offer') {
-          offerWorkVideo(user.id, quick.video);
-          quick.text = `${quick.text}\n\n🎬 تحب أعملك فيديو بشغله لحد دلوقتي؟ قولّي «آه».`;
-        }
         // Kept in the thread, so a follow-up («طب الأولى فيها إيه؟») has the context.
         await graph.updateState(config, { messages: [new HumanMessage(text), new AIMessage(quick.text)] }, 'agent').catch((error) => log.warn('[agent] quick reply not kept in the thread —', error?.message));
         await recordTurn(user, { quick: true });

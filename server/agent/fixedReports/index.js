@@ -75,9 +75,8 @@ const fileName = (title, index, total) => {
 };
 
 /**
- * One template's figures for `user`: → { template, text, pages, checks, story? }.
+ * One template's figures for `user`: → { template, text, pages, checks }.
  * `checks` are the template's own cross-checks (sales, leads, marketing); none for the others.
- * `story` (marketing): the video told scene by scene, in the reference's design, from the same figures.
  */
 export async function buildFixedReport(id, { user, now = new Date(), day = null, app, chat, deps = {} } = {}) {
   const template = fixedReport(id);
@@ -85,7 +84,7 @@ export async function buildFixedReport(id, { user, now = new Date(), day = null,
   const call = deps.call ?? (await toolCaller(user, { app, chat }));
   const settings = deps.settings ?? (await reportSettings().catch(() => ({})));
   const built = await template.build({ call, user, now, day: DAY.test(String(day || '')) ? day : null, settings });
-  return { template, text: String(built.text || '').trim(), pages: (built.pages ?? []).map((page) => cleanReport(page)), checks: Array.isArray(built.checks) ? built.checks : [], ...(built.story ? { story: built.story } : {}) };
+  return { template, text: String(built.text || '').trim(), pages: (built.pages ?? []).map((page) => cleanReport(page)), checks: Array.isArray(built.checks) ? built.checks : [] };
 }
 
 /**
@@ -134,73 +133,22 @@ export function missingData(built) {
 }
 
 /**
- * The same report as a video (../reportVideo), from the very pages the
- * pictures are printed from — when every cross-check passed. Otherwise, or
- * when the video cannot be made, the pictures go as before.
- * → { video: true, text, files: [mp4], checks, look, seconds }
- *   | { video: false, text, files: [png…], checks, failed: [check…], videoError? }
+ * The same report for a schedule: the pictures, unless a source did not answer
+ * (the dashboard, BiBo, the fingerprint) — then nothing is sent, not empty
+ * pictures, and the schedule tries again shortly (../schedules.js).
+ * A figure that does not check out is listed in `failed`; the pictures still go.
+ * → { text, files: [png…], checks, failed: [check…] }
+ *   | { held: true, reason, text, files: [], checks, failed: [check] }
  */
-export async function runFixedReportVideo(id, { user, now = new Date(), day = null, app, chat, deps = {} } = {}) {
+export async function runScheduledReport(id, { user, now = new Date(), day = null, app, chat, deps = {} } = {}) {
   const built = await buildFixedReport(id, { user, now, day, app, chat, deps });
-  const failed = built.checks.filter((check) => !check.ok);
-  // A source that did not answer (the dashboard, BiBo, the fingerprint): nothing is sent — not an
-  // empty video, not empty pictures (2026-12-15: a marketing video went out with «الداشبورد ما ردّش»).
-  // The schedule tries again shortly (../schedules.js).
   const missing = missingData(built);
-  if (missing) return { video: false, held: true, reason: missing, text: built.text, files: [], checks: built.checks, failed: [{ id: 'source_down', ok: false, detail: missing }] };
-  const fallback = async (extra) => ({ video: false, ...(await printPictures(built, { user, now, deps })), failed, ...extra });
-  if (failed.length) return fallback({});
-  const { videoHtml } = await import('../reportVideo/index.js');
-  const { renderVideo } = await import('../reportVideo/render.js');
-  const name = (FIXED_REPORT_NAMES[id] ?? built.pages[0]?.title ?? 'تقرير').replace(/\s*\([^)]*صور[^)]*\)\s*$/, '');
-  const subtitle = String(built.pages[0]?.subtitle ?? '').replace(/^الصورة \d+ من \d+ · /, '');
-  const target = built.pages.flatMap((page) => page.blocks).filter((block) => block.type === 'stats').flatMap((block) => block.items).find((item) => /تارجت/.test(item.label));
-  const reportDay = (subtitle.match(/\d{1,2} [^\s·]+ \d{4}/) ?? [''])[0];
-  const page = videoHtml(built.pages, {
-    name,
-    subtitle,
-    headline: target ? `${target.value} ${target.label}` : '',
-    seed: `${id}:${reportDay || now.toISOString().slice(0, 10)}`,
-    day: reportDay || now.toISOString().slice(0, 10),
-    slot: Math.max(FIXED_REPORT_IDS.indexOf(id), 0),
-    footer: `${name} · مساعد`,
-    story: built.story ?? null,
-  });
-  try {
-    const bytes = await (deps.renderVideo ?? renderVideo)(page.html);
-    return { video: true, text: built.text, files: [{ name: `${name}.mp4`, mime: 'video/mp4', bytes }], checks: built.checks, look: page.look, seconds: page.total };
-  } catch (error) {
-    return fallback({ videoError: error?.message || 'video failed' });
-  }
+  if (missing) return { held: true, reason: missing, text: built.text, files: [], checks: built.checks, failed: [{ id: 'source_down', ok: false, detail: missing }] };
+  return { ...(await printPictures(built, { user, now, deps })), failed: built.checks.filter((check) => !check.ok) };
 }
 
-/**
- * A report video asked for in chat takes a few minutes to draw, so it is made
- * in the background and arrives as its own message (or the pictures, saying
- * why, when a figure did not check out).
- */
-const VIDEO_JOBS = new Map();
-function videoInBackground(id, { user, day, app, chat }) {
-  const key = `${user.id}:${id}`;
-  if (VIDEO_JOBS.has(key)) return false;
-  const job = (async () => {
-    const { sendAsAssistant } = await import('../checkins.js');
-    try {
-      const out = await runFixedReportVideo(id, { user, day, app, chat });
-      const head = out.video ? `🎬 ${FIXED_REPORT_NAMES[id] ?? id}` : `📊 ${FIXED_REPORT_NAMES[id] ?? id} — اتبعت صور بدل الفيديو: ${out.failed?.length ? 'رقم ما اتطابقش' : 'الفيديو ما اتعملش'}`;
-      await sendAsAssistant(chat, user, [head, out.text].filter(Boolean).join('\n\n'), {}, { files: out.files });
-    } catch (error) {
-      await sendAsAssistant(chat, user, `مقدرتش أعمل فيديو «${FIXED_REPORT_NAMES[id] ?? id}» المرة دي (${error?.message}).`, {}).catch(() => {});
-    } finally {
-      VIDEO_JOBS.delete(key);
-    }
-  })();
-  VIDEO_JOBS.set(key, job);
-  return true;
-}
-
-/** The chat tool: one of the set reports, on demand. Its pictures go out with the reply (a video comes after it). */
-export function fixedReportTools({ chat } = {}) {
+/** The chat tool: one of the set reports, on demand. Its pictures go out with the reply. */
+export function fixedReportTools() {
   return [
     {
       name: 'fixed_report',
@@ -215,19 +163,12 @@ export function fixedReportTools({ chat } = {}) {
         properties: {
           template: { type: 'string', enum: FIXED_REPORT_IDS },
           day: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Optional day the report is about (YYYY-MM-DD). Default: the report\'s usual day (yesterday; today for attendance).' },
-          video: { type: 'boolean', description: 'true when they ask for it as a video («فيديو»): it is drawn in the background and arrives in a few minutes as its own message.' },
         },
         required: ['template'],
         additionalProperties: false,
       },
       annotations: { readOnlyHint: true },
       async run(args, ctx) {
-        if (args.video) {
-          const { videoRendererConfig } = await import('../reportVideo/render.js');
-          if (!videoRendererConfig().enabled || !chat) return { started: false, error: 'Report videos are not set up on this server; send the pictures instead (call again without video).' };
-          const started = videoInBackground(args.template, { user: ctx.user, day: args.day, app: ctx.app, chat });
-          return { started, note: started ? 'Say in one line that the video is being made and arrives in a few minutes, in this chat.' : 'That video is already being made; say it arrives in a few minutes.' };
-        }
         try {
           const out = await runFixedReport(args.template, { user: ctx.user, app: ctx.app, day: args.day });
           if (Array.isArray(ctx.outbox)) ctx.outbox.push(...out.files);

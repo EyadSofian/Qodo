@@ -229,11 +229,11 @@ const money = (value) => (finite(value) === null ? '—' : usd(value));
 
 /**
  * Every figure of the report checked against the same figure read another
- * way, before a video goes out (../reportVideo): the day's collections in the
+ * way: the day's collections in the
  * month's per-day list, the per-day list adding up to the month, the courses
  * adding up to the month, each unit's teams adding up to the unit, and the
- * units adding up to the company. A failed check stops the video (the
- * pictures still go, with their own notes). → [{ id, ok, detail }]
+ * units adding up to the company. The pictures still go when one
+ * fails; whoever looks after the reports is told (../schedules.js). → [{ id, ok, detail }]
  */
 export function salesChecks(data, fig = null) {
   const checks = [];

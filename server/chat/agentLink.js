@@ -42,7 +42,7 @@ export function notLinkedText(email) {
   );
 }
 
-const WIRE_TYPES = new Set(['image/png', 'application/pdf', 'video/mp4']);
+const WIRE_TYPES = new Set(['image/png', 'application/pdf']);
 
 export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = globalThis.fetch, log = console } = {}) {
   const queues = new Map();
@@ -118,7 +118,7 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
    * to one account here (the daily check-in). Mounted before the JSON parser.
    */
   const deliveryRoute = [
-    // Up to three report files (PNG/PDF, or a report video as MP4 — base64) ride along with a scheduled report.
+    // Up to three report files (PNG/PDF, base64) ride along with a scheduled report.
     express.json({ limit: '45mb', verify: keepRawBody }),
     async (req, res) => {
       const email = await verifyBridgeRequest(config.secret, { audience: CHAT_BRIDGE_AUDIENCE, authorization: req.get('authorization'), rawBody: req.rawBody });

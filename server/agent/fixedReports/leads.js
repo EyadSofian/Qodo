@@ -317,12 +317,11 @@ export function compose(data, { settings = {} } = {}) {
 /* ── cross-checks ─────────────────────────────────────────────────── */
 
 /**
- * Each figure against the same figure read another way, before a video goes
- * out (../reportVideo): the month's leads per day add up to the month's total,
+ * Each figure against the same figure read another way: the month's leads per day add up to the month's total,
  * yesterday is in that list with the same count, the people's leads never pass
  * the total (the rest are leads with no owner), and won / lost fit inside the
- * total. A failed check stops the video; the picture still goes, with its own
- * notes. → [{ id, ok, detail }]
+ * total. The picture still goes when one fails; whoever looks after the
+ * reports is told (../schedules.js). → [{ id, ok, detail }]
  */
 export function leadsChecks(data) {
   const checks = [];

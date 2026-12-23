@@ -97,7 +97,7 @@ function FileList({ files, mine }: { files: ChatFile[]; mine: boolean }) {
   const { t } = useChatContext();
   const [preview, setPreview] = useState<ChatFile | null>(null);
   const images = files.filter((file) => ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.mime));
-  // Report videos from Mosaed (vertical MP4): played in place.
+  // MP4 files are played in place (Mosaed's own report videos stopped 2026-12-23; the old ones still play).
   const videos = files.filter((file) => file.mime === 'video/mp4');
   const others = files.filter((file) => !images.includes(file) && !videos.includes(file));
   return (

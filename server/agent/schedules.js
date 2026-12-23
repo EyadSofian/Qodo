@@ -347,25 +347,22 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
   const runFixed =
     deps.runFixed ??
     (async (user, doc, now) => {
-      const { runFixedReport, runFixedReportVideo } = await import('./fixedReports/index.js');
-      const { wantsVideo } = await import('./reportVideo/render.js');
-      // REPORT_VIDEOS=sales,leads: those go as a video, when every figure checks out.
-      if (wantsVideo(doc.template)) return runFixedReportVideo(doc.template, { user, now, chat });
-      return runFixedReport(doc.template, { user, now, chat });
+      const { runScheduledReport } = await import('./fixedReports/index.js');
+      return runScheduledReport(doc.template, { user, now, chat });
     });
-  // A video that fell back to pictures because a figure did not check out: whoever looks after the reports hears why.
+  // A report held back, a figure that did not check out, or pictures that were not printed: whoever looks after the reports hears why.
   const alertFailedChecks =
     deps.alertFailedChecks ??
     (async (doc, user, out) => {
       const emails = String(process.env.REPORT_ALERT_EMAILS || '').split(/[\s,]+/).map((email) => email.trim().toLowerCase()).filter(Boolean);
       const lines = (out.failed ?? []).map((check) => `• ${check.detail}`).join('\n');
-      log.warn(`[schedules] ${doc.template} video held back for ${user.id} — ${(out.failed ?? []).map((check) => check.id).join(', ') || out.videoError}`);
+      log.warn(`[schedules] ${doc.template} ${out.held ? 'held back' : 'sent with a problem'} for ${user.id} — ${(out.failed ?? []).map((check) => check.id).join(', ') || out.renderError}`);
       for (const email of emails) {
         const watcher = await findOne('users', (candidate) => String(candidate.email || '').toLowerCase() === email);
         if (!watcher) continue;
-        const why = out.held ? `مصدر البيانات ما ردّش:\n${lines}` : out.failed?.length ? `أرقام ما اتطابقتش:\n${lines}` : `الفيديو ما اتعملش: ${out.videoError}`;
-        const what = out.held ? 'اتأجل — ما اتبعتش حاجة لسه' : 'ما اتبعتش — اتبعتت الصور بداله';
-        await deliver(watcher, `⚠️ فيديو «${FIXED_REPORT_NAMES[doc.template] ?? doc.text}» لـ ${user.name} ${what}.\n${why}`, { schedule: doc.id }).catch(() => {});
+        const why = out.held ? `مصدر البيانات ما ردّش:\n${lines}` : out.failed?.length ? `أرقام ما اتطابقتش:\n${lines}` : `الصور ما اتعملتش: ${out.renderError}`;
+        const what = out.held ? 'اتأجل — ما اتبعتش حاجة لسه' : out.renderError ? 'اتبعت كلام من غير صور' : 'اتبعت، بس محتاج مراجعة';
+        await deliver(watcher, `⚠️ تقرير «${FIXED_REPORT_NAMES[doc.template] ?? doc.text}» لـ ${user.name} ${what}.\n${why}`, { schedule: doc.id }).catch(() => {});
       }
     });
 
@@ -395,11 +392,9 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
         await alertFailedChecks(doc, user, { ...out, failed: [...(out.failed ?? []), { id: 'retry', detail: retry ? `هحاول تاني ${localOf(retry).slice(11)} (محاولة ${tries} من ${HOLD_TRIES})` : 'وقفت المحاولات النهارده — التقرير ما اتبعتش' }] }).catch(() => {});
         return false;
       }
-      // A video is not «(صورتين)»: the name without the picture count.
-      const name = String(FIXED_REPORT_NAMES[doc.template] ?? doc.text).replace(out?.video ? /\s*\([^)]*صور[^)]*\)\s*$/ : /$^/, '');
-      const head = `${out?.video ? '🎬' : '📊'} ${name}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
+      const head = `📊 ${FIXED_REPORT_NAMES[doc.template] ?? doc.text}${late && dueLocal ? ` (كان ميعاده ${dueLocal.slice(11)})` : ''}`;
       await deliver(user, [head, String(out?.text || '').trim()].filter(Boolean).join('\n\n'), { schedule: doc.id }, out?.files ?? []);
-      if (out && out.video === false) await alertFailedChecks(doc, user, out).catch(() => {});
+      if (out?.failed?.length || out?.renderError) await alertFailedChecks(doc, user, out).catch(() => {});
       await record(doc, { lastRunAt: now.toISOString(), lastStatus: 'sent', runs: (doc.runs ?? 0) + 1 });
       return true;
     } catch (error) {
@@ -451,7 +446,7 @@ export function createScheduleEngine({ chat, runReport, runAction, log = console
           continue;
         }
         if (doc.kind === 'report' && doc.template) {
-          // A set report can take minutes (a video): in production it runs on its own queue,
+          // A set report can take a while: in production it runs on its own queue,
           // so everyone else's reminders and messages are not kept waiting behind it.
           const job = () => runTemplate(doc, user, now, { late, dueLocal });
           if (background) {
