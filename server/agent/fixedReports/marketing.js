@@ -16,8 +16,7 @@
  *                    and orders, both months, and collected ÷ spend.
  *   6. Interventions courses that break a rule against the media plan
  *                    (DEFAULTS, adjustable through settings.marketing).
- *   7. What to do    one step per finding, strongest first.
- *   8. Before you compare  the cut-off time, the leads' age, how money is dated.
+ *                    Each with the step to take, strongest first.
  *
  * Sources — the Insights Hub, read through the person's own `insights_get`:
  *   /api/overview  month so far        totals, courseSales, trend (per day)
@@ -29,7 +28,7 @@
  * campaigns that spent that day (the old one-day report did that, and its
  * campaign ROAS and «best campaign» lines read wrong). Every figure is the hub's own
  * or a plain sum/ratio of them, and `marketingChecks` proves the figures agree
- * with each other before a video goes out.
+ * with each other.
  */
 
 import { addDays, cairoDay, cairoTime, count, dayLabel, finite, monthLabel, monthStart, shiftMonths, usd } from './common.js';
@@ -134,10 +133,8 @@ export function windowFigures(overview) {
     orders: finite(t.orders),
     roas: ratio(revenue, spend),
     platformCpl: ratio(spend, platformLeads),
-    crmCpl: ratio(spend, leads),
     courses,
     trend,
-    firstSpendDay: trend.find((row) => (finite(row.spend) ?? 0) > 0)?.date ?? null,
     range: overview.prevRange ?? null,
     comparable: overview.prevComparable,
     coverage: overview.spendCoverage ?? null,
@@ -213,7 +210,6 @@ export function findings({ day, now, prev, today, plan, options = DEFAULTS }) {
           `الخطة ${amount(target.targetCpl)} دولار لليد · الشهر كله ${amount(cpl)}`,
         ],
         action: 'راجع الكرياتيف والاستهداف',
-        step: { title: `راجع حملات ${courseName(name)}`, lines: [daily.leads ? `الليد بـ${amount(dayCpl)} دولار يوم ${dayOfMonth(day)} والخطة ${amount(target.targetCpl)}` : `صرف ${amount(daily.spend)} دولار يوم ${dayOfMonth(day)} من غير ليد`, 'وقّف الإعلان الأغلى أو غيّر الكرياتيف قبل ما يكمل'] },
       });
     } else if (target?.targetCpl && row.leads > 0 && cpl >= options.costlyMultiple * target.targetCpl && row.spend >= options.spikeMinSpend) {
       out.push({
@@ -224,7 +220,6 @@ export function findings({ day, now, prev, today, plan, options = DEFAULTS }) {
         title: 'الليد أغلى من الخطة',
         lines: [`${amount(cpl)} دولار لليد من 1 إلى ${dayOfMonth(day)} · الخطة ${amount(target.targetCpl)}`, `صرف ${amount(row.spend)} على ${count(row.leads)} ليد`],
         action: 'راجع الاستهداف والميزانية',
-        step: { title: `خفّض تكلفة ليد ${courseName(name)}`, lines: [`${amount(cpl)} دولار لليد والخطة ${amount(target.targetCpl)}`, 'حوّل الميزانية للإعلانات اللي ليدها أرخص'] },
       });
     }
     if (target?.targetLeads) {
@@ -238,7 +233,6 @@ export function findings({ day, now, prev, today, plan, options = DEFAULTS }) {
           title: 'الليدز متأخرة عن الخطة',
           lines: [`${count(row.leads)} ليد من ${count(Math.round(due))} المفروض لحد يوم ${dayOfMonth(day)}`, `خطة الشهر ${count(target.targetLeads)} ليد · وصلنا ${percent((row.leads / target.targetLeads) * 100, 0)}`],
           action: 'زوّد الصرف على الإعلانات الشغالة',
-          step: { title: `زوّد ليدز ${courseName(name)}`, lines: [`${count(row.leads)} ليد من ${count(Math.round(due))} المفروض لحد النهارده`, 'زوّد ميزانية الإعلان الأرخص في الليد'] },
         });
       }
     }
@@ -253,7 +247,6 @@ export function findings({ day, now, prev, today, plan, options = DEFAULTS }) {
         title: 'ليدز كتير وقفل قليل',
         lines: [`${count(row.leads)} ليد · ${count(row.won)} مكسوبة · تحويل ${percent(conversion)}`, `نفس الفترة ${monthName(shiftMonths(day, -1))}: ${count(last.leads)} ليد · تحويل ${percent(before)}`],
         action: 'راجع جودة الليد ومتابعة المبيعات',
-        step: { title: `راجع جودة ليدز ${courseName(name)}`, lines: [`تحويل ${percent(conversion)} مقابل ${percent(before)} نفس الفترة اللي فاتت`, 'اسأل المبيعات: الليد مش مناسب ولا المتابعة متأخرة؟'] },
       });
     }
   }
@@ -273,7 +266,6 @@ export function findings({ day, now, prev, today, plan, options = DEFAULTS }) {
         title: behind ? 'الصرف متأخر عن الشهر' : 'الصرف أسرع من الخطة',
         lines: [`${amount(now.spend)} من ${amount(plan.budget)} = ${percent(spent, 0)}${behind ? ' بس' : ''}`, `والشهر عدّى ${percent(elapsed, 0)}${daysLeft > 0 ? ` · باقي ${amount(left)}` : ''}`, ...(daysLeft > 0 ? [`في ${count(daysLeft)} يوم = ${amount(left / daysLeft)} كل يوم`] : [])],
         action: behind ? 'تسريع الصرف' : 'تهدئة الصرف',
-        step: { title: behind ? 'سرّع الصرف على الأرخص' : 'هدّي الصرف', lines: [`باقي ${amount(left)} دولار في ${count(daysLeft)} يوم = ${amount(left / Math.max(daysLeft, 1))} في اليوم`, behind ? 'زوّد على الكورسات اللي ليدها أرخص من خطتها' : 'وقّف الأغلى لحد ما الليد يرجع للخطة'] },
       });
     }
   }
@@ -297,7 +289,7 @@ export function topFindings(list, limit = 3) {
   return out;
 }
 
-/* ── the checks (a video goes out only when all pass) ─────────────── */
+/* ── the checks (one that fails is told to REPORT_ALERT_EMAILS) ───── */
 
 const near = (a, b, tolerance) => finite(a) !== null && finite(b) !== null && Math.abs(finite(a) - finite(b)) <= tolerance;
 
@@ -346,17 +338,11 @@ export function marketingChecks(data) {
 
 /* ── the report ───────────────────────────────────────────────────── */
 
-const better = (now, before, lowerIsBetter = false) => {
-  const d = delta(now, before);
-  if (d === null || d === 0) return 'same';
-  return (d < 0) === lowerIsBetter ? 'good' : 'bad';
-};
-
 /**
  * data = { day, cutAt, periods, mtd, prev, today, plan, errors }
  *   mtd / prev / today: the `data` of /api/overview for each window
  *   plan: the `data` of /api/media-plan for the month
- * → { text, pages: [page], story, checks }
+ * → { text, pages: [page], checks }
  */
 export function compose(data, options = {}) {
   const o = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options ?? {}).filter(([key, value]) => key in DEFAULTS && finite(value) !== null && finite(value) >= 0).map(([key, value]) => [key, finite(value)])) };
@@ -370,7 +356,6 @@ export function compose(data, options = {}) {
   const d = dayOfMonth(day);
   const thisMonth = monthName(day);
   const lastMonth = monthName(periods.prev.to);
-  const both = `من 1 إلى ${d} في الشهرين`;
   const mine = `من 1 إلى ${d} ${thisMonth}`;
   const theirs = `من 1 إلى ${dayOfMonth(periods.prev.to)} ${lastMonth}`;
   const cut = data.cutAt ? `${dayLabel(cairoDay(data.cutAt))} · ${cairoTime(data.cutAt)}` : null;
@@ -380,7 +365,6 @@ export function compose(data, options = {}) {
     return {
       text: `تقرير التسويق — ${mine}: الداشبورد ما ردّش، فمفيش أرقام المرة دي${reason}.`,
       pages: [{ title: `تقرير التسويق — ${mine}`, subtitle: monthLabel(day), summary: [`ما قدرناش نقرا أرقام الشهر من الداشبورد${reason}.`], blocks: [{ type: 'note', tone: 'warning', text: `أرقام الشهر ما اتقرتش${reason}.` }] }],
-      story: null,
       checks: [{ id: 'mtd:read', ok: false, detail: `أرقام الشهر ما اتقرتش${reason}` }],
     };
   }
@@ -388,146 +372,27 @@ export function compose(data, options = {}) {
   const rows = courseRows(now, prev, o.courseRows);
   const found = findings({ day, now, prev, today, plan, options: o });
   const checks = marketingChecks({ now, prev, today, periods });
-  const scenes = [];
   const blocks = [];
   const warnings = [];
   if (!prev) warnings.push(`أرقام ${theirs} ما اتقرتش${errors.prev ? `: ${errors.prev}` : ''}، فالمقارنة مش موجودة.`);
   if (!plan) warnings.push(`خطة الميديا للشهر ما اتقرتش${errors.plan ? `: ${errors.plan}` : ''}، فمفيش مقارنة بالخطة.`);
   if (!today) warnings.push(`أرقام يوم ${dayLabel(day)} لوحده ما اتقرتش، فقاعدة «التكلفة قافزة» ما اتحسبتش.`);
 
-  /* 1. spend */
   const spendDelta = prev ? delta(now.spend, prev.spend) : null;
-  const spendNote = [];
-  if (spendDelta !== null) spendNote.push({ text: `${spendDelta < 0 ? 'أقل' : 'أكتر'} ${percent(Math.abs(spendDelta))} من نفس الفترة`, strong: true });
+  const leadsDelta = prev ? delta(now.leads, prev.leads) : null;
+  const platformDelta = prev ? delta(now.platformLeads, prev.platformLeads) : null;
+  const moneyDelta = prev ? delta(now.revenue, prev.revenue) : null;
+  const lostOfClosed = now.closed ? (now.lost / now.closed) * 100 : null;
   let paceLine = null;
   if (plan?.budget) {
     const spent = (now.spend / plan.budget) * 100;
     const elapsed = (d / daysInMonth(day)) * 100;
     const daysLeft = daysInMonth(day) - d;
-    const left = plan.budget - now.spend;
-    paceLine = `صرفنا ${percent(spent, 0)} من خطة الشهر (${amount(plan.budget)}) والشهر عدّى ${percent(elapsed, 0)}`;
-    spendNote.push({ text: `ولسه ${percent(spent, 0)} من خطة الشهر والشهر عدّى ${percent(elapsed, 0)}`, tone: Math.abs(spent - elapsed) > o.paceGap ? 'warn' : 'good' });
-    if (daysLeft > 0) spendNote.push({ text: `باقي ${amount(left)} على ${count(daysLeft)} يوم = ${amount(left / daysLeft)} كل يوم`, tone: 'muted' });
+    const perDay = daysLeft > 0 && plan.budget > now.spend ? `، وباقي ${amount(plan.budget - now.spend)} على ${count(daysLeft)} يوم = ${amount((plan.budget - now.spend) / daysLeft)} كل يوم` : '';
+    paceLine = `صرفنا ${percent(spent, 0)} من خطة الشهر (${amount(plan.budget)}) والشهر عدّى ${percent(elapsed, 0)}${perDay}`;
   }
-  scenes.push({
-    type: 'compare',
-    kicker: `الصرف · ${both}`,
-    title: spendDelta === null ? 'الصرف الإعلاني' : spendDelta < 0 ? 'صرفنا أقل من نفس الفترة' : 'صرفنا أكتر من نفس الفترة',
-    tone: 'good',
-    current: { value: amount(now.spend), label: `دولار ${mine}` },
-    previous: prev ? { value: amount(prev.spend), label: `دولار ${theirs}` } : null,
-    note: spendNote,
-  });
-
-  /* 2. leads */
-  const leadsDelta = prev ? delta(now.leads, prev.leads) : null;
-  const platformDelta = prev ? delta(now.platformLeads, prev.platformLeads) : null;
-  const leadsNote = [];
-  if (leadsDelta !== null) leadsNote.push({ text: `${signed(leadsDelta)} ليدز · والمنصات ${signed(platformDelta)}`, strong: true });
-  if (prev) {
-    leadsNote.push({ text: `تكلفة الليد (منصات) ${amount(now.platformCpl)} مقابل ${amount(prev.platformCpl)}`, tone: better(now.platformCpl, prev.platformCpl, true) === 'good' ? 'good' : 'bad' });
-    leadsNote.push({ text: `والليد في الـ CRM ${amount(now.crmCpl)} مقابل ${amount(prev.crmCpl)} · ${delta(now.crmCpl, prev.crmCpl) < 0 ? 'نزلت' : 'طلعت'} ${percent(Math.abs(delta(now.crmCpl, prev.crmCpl) ?? 0))}`, tone: 'muted' });
-  }
-  scenes.push({
-    type: 'compare',
-    kicker: `الليدز · ${both}`,
-    title: leadsDelta === null ? 'الليدز' : leadsDelta >= 0 ? 'ليدز أكتر بنفس الفترة' : 'ليدز أقل من نفس الفترة',
-    tone: leadsDelta === null || leadsDelta >= 0 ? 'good' : 'bad',
-    current: { value: count(now.leads), label: `ليد ${mine} · منصات ${count(Math.round(now.platformLeads ?? 0))}` },
-    previous: prev ? { value: count(prev.leads), label: `ليد ${theirs} · منصات ${count(Math.round(prev.platformLeads ?? 0))}` } : null,
-    note: leadsNote,
-  });
-
-  /* 3. conversion and loss */
-  const lostOfClosed = now.closed ? (now.lost / now.closed) * 100 : null;
-  const convNote = [{ text: `من الليدز اللي اتقفلت: Lost ${count(now.lost)} من ${count(now.closed)}`, strong: true }];
-  convNote.push({ text: `يعني ${percent(lostOfClosed, 0)} من اللي اتقفل · و${count(now.open)} لسه مفتوح`, tone: 'muted' });
-  if (prev?.conversion !== null && prev) convNote.push({ text: `و${lastMonth} ${percent(prev.conversion, 2)} تحويل في نفس الفترة${now.conversion < prev.conversion ? '، فالتحويل نازل' : '، فالتحويل طالع'}`, tone: now.conversion < prev.conversion ? 'warn' : 'good' });
-  scenes.push({
-    type: 'compare',
-    kicker: `التحويل والفقد · ${mine}`,
-    title: 'بنحوّل قد إيه وبنخسر قد إيه',
-    tone: prev && now.conversion < prev.conversion ? 'bad' : 'good',
-    current: { value: percent(now.conversion, 2), label: `معدل التحويل · ${count(now.won)} من ${count(now.leads)} ليد` },
-    previous: { value: percent(now.lostRate, 0), label: `الفقد من كل الليدز · ${count(now.lost)} من ${count(now.leads)}`, tone: 'bad' },
-    note: convNote,
-  });
-
-  /* 4. courses */
-  const named = rows.filter((row) => !row.rest && row.leads >= 20);
-  const fell = named.filter((row) => row.prev?.conversion !== null && row.prev && row.conversion < row.prev.conversion);
-  const topConv = [...named].sort((a, b) => b.conversion - a.conversion)[0];
-  const topLeads = named[0];
-  const courseNote = [];
-  if (named.length && fell.length === named.filter((row) => row.prev).length && fell.length > 1) courseNote.push({ text: `كل الكورسات تحويلها نزل عن ${lastMonth}`, strong: true });
-  else if (fell.length) courseNote.push({ text: `${count(fell.length)} من ${count(named.length)} كورسات تحويلها نزل عن ${lastMonth}`, strong: true });
-  if (topConv) courseNote.push({ text: `${courseName(topConv.name)} أعلى تحويل ${percent(topConv.conversion)}`, tone: 'muted' });
-  if (topLeads && topLeads !== topConv) courseNote.push({ text: `و${courseName(topLeads.name)} أعلى ليدز بـ${percent(topLeads.conversion)} بس`, tone: 'muted' });
-  scenes.push({
-    type: 'courses',
-    kicker: `لكل كورس · ${mine}`,
-    title: 'الليدز ومعدل التحويل',
-    average: now.conversion,
-    rows: rows.map((row) => ({ label: row.rest ? 'باقي الكورسات' : row.name, leads: row.leads, rate: row.conversion, rest: Boolean(row.rest) })),
-    note: courseNote,
-  });
-
-  /* 5. collected */
-  const moneyDelta = prev ? delta(now.revenue, prev.revenue) : null;
-  const moneyNote = [];
-  if (prev) moneyNote.push({ text: `${moneyDelta < 0 ? 'ناقص' : 'زايد'} ${percent(Math.abs(moneyDelta ?? 0))} · والتحصيل ÷ الصرف ${amount(now.roas)} مقابل ${amount(prev.roas)}`, strong: true });
-  moneyNote.push({ text: 'التحصيل كله ÷ الصرف — مش كله جاي من إعلانات الشهر ده', tone: 'muted' });
-  scenes.push({
-    type: 'compare',
-    kicker: `الإيراد المحصّل · ${both}`,
-    title: moneyDelta === null ? 'المحصّل' : `المحصّل ${moneyDelta < 0 ? 'نزل' : 'طلع'} ${percent(Math.abs(moneyDelta), 0)}`,
-    tone: moneyDelta === null || moneyDelta >= 0 ? 'good' : 'bad',
-    accent: 'money',
-    current: { value: amount(now.revenue), label: `دولار محصّل ${mine}${now.orders !== null ? ` · ${count(now.orders)} أوردر` : ''}` },
-    previous: prev ? { value: amount(prev.revenue), label: `دولار محصّل ${theirs}${prev.orders !== null ? ` · ${count(prev.orders)} أوردر` : ''}` } : null,
-    note: moneyNote,
-  });
-
-  /* 6. interventions, 7. steps */
   const cards = topFindings(found, 3);
-  if (cards.length) {
-    scenes.push({
-      type: 'cards',
-      kicker: 'حملات محتاجة تدخل',
-      cards: cards.map((item) => ({ title: item.title, tag: item.course ?? item.tag, lines: item.lines, action: item.action, tone: item.tone })),
-    });
-  }
-  // What to do: the step of each card; when most closed leads are Lost, checking why comes in as one of the three.
-  const lostStep = now.lost > 0 && lostOfClosed >= 80;
-  const steps = cards.slice(0, lostStep ? 2 : 3).map((item) => ({ title: item.step.title, lines: item.step.lines, tag: item.course ?? item.tag, tone: item.tone }));
-  if (lostStep) {
-    steps.push({ title: 'راجع أسباب الـ Lost', lines: [`${percent(lostOfClosed, 0)} من اللي اتقفل Lost (${count(now.lost)})`, 'من غير سبب صح لكل Lost، أي قرار على الحملات يبقى على تخمين'], tag: 'الجودة', tone: 'info' });
-  }
-  if (steps.length) scenes.push({ type: 'cards', kicker: 'اقتراح', title: 'نعمل إيه', cards: steps.map((step) => ({ title: step.title, lines: step.lines, tag: step.tag, tone: step.tone, big: true })) });
 
-  /* 8. before you compare */
-  const notes = [];
-  if (cut) notes.push({ title: `الأرقام مقطوعة ${cut}`, lines: ['من داشبورد Insights · الصرف من المنصات بتاريخ الإعلان', 'لو اتقرت بعدين ممكن تفرق شوية: ليدز بتتقفل وفلوس بتتسجل'] });
-  if (prev && now.conversion !== null && prev.conversion !== null && data.cutAt) {
-    const read = cairoDay(data.cutAt);
-    const ageNow = [daysBetween(periods.mtd.to, read), daysBetween(periods.mtd.from, read)];
-    const agePrev = [daysBetween(periods.prev.to, read), daysBetween(periods.prev.from, read)];
-    notes.push({
-      title: 'الليدز والفترة مش نفس العمر',
-      lines: [
-        `ليدز ${thisMonth} عمرها ${count(Math.max(ageNow[0], 0))} إلى ${count(ageNow[1])} يوم`,
-        `و${lastMonth} ${count(agePrev[0])} إلى ${count(agePrev[1])} يوم`,
-        `فتحويل ${thisMonth} لسه مش ناضج، والمقارنة قاسية عليه`,
-        ...(now.firstSpendDay && prev.firstSpendDay && dayOfMonth(now.firstSpendDay) !== dayOfMonth(prev.firstSpendDay)
-          ? [`وصرف ${lastMonth} بيبدأ من ${dayLabel(prev.firstSpendDay)} و${thisMonth} من ${dayLabel(now.firstSpendDay)}`]
-          : []),
-      ],
-    });
-  }
-  notes.push({ title: 'المحصّل بتاريخ الدفع', lines: ['التحصيل = USD Paid من الحسابات بتاريخ الدفع', 'فيه فلوس من ليدز قديمة، فده مش عائد إعلانات الشهر لوحده'] });
-  scenes.push({ type: 'cards', kicker: 'قبل ما تقارن', stack: true, cards: notes.map((note) => ({ title: note.title, lines: note.lines, tone: 'info', plain: true })) });
-
-  /* the pictures: the same figures as blocks */
   for (const warning of warnings) blocks.push({ type: 'note', tone: 'warning', text: warning });
   blocks.push({
     type: 'stats',
@@ -573,17 +438,7 @@ export function compose(data, options = {}) {
 
   return {
     text,
-    pages: [{ title: `تقرير التسويق — ${mine}`, subtitle: `${monthLabel(day)} · حتى ${dayLabel(day)} · مقارنة بنفس الأيام من ${lastMonth} · بالدولار`, summary, blocks: blocks.slice(0, 12) }],
-    story: {
-      intro: {
-        title: 'تقرير التسويق',
-        subtitle: `${monthLabel(day)} · حتى ${dayLabel(day)}`,
-        chip: cut ? `الأرقام مقطوعة ${cut}` : '',
-        line: `مصروف ${amount(now.spend)} دولار · ${count(now.leads)} ليد · التحصيل ÷ الصرف ${amount(now.roas)}`,
-      },
-      scenes,
-      footer: 'تقرير التسويق اليومي · إنجوسوفت',
-    },
+    pages: [{ title: `تقرير التسويق — ${mine}`, subtitle: `${monthLabel(day)} · حتى ${dayLabel(day)} · مقارنة بنفس الأيام من ${lastMonth} · بالدولار${cut ? ` · الأرقام مقطوعة ${cut}` : ''}`, summary, blocks: blocks.slice(0, 12) }],
     checks,
   };
 }

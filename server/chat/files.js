@@ -21,7 +21,7 @@ import { publicFile } from './serialize.js';
 import { isUuid } from './service.js';
 
 const S = 'qodo_chat';
-// Report videos (server/agent/reportVideo) play in the chat, so MP4 is shown inline too.
+// MP4 is played in the chat: files people send, and the report videos Mosaed sent until 2026-12-23.
 const INLINE = new Set([...INLINE_IMAGE_TYPES, 'application/pdf', 'video/mp4']);
 const DRAFT_TTL_HOURS = 24;
 const MAX_DRAFTS = 20;

@@ -15,7 +15,6 @@ import assert from 'node:assert/strict';
 await import('./agent/fixedReports/index.js');
 const { default: marketing, compose, courseRows, findings, topFindings, marketingChecks, marketingPeriods, windowFigures, planFigures, courseKey, DEFAULTS } = await import('./agent/fixedReports/marketing.js');
 const { cleanReport } = await import('./agent/reportFile.js');
-const { videoHtml } = await import('./agent/reportVideo/index.js');
 
 const course = (name, leads, won, spend) => ({ course: name, leads, won, spend, crmCpl: leads ? spend / leads : null, revenue: 0 });
 
@@ -91,34 +90,34 @@ test('periods: 1 → the day, against 1 → the same day last month (clamped to 
   assert.deepEqual(marketingPeriods('2026-03-31').prev, { from: '2026-02-01', to: '2026-02-28' });
 });
 
+const blockOf = (out, title) => out.pages[0].blocks.find((block) => block.title === title);
+const noteOf = (out, pattern) => out.pages[0].blocks.find((block) => block.type === 'note' && pattern.test(block.text))?.text;
+
 test('the headline figures are the hub\'s own, compared with the same days last month', () => {
   const out = compose(fixture());
-  const [spend, leads, conversion, , money] = out.story.scenes;
-  assert.equal(spend.current.value, '4,001');
-  assert.equal(spend.previous.value, '4,700');
-  assert.equal(spend.title, 'صرفنا أقل من نفس الفترة');
-  assert.equal(spend.note[0].text, 'أقل 14.9% من نفس الفترة');
-  assert.equal(leads.current.value, '800');
-  assert.equal(leads.previous.value, '700');
-  assert.match(leads.note[0].text, /^\+14\.3% ليدز · والمنصات \+7\.1%$/);
-  assert.match(leads.note[1].text, /6\.67 مقابل 8\.39/);
-  assert.equal(conversion.current.value, '2%');
-  assert.match(conversion.note[0].text, /Lost 300 من 316/);
-  assert.match(conversion.note[2].text, /و[^ ]+ 6% تحويل/);
-  assert.equal(money.current.value, '14,000');
-  assert.match(money.current.label, /50 أوردر/);
-  assert.match(money.note[0].text, /ناقص 30% · والتحصيل ÷ الصرف 3\.5 مقابل 4\.26/);
+  const stats = out.pages[0].blocks.find((block) => block.type === 'stats');
+  const stat = (label) => stats.items.find((item) => item.label === label);
+  const rounded = (label) => Number(stat(label).change.toFixed(1));
+  assert.equal(stat('الصرف الإعلاني').value, '$4,001');
+  assert.equal(rounded('الصرف الإعلاني'), -14.9);
+  assert.equal(stat('ليدز CRM').value, '800');
+  assert.equal(rounded('ليدز CRM'), 14.3);
+  assert.equal(rounded('ليدز المنصات'), 7.1);
+  assert.equal(stat('معدل التحويل').value, '2%');
+  assert.equal(stat('المحصّل').value, '$14,000');
+  assert.equal(rounded('المحصّل'), -30);
+  assert.equal(stat('التحصيل ÷ الصرف').value, '3.5×');
+  assert.equal(stat('Lost من اللي اتقفل').value, '95%');
+  assert.match(out.pages[0].subtitle, /الأرقام مقطوعة 4 ديسمبر · 09:03/);
   assert.match(out.text, /صرف \$4,001 \(-14\.9%\)، 800 ليد \(\+14\.3%\)، تحويل 2% مقابل 6%، محصّل \$14,000 \(-30%\)/);
 });
 
 test('the media plan: share spent against the month gone, and what is left per day', () => {
-  const spend = compose(fixture()).story.scenes[0];
   // 4,000.5 of 12,000 = 33%; 3 of 31 days = 10%; 7,999.5 left over 28 days = 286 a day.
-  assert.match(spend.note[1].text, /33% من خطة الشهر والشهر عدّى 10%/);
-  assert.equal(spend.note[2].text, 'باقي 8,000 على 28 يوم = 286 كل يوم');
+  assert.equal(noteOf(compose(fixture()), /^صرفنا/), 'صرفنا 33% من خطة الشهر (12,000) والشهر عدّى 10%، وباقي 8,000 على 28 يوم = 286 كل يوم.');
   const noPlan = compose({ ...fixture(), plan: null });
-  assert.equal(noPlan.story.scenes[0].note.length, 1);
-  assert.ok(noPlan.pages[0].blocks.some((block) => block.type === 'note' && /خطة الميديا للشهر ما اتقرتش/.test(block.text)));
+  assert.equal(noteOf(noPlan, /^صرفنا/), undefined);
+  assert.ok(noteOf(noPlan, /خطة الميديا للشهر ما اتقرتش/));
 });
 
 test('course rows add up to every lead and won deal: what is not shown is «باقي الكورسات»', () => {
@@ -129,9 +128,9 @@ test('course rows add up to every lead and won deal: what is not shown is «با
   assert.equal(rows.reduce((total, row) => total + row.won, 0), now.won);
   assert.equal(rows.at(-1).leads, 800 - 765);
   assert.equal(rows[1].prev.won, 13, 'last month is matched by course');
-  const scene = compose(fixture()).story.scenes[3];
-  assert.equal(scene.type, 'courses');
-  assert.equal(scene.note[0].text, 'كل الكورسات تحويلها نزل عن نوفمبر');
+  const table = blockOf(compose(fixture()), 'الكورسات · من 1 إلى 3 ديسمبر');
+  assert.equal(table.rows.length, rows.length);
+  assert.deepEqual(table.rows[1], ['PMP', '160', '4', '2.5%', '11.8%']);
 });
 
 test('the plan\'s names match the hub\'s: Automotive = Auto, Décor (Interior) = Interior', () => {
@@ -150,32 +149,15 @@ test('interventions: today\'s spike comes first, one card per course, each with 
   assert.ok(all.some((item) => item.rule === 'lowConv' && item.course === 'PMP'), 'PMP: 2.5% against 11.8% last month');
   const cards = topFindings(all, 3);
   assert.equal(new Set(cards.map((item) => item.course)).size, 3);
-  const scene = compose(f).story.scenes.find((item) => item.type === 'cards' && item.kicker === 'حملات محتاجة تدخل');
-  assert.equal(scene.cards.length, 3);
-  assert.equal(scene.cards[0].tag, 'CFM');
-  assert.equal(scene.cards[0].tone, 'bad');
-});
-
-test('what to do: the cards\' steps, and checking the Lost reasons when most closed leads are Lost', () => {
-  const scene = compose(fixture()).story.scenes.find((item) => item.title === 'نعمل إيه');
-  assert.equal(scene.cards.length, 3);
-  assert.equal(scene.cards[0].title, 'راجع حملات CFM');
-  assert.equal(scene.cards[2].title, 'راجع أسباب الـ Lost');
+  const table = blockOf(compose(f), 'محتاج تدخل');
+  assert.equal(table.rows.length, 3);
+  assert.deepEqual(table.rows[0].slice(0, 3), ['CFM', 'تكلفة الليد قافزة', '25 دولار لليد يوم 3 · 4 ليدز بـ100']);
+  assert.equal(table.rows[0].at(-1), 'راجع الكرياتيف والاستهداف', 'each with its step');
 });
 
 test('rules are adjustable: a looser spike rule drops the CFM card', () => {
   const out = compose(fixture(), { spikeMultiple: 3 });
-  const cards = out.story.scenes.find((item) => item.kicker === 'حملات محتاجة تدخل').cards;
-  assert.ok(!cards.some((card) => card.title === 'تكلفة الليد قافزة'));
-});
-
-test('before you compare: the cut-off time, the leads\' age and how money is dated', () => {
-  const scene = compose(fixture()).story.scenes.at(-1);
-  assert.equal(scene.stack, true);
-  assert.equal(scene.cards[0].title, 'الأرقام مقطوعة 4 ديسمبر · 09:03');
-  assert.equal(scene.cards[1].lines[0], 'ليدز ديسمبر عمرها 1 إلى 3 يوم');
-  assert.equal(scene.cards[1].lines[1], 'ونوفمبر 31 إلى 33 يوم');
-  assert.equal(scene.cards[2].title, 'المحصّل بتاريخ الدفع');
+  assert.ok(!blockOf(out, 'محتاج تدخل').rows.some((row) => row[1] === 'تكلفة الليد قافزة'));
 });
 
 test('checks: all pass on figures that agree, and each disagreement is caught', () => {
@@ -212,7 +194,6 @@ test('a missing source is said in words that hold the report back, never a zero'
   assert.ok(noPrev.pages[0].blocks.some((block) => block.type === 'note' && /ما اتقرتش: HTTP 502/.test(block.text)));
   assert.ok(noPrev.checks.some((check) => !check.ok));
   const nothing = compose({ day: '2026-12-14', mtd: null, errors: { mtd: 'timeout' } });
-  assert.equal(nothing.story, null);
   assert.match(nothing.text, /الداشبورد ما ردّش/);
   cleanReport(nothing.pages[0]);
 });
@@ -225,17 +206,6 @@ test('the picture page passes cleanReport untouched', () => {
     if (block.type === 'note') assert.equal(clean.blocks[i].text, block.text);
     if (block.type === 'table') assert.deepEqual(clean.blocks[i].rows, block.rows);
   }
-});
-
-test('the video tells the story: intro, the four comparisons, courses, cards, one closing scene', () => {
-  const out = compose(fixture());
-  const { html, total, sceneCount } = videoHtml(out.pages, { name: 'تقرير التسويق اليومي', seed: 'marketing:2026-12-03', story: out.story });
-  // intro + spend + leads + conversion + courses + money + 3 interventions + 3 steps + 1 «قبل ما تقارن»
-  assert.equal(sceneCount, 13);
-  assert.ok(total > 60 && total < 95, `length ${total}`);
-  assert.match(html, /صرفنا أقل من نفس الفترة/);
-  assert.match(html, /<bdi dir="ltr">09:03<\/bdi>/, 'a time stays one left-to-right run');
-  assert.ok(!/undefined|NaN/.test(html));
 });
 
 test('build: four reads for the report day, yesterday on Cairo\'s calendar', async () => {
