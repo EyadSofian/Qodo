@@ -5,10 +5,13 @@
  * The server always re-checks. The client copy is for the UI only.
  */
 
+import { DEFAULT_ORGANIZATION_ID, organizationOf } from './organization.js';
+
 /** Every permission the workspace understands. */
 export const PERMISSIONS = {
   APPS_VIEW: 'apps.view',
   APPS_MANAGE: 'apps.manage',
+  DATA_ANALYSIS_VIEW: 'data_analysis.view',
   TASKS_VIEW: 'tasks.view',
   TASKS_VIEW_TEAM: 'tasks.view_team',
   TASKS_VIEW_ALL: 'tasks.view_all',
@@ -419,11 +422,17 @@ export function availableScopes(user) {
  *
  * `user.appIds === null` means "everything" — the default, so adding a new app
  * doesn't require touching every user. An array restricts to exactly that list.
- * Admins always see everything, otherwise they could lock themselves out of the
- * admin tiles.
+ * Admins bypass the per-user list. Data Analysis also requires an Engosoft
+ * account and a grant to open the dashboard.
  */
 export function canOpenApp(user, appId) {
   if (!isActiveUser(user)) return false;
+  if (appId === 'data-analysis') {
+    if (organizationOf(user) !== DEFAULT_ORGANIZATION_ID) return false;
+    if (!can(user, PERMISSIONS.DATA_ANALYSIS_VIEW) && !can(user, PERMISSIONS.SETTINGS_MANAGE)) {
+      return false;
+    }
+  }
   if (user.role === 'admin') return true;
   if (!Array.isArray(user.appIds)) return true;
   return user.appIds.includes(appId);

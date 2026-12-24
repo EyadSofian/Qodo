@@ -124,7 +124,6 @@ export const DEFAULT_APPS = [
     order: 20,
   },
   {
-    // Admins only while it is being tried out. It signs people in through /sso/data-analysis, never in a frame.
     id: 'data-analysis',
     kind: 'external',
     nameAr: 'تحليل البيانات',
@@ -135,7 +134,6 @@ export const DEFAULT_APPS = [
     color: '#4353F0',
     group: 'growth',
     embed: 'newtab',
-    requires: 'settings.manage',
     order: 21,
   },
   {
@@ -437,7 +435,10 @@ async function migrateBuiltinApps(store) {
   };
   const apps = await find('apps');
   for (const app of apps) {
-    const patch = labels[app.id];
+    // The shared app gate now handles the dashboard grant and the legacy settings grant.
+    const patch = app.id === 'data-analysis' && app.requires === 'settings.manage'
+      ? { requires: null }
+      : labels[app.id];
     if (!patch) continue;
     const changed = Object.entries(patch).some(([key, value]) => app[key] !== value);
     if (changed) await store.update('apps', app.id, patch);
