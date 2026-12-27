@@ -503,12 +503,13 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
     en: 'The reporting period is longer than 10 years. Choose a shorter range.',
   },
   too_many_attempts: {
-    ar: 'محاولات كثيرة. انتظر عشر دقائق ثم أعد المحاولة.',
-    en: 'Too many attempts. Wait ten minutes and try again.',
+    ar: 'محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة.',
+    en: 'Too many attempts. Wait a while and try again.',
   },
   missing_credentials: { ar: 'أدخل الإيميل وكلمة المرور.', en: 'Enter both email and password.' },
   email_taken: { ar: 'هذا الإيميل مستخدم بالفعل.', en: 'That email is already in use.' },
   invalid_email: { ar: 'صيغة الإيميل غير صحيحة.', en: 'That email address is not valid.' },
+  password_reset_unavailable: { ar: 'استعادة كلمة المرور غير متاحة حاليًا. حاول لاحقًا أو تواصل مع المسؤول.', en: 'Password recovery is unavailable right now. Try later or contact an administrator.' },
   weak_password: {
     ar: 'كلمة المرور يجب أن تكون ٨ أحرف على الأقل.',
     en: 'The password must be at least 8 characters.',

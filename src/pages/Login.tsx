@@ -153,9 +153,9 @@ export function Login() {
             </p>
           )}
 
-          <p className="mt-4 text-center text-[12px] leading-relaxed text-ink-faint">
+          <a href="/forgot-password" className="mt-4 block text-center text-[12px] text-brand-500">
             {t('auth.forgot')}
-          </p>
+          </a>
         </form>
 
         <p className="mt-6 text-center text-[12px] text-white/80">

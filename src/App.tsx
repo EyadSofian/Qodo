@@ -8,6 +8,7 @@ import { Shell } from './components/Shell';
 import { LogoMark } from './components/Brand';
 import { Login } from './pages/Login';
 import { ResetPassword } from './pages/ResetPassword';
+import { ForgotPassword } from './pages/ForgotPassword';
 import { Join } from './pages/Join';
 import { Launcher } from './pages/Launcher';
 import { AppFrame } from './pages/AppFrame';
@@ -217,6 +218,7 @@ function Gate() {
   }
 
   if (location.pathname === '/reset-password') return <ResetPassword />;
+  if (location.pathname === '/forgot-password') return <ForgotPassword />;
 
   if (loading) return <Splash />;
   if (!user) return <Login />;

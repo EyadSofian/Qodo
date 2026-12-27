@@ -16,7 +16,8 @@ import { can, canOpenApp, isActiveUser, publicUser } from '../../shared/permissi
 import { getSession, liveSessionsOf, publicSession, revokeSession } from '../sessions.js';
 import { visiblePeople } from '../taskAccess.js';
 import { organizationOf } from '../../shared/organization.js';
-import { completePasswordReset } from '../passwordRecovery.js';
+import { completePasswordReset, emailPasswordReset } from '../passwordRecovery.js';
+import { mailConfigured } from '../mail.js';
 
 const router = Router();
 
@@ -187,6 +188,54 @@ router.post('/sessions/revoke-others', requireAuth, async (req, res) => {
 
 router.get('/me', (req, res) => {
   res.json({ user: publicUser(req.user) });
+});
+
+const recoveryRequests = new Map();
+const RECOVERY_WINDOW_MS = 15 * 60_000;
+
+function recoveryLimited(key, limit) {
+  const now = Date.now();
+  const entry = recoveryRequests.get(key);
+  if (!entry || now - entry.first >= RECOVERY_WINDOW_MS) {
+    recoveryRequests.set(key, { first: now, count: 1 });
+    return false;
+  }
+  if (entry.count >= limit) return true;
+  entry.count += 1;
+  return false;
+}
+
+function passwordResetOrigin() {
+  const value = process.env.PUBLIC_URL || process.env.APP_URL
+    || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : '');
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+router.post('/password/request', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'invalid_email' });
+  }
+  const origin = passwordResetOrigin();
+  if (!origin || !mailConfigured()) return res.status(503).json({ error: 'password_reset_unavailable' });
+  if (recoveryLimited(`ip:${req.ip}`, 30) || recoveryLimited(`email:${email}`, 3)) {
+    return res.status(429).json({ error: 'too_many_attempts' });
+  }
+
+  // Give the same response for an unknown, pending, or active account. Sending
+  // after the response also avoids exposing account existence through SMTP time.
+  res.status(202).json({ ok: true });
+  setImmediate(() => {
+    emailPasswordReset(email, origin).catch((error) => {
+      console.warn('[auth] password recovery request failed:', error?.code || error?.message);
+    });
+  });
 });
 
 router.post('/password/reset', async (req, res, next) => {
