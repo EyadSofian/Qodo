@@ -1,12 +1,15 @@
 import { addCalendarDays, isIsoDate } from "../../shared/recruitment/sla.js";
 
 const REQUIRED = 8 * 60;
+const SIX_DAY_SHIFT = 9 * 60;
 const EARLIEST_START = 6 * 60;
 const LATEST_START = 16 * 60;
 const GRACE = 15;
 const DAY_START = 4 * 60;
 const PERMISSION_DAILY_LIMIT = 120;
 const PERMISSION_CYCLE_LIMIT = 240;
+/** Odoo approves permissions in half hours, and HR's sheet counts them so. */
+const PERMISSION_STEP = 30;
 const FRIDAY = 5;
 const SATURDAY = 6;
 const THURSDAY = 4;
@@ -58,6 +61,10 @@ const groups = {
     "الشئون التعليمية",
     "Odoo",
     "اودو",
+    "Odoo Developer",
+    "Full Stack",
+    "AI",
+    "Development",
     "Marketing",
     "التسويق",
     "تسويق",
@@ -219,6 +226,14 @@ export function policyFor(
         day !== undefined &&
         (plan !== "it" || [THURSDAY, FRIDAY, SATURDAY].includes(day)),
     );
+  // Friday is fixed and the other rest day moves week by week (floatingRest).
+  // A 9-hour shift with Friday alone is the six-day week: one rest day.
+  // Friday alone, or with a rotating second day — in any department.
+  const fridayOnly =
+    !validDays &&
+    Boolean(plan) &&
+    rotatingDays.includes(FRIDAY) &&
+    !rotatingDays.includes(SATURDAY);
   const start = clock(profile.shiftStart || roster.shift_start);
   const endValue = profile.shiftStart ? profile.shiftEnd : roster.shift_end;
   // Any recorded 8-hour day shift counts (owner decision 2026-12-08: the
@@ -230,6 +245,12 @@ export function policyFor(
     start >= EARLIEST_START &&
     start <= LATEST_START &&
     (!endValue || ends === start + REQUIRED);
+  const sixDayWeek =
+    fridayOnly &&
+    plan !== "fixed" &&
+    recorded.length === 1 &&
+    start !== null &&
+    ends === start + SIX_DAY_SHIFT;
   const newHire = dateOnly(profile.hiringDate || odoo.first_contract_date);
   const departed = dateOnly(profile.resignationDate || odoo.departure_date);
   const inactive =
@@ -259,7 +280,8 @@ export function policyFor(
   if (sectorPlan && departmentPlan(name) && sectorPlan !== departmentPlan(name))
     issues.push("department_plan_conflict");
   if (plan === "fixed" && !assigned) issues.push("shift_required");
-  if (plan && plan !== "fixed" && !validDays) issues.push("rest_days_required");
+  if (plan && plan !== "fixed" && !validDays && !fridayOnly)
+    issues.push("rest_days_required");
   return {
     department: name,
     plan,
@@ -269,7 +291,7 @@ export function policyFor(
     hiredOn: newHire,
     departedOn: departed,
     shiftSource: "department",
-    requiredMinutes: REQUIRED,
+    requiredMinutes: sixDayWeek ? SIX_DAY_SHIFT : REQUIRED,
     graceMinutes: GRACE,
     start:
       plan === "fixed" && assigned
@@ -286,11 +308,14 @@ export function policyFor(
             ? 840
             : null,
     restDays:
-      plan === "fixed"
-        ? [FRIDAY, SATURDAY]
-        : plan && validDays
-          ? rotatingDays
-          : null,
+      fridayOnly
+        ? [FRIDAY]
+        : plan === "fixed"
+          ? [FRIDAY, SATURDAY]
+          : plan && validDays
+            ? rotatingDays
+            : null,
+    floatingRest: Boolean(fridayOnly && !sixDayWeek),
     issues,
   };
 }
@@ -344,7 +369,7 @@ function permissionByDay(leaves) {
       current.minutes += duration ?? 0;
       current.unknown ||= duration === null;
       current.invalidUnit ||=
-        duration !== null && ![60, 120].includes(duration);
+        duration !== null && duration % PERMISSION_STEP !== 0;
       days.set(day, current);
     }
   }
@@ -379,30 +404,86 @@ function punchesByWorkday(days) {
   return result;
 }
 
+const weekdayOf = (date) => new Date(`${date}T12:00Z`).getUTCDay();
+
+/**
+ * The moving weekly rest day of a Friday-plus-rotating schedule, per
+ * Saturday–Thursday week: Saturday when it was not worked; otherwise the first
+ * day without punches or approved leave; otherwise Saturday again, which then
+ * reads as a worked rest day. Matches how HR closed December 2026.
+ *
+ * A week whose Saturday lies outside the days read cannot be settled (the rest
+ * may have been taken before them): its unpunched days are left to HR.
+ */
+function floatingRest(days, policy, punches, approved) {
+  const result = new Map();
+  if (!policy.floatingRest) return result;
+  const weeks = new Map();
+  for (const { date } of days) {
+    const weekday = weekdayOf(date);
+    if (weekday === FRIDAY) continue;
+    const saturday = addCalendarDays(date, -((weekday + 1) % 7));
+    const week = weeks.get(saturday) ?? [];
+    week.push(date);
+    weeks.set(saturday, week);
+  }
+  const employed = (date) =>
+    (!policy.hiredOn || date >= policy.hiredOn) &&
+    (!policy.departedOn || date < policy.departedOn);
+  const covered = (date) =>
+    approved.some(
+      (leave) =>
+        leave.from <= date &&
+        date <= leave.to &&
+        !["permission", "correction"].includes(leaveKind(leave)),
+    );
+  for (const [saturday, dates] of weeks) {
+    const free = dates.filter(
+      (date) =>
+        employed(date) && !punches.get(date)?.length && !covered(date),
+    );
+    if (!dates.includes(saturday)) {
+      for (const date of free) result.set(date, "unclear");
+      continue;
+    }
+    result.set(
+      free.includes(saturday) || !employed(saturday)
+        ? saturday
+        : (free[0] ?? saturday),
+      "rest",
+    );
+  }
+  return result;
+}
+
 function judgeDay(
   day,
   policy,
   punches,
   approved,
   permissions,
-  { timeOffKnown, range, boundaryMissing },
+  { timeOffKnown, range, boundaryMissing, floating },
 ) {
   const date = day.date;
   const cycle = attendanceCycle(date);
   const required = policy.requiredMinutes ?? REQUIRED;
-  const rests = policy.restDays?.includes(
-    new Date(`${date}T12:00Z`).getUTCDay(),
-  );
+  const rests =
+    policy.restDays?.includes(weekdayOf(date)) || floating === "rest";
   const first = punches[0];
   const last = punches.length > 1 ? punches.at(-1) : null;
   const worked = last ? Math.round(last.minute - first.minute) : null;
   // HR: a new starter's first cycle carries no punch or hours deduction.
   const newHire = Boolean(policy.hiredOn && policy.hiredOn >= cycle.from);
+  // Nor does a leaver's last one (HR's policy §6–§8: "الجديد وغير النشط").
+  const leaver = Boolean(
+    policy.departedOn && policy.departedOn <= addCalendarDays(cycle.to, 1),
+  );
   const result = {
     state: "review",
     reason: null,
     punches,
     newHire,
+    leaver,
     basis: null,
     workedMinutes: worked,
     requiredMinutes: required,
@@ -468,6 +549,8 @@ function judgeDay(
   if (exceptions.some((leave) => leave.kind === "remote"))
     return mark("remote", "approved_remote");
   if (policy.issues.length) return mark("review", policy.issues[0]);
+  if (floating === "unclear" && !first)
+    return mark("review", "rest_days_required");
   if (half && ["annual", "holiday"].includes(dayOff.kind))
     result.requiredMinutes = required / 2;
   else if (dayOff) return mark("review", "partial_leave");
@@ -494,7 +577,8 @@ function judgeDay(
     permission > 0 ||
       (half && dayOff.kind === "annual") ||
       policy.exemptFromLateness ||
-      newHire,
+      newHire ||
+      leaver,
   );
   // What HR's punch edit for this day is judged against.
   result.basis = {
@@ -649,6 +733,7 @@ export function evaluateAttendance({
     extraMinutes: 0,
     permissionMinutes: 0,
   };
+  const floating = floatingRest(days, policy, punches, approved);
   const evaluated = days.map((day) => {
     const cycle = attendanceCycle(day.date);
     const evaluation = judgeDay(
@@ -659,6 +744,7 @@ export function evaluateAttendance({
       permissions,
       {
         range,
+        floating: floating.get(day.date),
         boundaryMissing: boundaryMissing && range.to === day.date,
         timeOffKnown:
           timeOffKnown &&

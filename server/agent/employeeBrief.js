@@ -290,9 +290,9 @@ export async function payrollPart(viewer, code, { deps = {} } = {}) {
       const amounts = run.status === 'approved' && row.lockedAmounts ? row.lockedAmounts : closingAmounts(row);
       const off = [
         ['غياب', amounts.absence], ['تأخير', amounts.lateness], ['بصمة ناقصة', amounts.missingPunch], ['ساعات ناقصة', amounts.shortHours],
-        ['خصم إداري', amounts.administrative], ['تأمين طبي', amounts.medical], ['تأمينات', amounts.social],
+        ['خصم إداري', amounts.administrative], ['سلف', amounts.advance], ['تأمين طبي', amounts.medical], ['تأمينات', amounts.social],
       ].filter(([, value]) => Number(value) > 0);
-      const plus = [['إضافي', amounts.overtime], ['إضافة', amounts.addition]].filter(([, value]) => Number(value) > 0);
+      const plus = [['إضافي', amounts.overtime], ['شغل أيام الراحة', amounts.restWork], ['إضافة', amounts.addition]].filter(([, value]) => Number(value) > 0);
       lines.push(`• ${label}: صافي **${money(amounts.net)}**${off.length ? ` — خصومات: ${off.map(([what, value]) => `${what} ${money(value)}`).join('، ')}` : ''}${plus.length ? ` — إضافات: ${plus.map(([what, value]) => `${what} ${money(value)}`).join('، ')}` : ''}.`);
       if (amounts.net !== null && amounts.net !== undefined) items.push({ label: `صافي ${run.period}`, value: money(amounts.net) });
     }

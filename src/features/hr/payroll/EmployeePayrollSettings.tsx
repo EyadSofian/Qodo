@@ -86,6 +86,8 @@ function SettingsForm({
   const [socialAmount, setSocialAmount] = useState(
     String(data.stored.social?.amount ?? data.defaults.socialAmount),
   );
+  const [overtime, setOvertime] = useState(data.effective.overtimeEligible);
+  const [exempt, setExempt] = useState(data.effective.attendanceExempt);
   const [busy, setBusy] = useState(false);
   const edit = data.canManage && !busy;
   const insurance = (choice: Choice, amount: string, fallback: number) =>
@@ -104,6 +106,8 @@ function SettingsForm({
         shift: ownShift ? { shiftStart: start, shiftEnd: end, restDays: rest } : null,
         medical: insurance(medical, medicalAmount, data.defaults.medicalAmount),
         social: insurance(social, socialAmount, data.defaults.socialAmount),
+        overtimeEligible: overtime,
+        attendanceExempt: exempt,
       });
       const updated = result.drafts?.filter((d) => d.updated).map((d) => d.period) ?? [];
       const failed = result.drafts?.filter((d) => !d.updated).map((d) => d.period) ?? [];
@@ -147,7 +151,7 @@ function SettingsForm({
       <label className="text-sm">
         {label}
         <select
-          className="field mt-1 w-56"
+          className="field mt-1 block w-56"
           value={choice}
           disabled={!edit}
           onChange={(e) => setChoice(e.target.value as Choice)}
@@ -160,7 +164,7 @@ function SettingsForm({
       <label className="text-sm">
         {t("المبلغ الشهري EGP", "Monthly amount EGP")}
         <input
-          className="field mt-1 w-32"
+          className="field mt-1 block w-32"
           type="number"
           min="0"
           step="0.01"
@@ -206,11 +210,11 @@ function SettingsForm({
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               {t("البداية", "Start")}
-              <input className="field mt-1 w-32" type="time" value={start} disabled={!edit} onChange={(e) => setStart(e.target.value)} />
+              <input className="field mt-1 block w-32" type="time" value={start} disabled={!edit} onChange={(e) => setStart(e.target.value)} />
             </label>
             <label className="text-sm">
               {t("النهاية", "End")}
-              <input className="field mt-1 w-32" type="time" value={end} disabled={!edit} onChange={(e) => setEnd(e.target.value)} />
+              <input className="field mt-1 block w-32" type="time" value={end} disabled={!edit} onChange={(e) => setEnd(e.target.value)} />
             </label>
             <div className="text-sm">
               <span className="block">{t("أيام الراحة", "Rest days")}</span>
@@ -241,10 +245,34 @@ function SettingsForm({
         )}
         <p className="text-xs text-ink-muted">
           {t(
-            "الشغل في يوم الراحة بيظهر في الكشف كإضافي مقترح بساعة ونص، ومحتاج موافقة.",
-            "Work on a rest day shows on the statement as suggested overtime at 1.5×, pending approval.",
+            "الشغل في يوم الراحة بيظهر في الكشف كيوم بقيمة اليوم العادي (بحد أقصى ٤ أيام)، ومحتاج موافقة.",
+            "Work on a rest day shows on the statement as a day at the daily rate (up to 4), pending approval.",
           )}
         </p>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={overtime}
+            disabled={!edit}
+            onChange={(e) => setOvertime(e.target.checked)}
+          />
+          {t(
+            "مستحق ساعات إضافية (بساعة ونص بعد موافقة HR)",
+            "Entitled to paid overtime hours (1.5×, once HR approves)",
+          )}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={exempt}
+            disabled={!edit}
+            onChange={(e) => setExempt(e.target.checked)}
+          />
+          {t(
+            "معفى من البصمة (شغل دائم من البيت) — من غير غياب ولا تأخير",
+            "Exempt from the fingerprint (always works from home) — no absence or lateness",
+          )}
+        </label>
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="mb-1 text-sm font-bold text-ink">{t("التأمينات", "Insurance")}</legend>
@@ -265,8 +293,8 @@ function SettingsForm({
           setSocialAmount,
           data.effective.social,
           data.insuranceNumber
-            ? t("الافتراضي (له رقم في ملف التأمينات)", "Default (in the insurance file)")
-            : t("الافتراضي (مش في ملف التأمينات)", "Default (not in the insurance file)"),
+            ? t("الافتراضي (مؤمن عليه في ملف التأمينات)", "Default (insured in the insurance file)")
+            : t("الافتراضي (مش مؤمن عليه في ملف التأمينات)", "Default (not insured in the insurance file)"),
         )}
       </fieldset>
       {data.canManage ? (

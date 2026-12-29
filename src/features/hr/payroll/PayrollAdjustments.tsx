@@ -28,11 +28,20 @@ export function OvertimeDecision({
 }) {
   const t = tr(lang);
   const suggested = row.overtimeSuggestedMinutes ?? 0;
+  const restSuggested = row.restWorkSuggestedDays ?? 0;
+  const [days, setDays] = useState(String(row.restWorkDays ?? restSuggested));
   const [value, setValue] = useState(String(hours(row.overtimeMinutes ?? suggested)));
   const [reason, setReason] = useState("");
-  if (row.excluded || (!suggested && !row.overtimeApproved)) return null;
-  const minutes = Math.round(Number(value) * 60);
-  const differs = Number.isFinite(minutes) && minutes !== suggested;
+  if (row.excluded || (!suggested && !restSuggested && !row.overtimeApproved)) return null;
+  // The field shows hours to two decimals; untouched, it means the exact minutes.
+  const minutes =
+    Number(value) === hours(row.overtimeMinutes ?? suggested)
+      ? (row.overtimeMinutes ?? suggested)
+      : Math.round(Number(value) * 60);
+  const restDays = Number(days);
+  const valid =
+    Number.isFinite(minutes) && minutes >= 0 && Number.isFinite(restDays) && restDays >= 0 && restDays <= 30;
+  const differs = valid && (minutes !== suggested || restDays !== restSuggested);
   const state = row.overtimeApproved
     ? t("معتمد", "Approved")
     : row.overtimeApproved === false
@@ -41,7 +50,9 @@ export function OvertimeDecision({
   return (
     <section className="space-y-3 rounded-xl border border-info-200 bg-info-50/60 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="font-bold text-ink">{t("الإضافي", "Overtime")}</h4>
+        <h4 className="font-bold text-ink">
+          {t("الإضافي وشغل أيام الراحة", "Overtime and rest-day work")}
+        </h4>
         <span
           className={
             "rounded-full px-2 py-1 text-xs font-semibold " +
@@ -57,8 +68,8 @@ export function OvertimeDecision({
       </div>
       <p className="text-sm leading-7 text-ink-muted">
         {t(
-          `المقترح من البصمة: ${hours(suggested)} ساعة (الساعات بعد الشيفت لو ٣٠ دقيقة أو أكتر في اليوم + أي شغل في يوم الراحة، متقرّب لنص ساعة). الساعة بساعة ونص، والحد الأقصى ${row.overtimeCap ?? 1000} ج.م في الشهر.`,
-          `Suggested from punches: ${hours(suggested)} h (time past the shift when 30+ minutes a day, plus any rest-day work, rounded down to half hours). Paid at 1.5×, capped at ${row.overtimeCap ?? 1000} EGP a month.`,
+          `ساعات إضافية: ${row.overtimeEligible === false ? "الموظف مش مستحق إضافي (بيتغيّر من صفحة الموظف ← الراتب)" : `${hours(suggested)} ساعة بعد خصم النقص، بساعة ونص وبحد أقصى ${row.overtimeCap ?? 1000} ج.م`}. أيام راحة اشتغلها: ${row.restDaysWorked ?? 0}، والمقترح ${restSuggested} بقيمة اليوم العادي.`,
+          `Extra hours: ${row.overtimeEligible === false ? "not entitled (change it in the profile → Pay)" : `${hours(suggested)} h after settling missing time, at 1.5×, capped at ${row.overtimeCap ?? 1000} EGP`}. Rest days worked: ${row.restDaysWorked ?? 0}, ${restSuggested} suggested at the daily rate.`,
         )}
       </p>
       {canEdit && (
@@ -66,18 +77,30 @@ export function OvertimeDecision({
           <label className="text-sm">
             {t("الساعات المعتمدة", "Approved hours")}
             <input
-              className="field mt-1 w-28"
+              className="field mt-1 block w-28"
               type="number"
               min="0"
-              step="0.5"
+              step="any"
               value={value}
               disabled={busy}
               onChange={(e) => setValue(e.target.value)}
             />
           </label>
+          <label className="text-sm">
+            {t("أيام الراحة المعتمدة", "Approved rest days")}
+            <input
+              className="field mt-1 block w-28"
+              type="number"
+              min="0"
+              step="0.5"
+              value={days}
+              disabled={busy}
+              onChange={(e) => setDays(e.target.value)}
+            />
+          </label>
           {differs && (
             <label className="min-w-48 flex-1 text-sm">
-              {t("سبب تغيير الساعات", "Reason for changing the hours")}
+              {t("سبب التغيير", "Reason for the change")}
               <input
                 className="field mt-1"
                 value={reason}
@@ -90,19 +113,20 @@ export function OvertimeDecision({
             type="button"
             className="btn-primary btn-sm"
             disabled={
-              busy || !Number.isFinite(minutes) || minutes < 0 || (differs && !reason.trim() && !row.reason)
+              busy || !valid || (differs && !reason.trim() && !row.reason)
             }
             onClick={() =>
               onSave({
                 overtimeApproved: true,
                 overtimeMinutes: minutes,
+                restWorkDays: restDays,
                 ...(differs && reason.trim()
                   ? { reason: [row.reason, reason.trim()].filter(Boolean).join("\n") }
                   : {}),
               })
             }
           >
-            {t("اعتماد الإضافي", "Approve overtime")}
+            {t("اعتماد", "Approve")}
           </button>
           <button
             type="button"
@@ -268,9 +292,11 @@ function DayLine({
           {day.reason && day.reason !== "weekly_rest" ? (
             <span className="text-ink-muted"> · {statusLabel(day.reason)}</span>
           ) : null}
-          {day.newHire && ["missing_punch", "short_hours", "late"].includes(day.status) ? (
+          {(day.newHire || day.leaver) && ["missing_punch", "short_hours", "late"].includes(day.status) ? (
             <span className="ms-1 rounded bg-info-50 px-1 text-info-800">
-              {t("موظف جديد — بدون خصم", "New starter — no deduction")}
+              {day.newHire
+                ? t("موظف جديد — بدون خصم", "New starter — no deduction")
+                : t("ترك العمل — بدون خصم", "Leaver — no deduction")}
             </span>
           ) : null}
           {adjustment && (
@@ -306,7 +332,7 @@ function DayLine({
               <label className="text-xs">
                 {t("دخول", "In")}
                 <input
-                  className="field mt-1 w-28"
+                  className="field mt-1 block w-28"
                   type="time"
                   value={first}
                   onChange={(e) => setFirst(e.target.value)}
@@ -315,7 +341,7 @@ function DayLine({
               <label className="text-xs">
                 {t("خروج", "Out")}
                 <input
-                  className="field mt-1 w-28"
+                  className="field mt-1 block w-28"
                   type="time"
                   value={last}
                   onChange={(e) => setLast(e.target.value)}
@@ -396,7 +422,7 @@ export function PayrollDefaultsForm({ lang }: { lang: Lang }) {
           <label key={key} className="text-xs">
             {label}
             <input
-              className="field mt-1 w-36"
+              className="field mt-1 block w-36"
               type="number"
               min="0"
               step="0.01"

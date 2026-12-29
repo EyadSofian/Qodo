@@ -7,6 +7,10 @@ export type Amounts = {
   shortHours?: number | null;
   overtime?: number | null;
   overtimeCapped?: boolean;
+  /** Worked rest days, paid at the daily rate. */
+  restWork?: number | null;
+  /** السلف. */
+  advance?: number;
   medical?: number;
   social?: number;
   addition: number;
@@ -30,6 +34,7 @@ export type PayrollDay = {
   extraMinutes?: number | null;
   workedMinutes?: number | null;
   newHire?: boolean;
+  leaver?: boolean;
   first: string | null;
   last: string | null;
   original?: PayrollDay;
@@ -50,6 +55,14 @@ export type Row = {
   overtimeApproved?: boolean;
   overtimePending?: boolean;
   overtimeCap?: number;
+  overtimeEligible?: boolean;
+  /** The cycle's missing and extra minutes before one settles the other. */
+  cycleShortMinutes?: number;
+  cycleExtraMinutes?: number;
+  restDaysWorked?: number;
+  restWorkSuggestedDays?: number;
+  restWorkDays?: number;
+  advance?: number;
   medicalInsurance?: number;
   socialInsurance?: number;
   addition: number;
@@ -73,6 +86,8 @@ export type Run = {
   status: string;
   revision: number;
   policyVersion?: string;
+  /** Created by the 20th-of-the-month run, not by a person. */
+  automatic?: boolean;
   source: { fileName: string; importedAt: string };
   range: { from: string; to: string; divisor: number };
   rows: Row[];
@@ -102,6 +117,8 @@ export type EmployeePayrollSettings = {
     medical: { enabled: boolean; amount: number; source: string };
     social: { enabled: boolean; amount: number; source: string };
     shift: { shiftStart: string; shiftEnd: string; restDays: number[] } | null;
+    overtimeEligible: boolean;
+    attendanceExempt: boolean;
     overtimeCap: number;
   };
   stored: {

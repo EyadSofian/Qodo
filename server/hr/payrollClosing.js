@@ -92,7 +92,7 @@ async function historicalTimeOff(range) {
     "request_date_from",
     "request_date_to",
     "number_of_days",
-    "number_of_hours_display",
+    "number_of_hours",
     "date_from",
     "date_to",
     "request_unit_hours",
@@ -114,6 +114,11 @@ async function historicalTimeOff(range) {
     ...existing,
     from: range.from,
     to: range.to,
+    // The shared cache stops at 5,000 requests for the whole year; this read is
+    // the cycle alone and complete, so the cache's limit must not carry over
+    // (it sent every late, absent or one-punch day to review).
+    attendanceTruncated: false,
+    refreshError: false,
     attendanceLeaves: raw.map((r) => ({
       odooEmployeeId: r.employee_id?.[0],
       type: types.get(r.holiday_status_id?.[0]) ?? {
@@ -126,7 +131,7 @@ async function historicalTimeOff(range) {
       hours: Boolean(r.request_unit_hours),
       half: Boolean(r.request_unit_half),
       state: r.state,
-      durationHours: r.number_of_hours_display,
+      durationHours: Number(r.number_of_hours) || null,
       startsAt: r.date_from && r.date_from.replace(" ", "T") + "Z",
       endsAt: r.date_to && r.date_to.replace(" ", "T") + "Z",
     })),
@@ -149,13 +154,21 @@ function savedDay(d) {
     extraMinutes: p.extraMinutes,
     workedMinutes: p.workedMinutes,
     newHire: Boolean(p.newHire),
+    leaver: Boolean(p.leaver),
     basis: p.basis ?? null,
     first: d.first ?? null,
     last: d.last ?? null,
   };
 }
 
-async function attendanceEvidence(user, profile, range, timeOff, index, shift) {
+async function attendanceEvidence(
+  user,
+  profile,
+  range,
+  timeOff,
+  index,
+  { shift, attendanceExempt } = {},
+) {
   try {
     const resolver = odooResolver([profile], index);
     const odoo = resolver.odooFor(profile.employeeCode);
@@ -177,6 +190,8 @@ async function attendanceEvidence(user, profile, range, timeOff, index, shift) {
       profile,
       {
         ...data.employee,
+        // HR's own switch: permanent work from home, no fingerprint expected.
+        excluded: attendanceExempt || data.employee?.excluded,
         shift_start: data.employee?.shift_start ?? data.shift?.start,
         shift_end: data.employee?.shift_end ?? data.shift?.end,
       },
@@ -260,10 +275,20 @@ export function deriveRow(row) {
   const next = { ...row };
   for (const key of ATTENDANCE_FIELDS)
     if (!overrides[key]) next[key] = totals[key];
-  next.missingPunches = totals.missingPunches;
-  next.overtimeSuggestedMinutes = totals.overtimeSuggestedMinutes;
+  for (const key of [
+    "missingPunches",
+    "cycleShortMinutes",
+    "cycleExtraMinutes",
+    "restDaysWorked",
+    "restWorkSuggestedDays",
+  ])
+    next[key] = totals[key];
+  // Extra hours always settle missing ones; only entitled people are paid them.
+  next.overtimeSuggestedMinutes =
+    row.overtimeEligible === false ? 0 : totals.overtimeSuggestedMinutes;
   if (!overrides.overtimeMinutes)
-    next.overtimeMinutes = totals.overtimeSuggestedMinutes;
+    next.overtimeMinutes = next.overtimeSuggestedMinutes;
+  if (!overrides.restWorkDays) next.restWorkDays = totals.restWorkSuggestedDays;
   const open = days.some(
     (d) => OPEN_DAY_STATES.has(d.status) && !adjustments[d.date]?.waive,
   );
@@ -295,8 +320,10 @@ function buildRow(p, evidence, effective, range) {
     shortMinutes: 0,
     overtimeMinutes: 0,
     ...rowSettings(effective),
+    restWorkDays: 0,
     addition: 0,
     administrativeDeduction: 0,
+    advance: 0,
     issues,
     attendance: evidence,
     dayAdjustments: {},
@@ -331,7 +358,9 @@ function editedDay(day, adjustment, policy) {
   const basis = original.basis ?? {
     required: policy?.requiredMinutes ?? 480,
     permission: 0,
-    skipLateness: Boolean(original.newHire || policy?.exemptFromLateness),
+    skipLateness: Boolean(
+      original.newHire || original.leaver || policy?.exemptFromLateness,
+    ),
     half: false,
     rest: ["off", "rest_day_work"].includes(original.status),
   };
@@ -375,6 +404,7 @@ export function carryOver(previous, fresh, history = []) {
     overrides,
     addition: previous.addition ?? 0,
     administrativeDeduction: previous.administrativeDeduction ?? 0,
+    advance: previous.advance ?? 0,
     reason: previous.reason || fresh.reason,
     excluded: fresh.excluded || Boolean(previous.excluded),
     manual: Boolean(previous.manual),
@@ -409,12 +439,40 @@ async function freshRow(user, profile, range, sources, settings) {
     range,
     sources.timeOff,
     sources.index,
-    effective.shift,
+    effective,
   );
   return buildRow(profile, evidence, effective, range);
 }
 
-export async function createPayrollClosing(user, body) {
+/** Why a statement made without HR in front of it should wait, or null. */
+function notReady(rows, waitForSync) {
+  const included = rows.filter((r) => !r.excluded);
+  if (
+    included.some((r) =>
+      r.issues.some((i) =>
+        ["attendance_unavailable", "leave_unavailable"].includes(i),
+      ),
+    )
+  )
+    return "payroll_attendance_unavailable";
+  return waitForSync &&
+    included.some((r) =>
+      r.attendance.days.some((d) => d.status === "pending"),
+    )
+    ? "payroll_attendance_unsynced"
+    : null;
+}
+
+/**
+ * `automatic` is the 20th-of-the-month run (payrollAutoClose.js): it creates
+ * a first draft only, leaves the salary file marked unconfirmed, and refuses
+ * to save one built on missing attendance or leave.
+ */
+export async function createPayrollClosing(
+  user,
+  body,
+  { automatic = false, waitForSync = false } = {},
+) {
   rights(user, true);
   let range;
   try {
@@ -423,7 +481,10 @@ export async function createPayrollClosing(user, body) {
     throw new HRError("payroll_period_invalid");
   }
   if (range.to >= localDay()) throw new HRError("payroll_period_open");
-  if (body.sourceConfirmed !== true || body.policyConfirmed !== true)
+  if (
+    !automatic &&
+    (body.sourceConfirmed !== true || body.policyConfirmed !== true)
+  )
     throw new HRError("payroll_confirmation_required");
   const org = organizationOf(user),
     id = idFor(org, body.period);
@@ -450,7 +511,12 @@ export async function createPayrollClosing(user, body) {
     settingsDocument(org),
   ]);
   const profiles = [...state.profiles.values()].filter(
-    (p) => p.sources.payroll || (p.sources.master && p.status === "active"),
+    (p) =>
+      p.sources.payroll ||
+      (p.sources.master &&
+        (p.status === "active" ||
+          // Left inside the cycle: off the salary file already, still owed days.
+          (p.resignationDate > range.from && p.resignationDate <= range.to))),
   );
   const before = new Map(
     (previous?.rows ?? []).map((r) => [r.employeeCode, r]),
@@ -462,7 +528,10 @@ export async function createPayrollClosing(user, body) {
       while (cursor < profiles.length) {
         const pos = cursor++,
           p = profiles[pos];
-        const row = await freshRow(user, p, range, sources, settings);
+        let row = await freshRow(user, p, range, sources, settings);
+        // One slow answer from the fingerprint service is not a missing month.
+        if (row.issues.includes("attendance_unavailable"))
+          row = await freshRow(user, p, range, sources, settings);
         rows[pos] = carryOver(
           before.get(p.employeeCode),
           row,
@@ -471,6 +540,8 @@ export async function createPayrollClosing(user, body) {
       }
     }),
   );
+  const waiting = automatic ? notReady(rows, waitForSync) : null;
+  if (waiting) throw new HRError(waiting, 503);
   const snapshot = {
     id,
     organizationId: org,
@@ -486,8 +557,9 @@ export async function createPayrollClosing(user, body) {
       importedAt: source.importedAt,
       updatedAt: source.updatedAt,
     },
-    sourceConfirmed: true,
-    policyConfirmed: true,
+    sourceConfirmed: !automatic,
+    policyConfirmed: !automatic,
+    automatic,
     createdBy: previous?.createdBy ?? user.id,
     updatedBy: user.id,
     rows,
@@ -657,21 +729,27 @@ export async function updatePayrollClosing(user, id, body) {
   }
   const reset = Array.isArray(body.reset)
     ? body.reset.filter((k) =>
-        [...ATTENDANCE_FIELDS, "overtimeMinutes"].includes(k),
+        [...ATTENDANCE_FIELDS, "overtimeMinutes", "restWorkDays"].includes(k),
       )
     : [];
   if (!Object.keys(patch).length && !reset.length)
     throw new HRError("payroll_value_invalid");
   // A figure changes "by hand" when it moves away from what the row holds;
-  // overtime minutes only when they move away from the suggestion.
+  // overtime and rest-day work only when they move away from the suggestion.
+  const held = {
+    ...row,
+    advance: row.advance ?? 0,
+    overtimeMinutes: row.overtimeSuggestedMinutes,
+    restWorkDays: row.restWorkSuggestedDays,
+  };
   const changed = ROW_NUMBERS.filter(
     (key) =>
       Object.hasOwn(patch, key) &&
-      patch[key] !==
-        (key === "overtimeMinutes" ? row.overtimeSuggestedMinutes : row[key]),
+      patch[key] !== held[key],
   );
   const manual = changed.some(
-    (key) => !["medicalInsurance", "socialInsurance"].includes(key),
+    (key) =>
+      !["medicalInsurance", "socialInsurance", "advance"].includes(key),
   );
   if (manual && !patch.reason && !row.reason)
     throw new HRError("payroll_reason_required");
@@ -764,7 +842,9 @@ export async function applySettingsToDrafts(user, profile, settings, options) {
           raw,
           profile.employeeCode,
           (r) => {
-            const overrides = legacyOverrides(r, raw.history);
+            const overrides = { ...legacyOverrides(r, raw.history) };
+            // The switch HR just flipped wins over an amount typed earlier.
+            for (const key of options?.changed ?? []) delete overrides[key];
             const next = { ...r, overrides };
             for (const [key, value] of Object.entries(effective))
               if (!overrides[key]) next[key] = value;

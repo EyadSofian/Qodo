@@ -4,8 +4,10 @@
  * amounts, overtime cap). Kept in their own collection so a re-uploaded
  * employee or payroll workbook never wipes them.
  *
- * Defaults decided by HR on 2026-12-08: social insurance is on for people
- * with an insurance number in the uploaded insurance file; medical is off
+ * Defaults: social insurance is on for people the uploaded insurance file
+ * marks as insured ("مؤمن عليه" — a number alone is not enough, former
+ * subscribers keep theirs); overtime hours and the attendance exemption
+ * (permanent work from home) are off until HR switches them on; medical is off
  * until HR switches it on; amounts 367 (medical) and 297 (social); overtime
  * never above 1000 EGP a month for anyone.
  */
@@ -44,11 +46,14 @@ export function payrollDefaults(doc) {
   return { ...PAYROLL_DEFAULTS, ...(doc?.defaults ?? {}) };
 }
 
-const hasInsuranceNumber = (profile) =>
-  Boolean(
-    profile?.sources?.insurance &&
-      String(profile.insurance?.insuranceNumber ?? "").trim(),
+const isInsured = (profile) => {
+  if (!profile?.sources?.insurance) return false;
+  const { insuranceNumber, status, employeeShare } = profile.insurance ?? {};
+  return (
+    Boolean(String(insuranceNumber ?? "").trim()) &&
+    (/^\s*مؤمن/.test(String(status ?? "")) || Number(employeeShare) > 0)
   );
+};
 
 /** What payroll applies for one person: stored choices over the defaults. */
 export function effectivePayrollSettings(doc, profile) {
@@ -57,7 +62,7 @@ export function effectivePayrollSettings(doc, profile) {
   const socialEnabled =
     typeof own.social?.enabled === "boolean"
       ? own.social.enabled
-      : hasInsuranceNumber(profile);
+      : isInsured(profile);
   const medicalEnabled =
     typeof own.medical?.enabled === "boolean" ? own.medical.enabled : false;
   return {
@@ -72,11 +77,13 @@ export function effectivePayrollSettings(doc, profile) {
       source:
         typeof own.social?.enabled === "boolean"
           ? "hr"
-          : hasInsuranceNumber(profile)
+          : isInsured(profile)
             ? "insurance_file"
             : "default",
     },
     shift: own.shift ?? null,
+    overtimeEligible: own.overtimeEligible === true,
+    attendanceExempt: own.attendanceExempt === true,
     overtimeCap: defaults.overtimeCap,
     overtimeMultiplier: defaults.overtimeMultiplier,
   };
@@ -87,6 +94,7 @@ export function rowSettings(effective) {
   return {
     medicalInsurance: effective.medical.enabled ? effective.medical.amount : 0,
     socialInsurance: effective.social.enabled ? effective.social.amount : 0,
+    overtimeEligible: effective.overtimeEligible,
     overtimeCap: effective.overtimeCap,
     overtimeMultiplier: effective.overtimeMultiplier,
     shiftSource: effective.shift ? "payroll_settings" : "department",
@@ -206,15 +214,16 @@ export async function employeePayrollSettings(user, employeeCode) {
       shiftEnd: profile.shiftEnd || "",
       daysOff: profile.daysOff ?? [],
     },
-    insuranceNumber: hasInsuranceNumber(profile),
+    insuranceNumber: isInsured(profile),
     revision: doc.revision ?? 0,
     canManage: can(user, PERMISSIONS.HR_MANAGE),
   };
 }
 
 /**
- * Body: { revision, medical?, social?, shift? } — `null` clears HR's choice
- * (back to the default / the department plan).
+ * Body: { revision, medical?, social?, shift?, overtimeEligible?,
+ * attendanceExempt? } — `null` clears HR's choice (back to the default / the
+ * department plan).
  */
 export async function updateEmployeePayrollSettings(user, employeeCode, body) {
   rights(user, true);
@@ -239,6 +248,14 @@ export async function updateEmployeePayrollSettings(user, employeeCode, body) {
     else current.shift = value;
     touched = true;
   }
+  for (const key of ["overtimeEligible", "attendanceExempt"])
+    if (Object.hasOwn(body, key)) {
+      if (body[key] !== null && typeof body[key] !== "boolean")
+        throw new HRError("payroll_value_invalid");
+      if (body[key] === true) current[key] = true;
+      else delete current[key];
+      touched = true;
+    }
   if (!touched) throw new HRError("payroll_value_invalid");
   const employees = { ...(doc.employees ?? {}) };
   if (Object.keys(current).length)
@@ -259,10 +276,14 @@ export async function updateEmployeePayrollSettings(user, employeeCode, body) {
   });
   const shiftChanged =
     JSON.stringify(before.shift ?? null) !==
-    JSON.stringify(current.shift ?? null);
+      JSON.stringify(current.shift ?? null) ||
+    Boolean(before.attendanceExempt) !== Boolean(current.attendanceExempt);
   const { applySettingsToDrafts } = await import("./payrollClosing.js");
   const drafts = await applySettingsToDrafts(user, profile, saved, {
     recalculate: shiftChanged,
+    changed: ["medical", "social"]
+      .filter((key) => Object.hasOwn(body, key))
+      .map((key) => key + "Insurance"),
   });
   return {
     ...(await employeePayrollSettings(user, profile.employeeCode)),

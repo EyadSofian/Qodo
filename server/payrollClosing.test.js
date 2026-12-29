@@ -54,10 +54,12 @@ test("only basic salary, attendance and explicit adjustments affect payable amou
       shortHours: 0,
       overtime: 0,
       overtimeCapped: false,
+      restWork: 0,
       medical: 0,
       social: 0,
       addition: 100,
       administrative: 50,
+      advance: 0,
       net: 8225,
     },
   );
@@ -265,12 +267,91 @@ test("payroll recognizes recorded department variants while flagging conflicting
       "unknown_department",
     ),
   );
+  // Friday with a moving second day is a known pattern; no Friday is not.
+  const moving = policyFor("Sales Operation", {
+    department: "Sales Operation",
+    daysOff: ["Friday", "Rotational"],
+  });
+  assert.deepEqual(moving.issues, []);
+  assert.deepEqual(moving.restDays, [5]);
+  assert.equal(moving.floatingRest, true);
   assert(
     policyFor("Sales Operation", {
       department: "Sales Operation",
-      daysOff: ["Friday", "Rotational"],
+      daysOff: ["Rotational"],
     }).issues.includes("rest_days_required"),
   );
+  // Friday alone on a 9-hour shift is the six-day week.
+  const sixDays = policyFor("Adminstration", {
+    department: "Adminstration",
+    shiftStart: "11:00",
+    shiftEnd: "20:00",
+    daysOff: ["Friday"],
+  });
+  assert.equal(sixDays.requiredMinutes, 540);
+  assert.equal(sixDays.floatingRest, false);
+  assert.deepEqual(sixDays.restDays, [5]);
+  for (const department of [
+    "Odoo Developer Department",
+    "Full Stack Department",
+    "AI Department",
+  ])
+    assert.equal(
+      policyFor(department, {
+        department,
+        sector: "Development Sector",
+        shiftStart: "11:00",
+        shiftEnd: "19:00",
+      }).plan,
+      "fixed",
+    );
+});
+
+test("the moving rest day: Saturday, else the week's free day, else Saturday worked", () => {
+  const policy = policyFor("Sales", {
+    department: "Sales",
+    daysOff: ["Friday"],
+    shiftStart: "11:00",
+    shiftEnd: "19:00",
+    hiringDate: "2020-01-01",
+  });
+  const run = (from, count, off, leaves = []) =>
+    evaluateAttendance({
+      days: Array.from({ length: count }, (_, i) => {
+        const date = new Date(Date.parse(from + "T12:00Z") + i * 86400000)
+          .toISOString()
+          .slice(0, 10);
+        const punches = off.includes(date)
+          ? []
+          : [{ at: "11:00" }, { at: "19:00" }];
+        return { date, type: "work", status: punches.length ? "ontime" : "absent", punches };
+      }),
+      policy,
+      timeOff: { leaves },
+      odooId: 1,
+      range: {
+        today: "2027-01-01",
+        to: "2026-12-19",
+        syncedThrough: "2027-01-01T12:00",
+      },
+    }).days.map((d) => d.policy.state);
+  // Saturday 2026-11-21 → Thursday 2026-11-26.
+  assert.deepEqual(run("2026-11-21", 6, ["2026-11-21"]).slice(0, 2), ["off", "compliant"]);
+  // Worked Saturday, rested Tuesday: no absence, no extra day.
+  assert.deepEqual(run("2026-11-21", 6, ["2026-11-24"]), [
+    "compliant", "compliant", "compliant", "off", "compliant", "compliant",
+  ]);
+  // A second free day is an absence.
+  assert.deepEqual(run("2026-11-21", 6, ["2026-11-24", "2026-11-25"]).slice(3, 5), ["off", "absent"]);
+  // Six days worked: Saturday was the rest day.
+  assert.equal(run("2026-11-21", 6, [])[0], "rest_day_work");
+  // Working from home on Saturday moves the rest too.
+  const wfh = { odooEmployeeId: 1, state: "validate", type: { name: "WFH", away: true }, from: "2026-11-21", to: "2026-11-21", days: 1 };
+  assert.deepEqual(run("2026-11-21", 6, ["2026-11-21", "2026-11-24"], [wfh]).slice(0, 4), [
+    "remote", "compliant", "compliant", "off",
+  ]);
+  // The week's Saturday is not in the days read: HR decides.
+  assert.equal(run("2026-11-22", 5, ["2026-11-24"])[2], "review");
 });
 
 test("HR rules: punch half day after the first, short minutes, overtime ×1.5 up to 1000, insurance", () => {
@@ -330,11 +411,15 @@ test("day totals: first forgotten punch free, new starters exempt, waived days, 
   const totals = attendanceTotals(days);
   assert.equal(totals.missingPunches, 3);
   assert.equal(totals.missingPunchDays, 1);
-  assert.equal(totals.shortMinutes, 45 + 30);
+  // 45 + 30 missing, 50 + 20 extra: only the balance is deducted.
+  assert.equal(totals.cycleShortMinutes, 75);
+  assert.equal(totals.cycleExtraMinutes, 70);
+  assert.equal(totals.shortMinutes, 5);
+  assert.equal(totals.overtimeSuggestedMinutes, 0);
+  assert.equal(totals.restDaysWorked, 1);
+  assert.equal(totals.payableDays, 30);
   assert.equal(totals.latePenaltyDays, 0.5);
   assert.equal(totals.absenceDays, 1);
-  // 50 + 245 = 295 (20 is under the daily minimum) → 270 in half hours.
-  assert.equal(totals.overtimeSuggestedMinutes, 270);
   const waived = attendanceTotals(days, {
     "2026-11-09": { waive: true, reason: "مأمورية" },
     "2026-11-02": { waive: true, reason: "عطل جهاز" },
@@ -345,6 +430,87 @@ test("day totals: first forgotten punch free, new starters exempt, waived days, 
   assert.equal(starter.missingPunchDays, 0);
   assert.equal(starter.shortMinutes, 0);
   assert.equal(starter.absenceDays, 1);
+  const leaver = attendanceTotals(days.map((d) => ({ ...d, leaver: true })));
+  assert.equal(leaver.shortMinutes + leaver.missingPunchDays, 0);
+});
+
+test("December 2026 rules: rest days at the daily rate, advances, and days outside service", () => {
+  const paid = closingAmounts(
+    row({
+      absenceDays: 0,
+      latePenaltyDays: 0,
+      addition: 0,
+      administrativeDeduction: 0,
+      restWorkDays: 4,
+      overtimeMinutes: 3000,
+      overtimeApproved: true,
+      advance: 500,
+    }),
+  );
+  // The cap is on overtime hours only.
+  assert.equal(paid.overtime, 1000);
+  assert.equal(paid.restWork, 1200);
+  assert.equal(paid.net, 9000 + 1000 + 1200 - 500);
+  assert.equal(closingAmounts(row({ restWorkDays: 4 })).restWork, 0);
+  const five = attendanceTotals(
+    [1, 2, 3, 4, 5].map((n) => ({ date: "2026-11-0" + n, status: "rest_day_work", workedMinutes: 480 })),
+  );
+  assert.equal(five.restDaysWorked, 5);
+  assert.equal(five.restWorkSuggestedDays, 4);
+  const joined = attendanceTotals([
+    ...Array.from({ length: 11 }, (_, i) => ({ date: "a" + i, status: "out_of_scope", reason: "before_hire" })),
+    { date: "b", status: "out_of_scope", reason: "exempt" },
+  ]);
+  assert.equal(joined.payableDays, 19);
+  const base = {
+    employeeCode: "7",
+    issues: [],
+    attendance: { days: [{ date: "2026-11-02", status: "compliant", extraMinutes: 120 }] },
+  };
+  assert.equal(deriveRow({ ...base, overtimeEligible: false }).overtimeSuggestedMinutes, 0);
+  assert.equal(deriveRow({ ...base, overtimeEligible: true }).overtimeSuggestedMinutes, 120);
+});
+
+test("the statement of a finished cycle is created once, by itself, from the 20th", async () => {
+  const { createPayrollAutoClose, dueClosing } = await import("./hr/payrollAutoClose.js");
+  assert.equal(dueClosing({ day: "2026-12-19", hour: 23 }), null);
+  assert.equal(dueClosing({ day: "2026-12-20", hour: 4 }), null);
+  assert.deepEqual(dueClosing({ day: "2026-12-20", hour: 5 }), { period: "2026-12", waitForSync: true });
+  assert.equal(dueClosing({ day: "2026-12-29", hour: 9 }).waitForSync, false);
+  const closings = [];
+  const told = [];
+  let fail = true;
+  const run = createPayrollAutoClose({
+    log: { warn() {} },
+    deps: {
+      configured: () => true,
+      state: async () => ({ bySource: { payroll: { fileName: "p.xlsx", importedAt: "x" } } }),
+      find: async (collection, match) =>
+        (collection === "users"
+          ? [
+              { id: "hr", role: "member", status: "active", permissions: ["hr.payroll", "hr.manage"], organizationId: "engosoft" },
+              { id: "sales", role: "member", status: "active", permissions: [], organizationId: "engosoft" },
+            ]
+          : closings
+        ).filter(match),
+      create: async (user, body, options) => {
+        assert.equal(options.automatic, true);
+        if (fail) throw Object.assign(new Error(), { code: "payroll_attendance_unsynced" });
+        const doc = { organizationId: user.organizationId, period: body.period, employees: 1, range: { from: "a", to: "b" } };
+        closings.push(doc);
+        return doc;
+      },
+      notify: async (id) => told.push(id),
+    },
+  });
+  const clock = { day: "2026-12-20", hour: 6 };
+  assert.equal(await run(clock, 0), null);
+  fail = false;
+  assert.equal(await run(clock, 60_000), null); // waits before trying again
+  assert.equal((await run(clock, 31 * 60_000)).period, "2026-12");
+  assert.deepEqual(told, ["hr"]);
+  assert.equal(await run(clock, 99 * 60_000), null);
+  assert.equal(closings.length, 1);
 });
 
 test("rest-day work is offered as overtime, and HR's shift replaces the department plan", () => {
@@ -508,8 +674,16 @@ test("insurance defaults: social for people in the insurance file, medical only 
   const insured = {
     employeeCode: "1",
     sources: { insurance: true },
-    insurance: { insuranceNumber: "123" },
+    insurance: { insuranceNumber: "123", status: "مؤمن علية" },
   };
+  // A former subscriber keeps the number, not the subscription.
+  assert.equal(
+    effectivePayrollSettings(
+      { defaults: {}, employees: {} },
+      { ...insured, insurance: { insuranceNumber: "123", status: "" } },
+    ).social.enabled,
+    false,
+  );
   const uninsured = { employeeCode: "2", sources: { insurance: false } };
   const empty = { defaults: {}, employees: {} };
   assert.equal(effectivePayrollSettings(empty, insured).social.enabled, true);
