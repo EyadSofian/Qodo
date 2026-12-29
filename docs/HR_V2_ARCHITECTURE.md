@@ -559,27 +559,45 @@ the policy version. Neither total salary nor KPI entitlement contributes to pay.
 A November closing covers 20 October through 19 November, with a 30-day divisor;
 an hour is base ÷ 30 ÷ 8.
 
-HR's rules (decided 2026-12-08, policy `hr-rules-2026-12-v1`, money in
+The draft creates itself (`server/hr/payrollAutoClose.js`, run by the
+scheduler): the cycle ends on the 19th and from the 20th at 05:00 Cairo the
+finished cycle is calculated once, after the fingerprint sync has caught up (it
+stops waiting on the 21st). It never touches a draft that already exists, never
+approves anything, and tells the people who hold `hr.payroll` and `hr.manage`.
+
+HR's rules (decided 2026-12-08, corrected against HR's own December 2026
+payroll, policy `hr-rules-2026-12-v2`, money in
 `shared/payrollClosing.js`, day judgment in `server/hr/payrollAttendancePolicy.js`):
 
 - Absence: one day each. Lateness: 15-minute grace, 16–30 minutes a quarter
   day, 31+ half a day.
 - Forgotten punch (one punch, or two within 15 minutes): the first in the cycle
   is free, every other one is half a day.
-- Short hours: minutes short of the required time (8 hours, or the length of
-  HR's own shift for the person), by the minute at the hour rate. On a late day only the minutes beyond the lateness count (the band
-  already prices the lateness).
-- New starters (hired on or after the cycle's 20th): no lateness, punch or
-  short-hours deduction in that cycle. Absence still counts.
-- Overtime: daily time past the shift when 30 minutes or more, plus every
-  worked minute on a rest day (`rest_day_work`), summed and rounded down to
-  half hours. It is only a suggestion: it enters the net only after HR approves
-  it on the row (`overtimeApproved`, optionally changing the hours with a
-  reason), at 1.5× the hour rate, never above the monthly cap (1000 EGP, for
-  everyone). Pending suggestions are counted but do not block approval.
+- Hours: missing and extra minutes are netted over the whole cycle. Only the
+  balance counts: short, it is deducted by the minute at the hour rate; extra, it
+  is suggested as overtime. On a late day only the minutes beyond the lateness
+  count as missing (the band already prices the lateness). Permissions are
+  accepted in half-hour steps.
+- Payable days: 30, less the days before the hire date and the days from the
+  leaving date on. People who start or leave inside the cycle carry no lateness,
+  punch or short-hours deduction in it. Absence still counts.
+- Overtime hours: only for people marked entitled in their payroll settings
+  (`overtimeEligible`), at 1.5× the hour rate, never above the monthly cap (1000
+  EGP, for everyone).
+- Worked rest days: one plain day's pay each, outside the overtime cap, at most
+  4 suggested per cycle (`REST_WORK_MAX_DAYS`, read off the December payroll and
+  not confirmed by HR as a rule).
+- Both are only suggestions: they enter the net after HR approves them on the
+  row (`overtimeApproved`, optionally changing the figures with a reason).
+  Pending suggestions are counted but do not block approval.
+- Friday plus a rotating rest day: the second day moves week by week (Saturday,
+  else the first free day, else a worked Saturday is rest-day work).
+- Advances have their own line. People marked exempt from the fingerprint
+  (`attendanceExempt`) have no absence, lateness or hours deduction.
 - Insurance: medical (default 367) and social (default 297) are deductions per
-  person. Social is on for people with an insurance number in the uploaded
-  insurance file, medical is off, until HR decides otherwise.
+  person. Social is on for people the uploaded insurance file marks as currently
+  insured, medical is off, until HR decides otherwise. The medical tick in the
+  closing table saves the person's own setting, so it carries to later months.
 
 Fixed-shift departments take the shift recorded in the employee file when it
 is an 8-hour day shift starting between 06:00 and 16:00 (09:00, 12:00 and 14:00
@@ -589,7 +607,8 @@ other-length shift stays "needs review" until HR sets the person's own shift.
 Per-person payroll settings live in `payrollSettings` (one document per
 organization, revisioned): own shift (start, end, rest days — replaces the
 department plan, so lateness counts from that start and the shift length is the
-required time), medical and social (on/off/amount), and the company defaults
+required time), overtime entitlement, fingerprint exemption, medical and social
+(on/off/amount), and the company defaults
 (insurance amounts, overtime cap). They survive workbook re-uploads. Routes:
 `GET/PUT /api/hr/payroll/settings`, `GET/PUT
 /api/hr/payroll/settings/employees/:code` (read `hr.payroll`, change

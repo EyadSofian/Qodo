@@ -42,6 +42,7 @@ import { remindDueSoon } from "./management.js";
 import { remindUpcomingEvents } from "./calendar.js";
 import { generateHROperations } from "./hrOperations.js";
 import { runRecruitmentClock } from "./hr/recruitment/clock.js";
+import { createPayrollAutoClose } from "./hr/payrollAutoClose.js";
 import { syncOdooJobsEverywhere } from "./hr/recruitment/odooSync.js";
 import {
   buildInsightsBriefNotifications,
@@ -626,9 +627,14 @@ export function startScheduler() {
   let lastInsightsCheck = 0;
   let lastRecruitmentClock = 0;
 
+  const autoClosePayroll = createPayrollAutoClose();
   const tick = async () => {
     try {
       const { day, hour, minute } = localParts();
+
+      // The finished 20→19 payroll cycle gets its draft statement by itself.
+      // Not awaited: reading everyone's attendance takes longer than a tick.
+      void autoClosePayroll({ day, hour });
 
       if (
         hour === DIGEST_HOUR &&

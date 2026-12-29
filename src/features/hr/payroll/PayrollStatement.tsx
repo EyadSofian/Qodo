@@ -35,6 +35,14 @@ export function PayrollStatement({
   const missingPunches = row.missingPunches ?? 0;
   const overtimeMinutes = row.overtimeMinutes ?? 0;
   const suggested = row.overtimeSuggestedMinutes ?? 0;
+  const cycleShort = row.cycleShortMinutes ?? row.shortMinutes ?? 0;
+  const cycleExtra = row.cycleExtraMinutes ?? 0;
+  const restDays = row.restWorkDays ?? 0;
+  const restSuggested = row.restWorkSuggestedDays ?? 0;
+  const balance = t(
+    `نقص ${n(cycleShort)} دقيقة وزيادة ${n(cycleExtra)} دقيقة في الدورة. `,
+    `${n(cycleShort)} minutes short and ${n(cycleExtra)} extra over the cycle. `,
+  );
   const cap = row.overtimeCap ?? 1000;
   const formula = (days: number, result: number | null) =>
     known
@@ -93,7 +101,7 @@ export function PayrollStatement({
       formula:
         (row.shortMinutes ?? 0) === 0
           ? t("الساعات مكتملة.", "Hours complete.")
-          : `${t(`${n(row.shortMinutes ?? 0)} دقيقة ناقصة: `, `${n(row.shortMinutes ?? 0)} minutes short: `)}${minutesFormula(row.shortMinutes ?? 0, row.amounts.shortHours ?? 0)}`,
+          : `${cycleExtra > 0 ? balance : ""}${t(`الصافي ${n(row.shortMinutes ?? 0)} دقيقة ناقصة: `, `Balance ${n(row.shortMinutes ?? 0)} minutes short: `)}${minutesFormula(row.shortMinutes ?? 0, row.amounts.shortHours ?? 0)}`,
       sign: "−",
     },
     {
@@ -113,6 +121,20 @@ export function PayrollStatement({
                 `${n(suggested / 60)} h suggested — waiting for HR approval; not in the net until approved.`,
               )
           : t("لا يوجد إضافي.", "No overtime."),
+      sign: "+",
+    },
+    {
+      always: restSuggested > 0,
+      label: t("شغل أيام الراحة", "Work on rest days"),
+      value: row.amounts.restWork ?? 0,
+      formula: row.overtimeApproved
+        ? `${formula(restDays, row.amounts.restWork ?? 0)}${(row.restDaysWorked ?? 0) > restSuggested ? t(` — اشتغل ${n(row.restDaysWorked ?? 0)} أيام والمقترح بحد أقصى ${n(restSuggested)}`, ` — worked ${n(row.restDaysWorked ?? 0)}; at most ${n(restSuggested)} suggested`) : ""}`
+        : row.overtimeApproved === false
+          ? t(`${n(restSuggested)} يوم — مرفوض.`, `${n(restSuggested)} days — rejected.`)
+          : t(
+              `${n(restSuggested)} يوم بقيمة اليوم العادي — بانتظار موافقة HR، ولا يدخل الصافي قبلها.`,
+              `${n(restSuggested)} days at the daily rate — waiting for HR approval; not in the net until approved.`,
+            ),
       sign: "+",
     },
     {
@@ -158,6 +180,12 @@ export function PayrollStatement({
               "خصم يدوي موثق بسبب المراجعة أدناه.",
               "Manual deduction documented in the review note below.",
             ),
+      sign: "−",
+    },
+    {
+      label: t("السلف", "Advances"),
+      value: row.amounts.advance ?? 0,
+      formula: t("سلفة مسجلة على الشهر.", "Advance recorded for this month."),
       sign: "−",
     },
   ];
@@ -272,18 +300,19 @@ export function PayrollStatement({
               <div className="bg-neutral-50 p-4">
                 <p className="text-xs text-ink-muted">
                   {t(
-                    "الاستحقاق + الإضافي + الزيادات − الغياب − التأخير − البصمة − نقص الساعات − التأمينات − الخصم الإداري",
-                    "Entitlement + overtime + additions − absence − lateness − punches − short hours − insurance − administrative",
+                    "الاستحقاق + الإضافي وأيام الراحة + الزيادات − الغياب − التأخير − البصمة − نقص الساعات − التأمينات − الخصم الإداري والسلف",
+                    "Entitlement + overtime and rest days + additions − absence − lateness − punches − short hours − insurance − administrative and advances",
                   )}
                 </p>
                 <p dir="ltr" className="mt-2 text-sm font-bold tabular-nums">
-                  {cash(row.amounts.gross)} + {cash(row.amounts.overtime ?? 0)} +{" "}
+                  {cash(row.amounts.gross)} +{" "}
+                  {cash((row.amounts.overtime ?? 0) + (row.amounts.restWork ?? 0))} +{" "}
                   {cash(row.amounts.addition)} − {cash(row.amounts.absence)} −{" "}
                   {cash(row.amounts.lateness)} −{" "}
                   {cash(row.amounts.missingPunch ?? 0)} −{" "}
                   {cash(row.amounts.shortHours ?? 0)} −{" "}
                   {cash((row.amounts.medical ?? 0) + (row.amounts.social ?? 0))}{" "}
-                  − {cash(row.amounts.administrative)} ={" "}
+                  − {cash(row.amounts.administrative + (row.amounts.advance ?? 0))} ={" "}
                   {cash(row.amounts.net)}
                 </p>
               </div>
