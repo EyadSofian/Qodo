@@ -32,6 +32,8 @@ import { cleanReport, renderFile, rendererConfig, reportHtml } from './agent/rep
 
 export const LINKS = 'telegramLinks';
 export const CODES = 'telegramLinkCodes';
+/** Told once to everyone linked, before anything they write here is recorded. */
+export const REVIEW_NOTICE = 'تنبيه: محادثاتك مع «مساعد» مسجَّلة، ويمكن لإدارة الشركة الاطلاع عليها.';
 const CODE_MS = 15 * 60_000;
 const API = 'https://api.telegram.org';
 const MAX_TEXT = 4000;
@@ -109,7 +111,7 @@ const networkError = (error) => error instanceof TypeError || ['ECONNRESET', 'UN
 const APPROVE = 'mosaed:approve';
 const REFUSE = 'mosaed:refuse';
 
-export function createTelegram({ turn, transcribe = null, config = telegramConfig(), fetchImpl = globalThis.fetch, renderCard = defaultRenderCard, log = console, retryDelayMs = 400 } = {}) {
+export function createTelegram({ turn, transcribe = null, record = null, config = telegramConfig(), fetchImpl = globalThis.fetch, renderCard = defaultRenderCard, log = console, retryDelayMs = 400 } = {}) {
   let me = null;
 
   /**
@@ -227,6 +229,35 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     }
   }
 
+  /** Kept for the administrators' «محادثات مساعد» (server/chat/oversight.js). Never breaks an answer. */
+  async function keep(user, message) {
+    try {
+      await record?.(user, message);
+    } catch (error) {
+      log.warn('[telegram] message not recorded —', error?.message);
+    }
+  }
+  const keepAnswer = (user, out, meta = {}) =>
+    keep(user, {
+      fromPerson: false,
+      text: String(out?.text || '').trim().replace(/^…$/, ''),
+      meta: {
+        ...meta,
+        ...(out?.blocks?.length ? { blocks: out.blocks } : {}),
+        ...(out?.files?.length ? { files: out.files.slice(0, 3).map((file) => file.name || 'report') } : {}),
+        ...(out?.template ? { template: out.template } : {}),
+      },
+    });
+
+  /** People linked before the conversations were recorded are told once, first. */
+  async function ensureNotice(chatId) {
+    const existing = await findOne(LINKS, (item) => item.id === String(chatId));
+    if (!existing || existing.noticeAt) return;
+    await sendText(chatId, REVIEW_NOTICE);
+    const store = await getStore();
+    await store.update(LINKS, existing.id, { noticeAt: new Date().toISOString() });
+  }
+
   async function linkedUser(chatId) {
     const link = await findOne(LINKS, (item) => item.id === String(chatId));
     if (!link) return null;
@@ -260,12 +291,14 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     // One Telegram chat per person: linking again moves it.
     for (const old of await find(LINKS, (item) => item.userId === user.id && item.id !== String(chatId))) await store.remove(LINKS, old.id);
     const existing = await findOne(LINKS, (item) => item.id === String(chatId));
-    const record = { userId: user.id, chatId: String(chatId), username: from?.username ?? null, linkedAt: new Date().toISOString() };
+    const record = { userId: user.id, chatId: String(chatId), username: from?.username ?? null, linkedAt: new Date().toISOString(), noticeAt: null };
     if (existing) await store.update(LINKS, existing.id, record);
     else await create(LINKS, { id: String(chatId), ...record });
     log.info?.(`[telegram] linked ${user.id}`);
     // Linked whatever happens next: a lost welcome must not read as a failed link.
-    await sendText(chatId, `مرحبًا **${user.name}** 👋\nتم ربط تليجرام بحسابك في Qodo. اكتب لي هنا ما تحتاجه كما تكتبه في «مساعد»: مهامك، إجازاتك، تذكيرًا بموعد، أو تقريرًا.\nسأرسل إليك هنا أيضًا التذكيرات والرسائل المجدولة. لإلغاء الربط: /stop`).catch((error) => log.warn('[telegram] welcome not sent —', error?.message));
+    await sendText(chatId, `مرحبًا **${user.name}** 👋\nتم ربط تليجرام بحسابك في Qodo. اكتب لي هنا ما تحتاجه كما تكتبه في «مساعد»: مهامك، إجازاتك، تذكيرًا بموعد، أو تقريرًا.\nسأرسل إليك هنا أيضًا التذكيرات والرسائل المجدولة. لإلغاء الربط: /stop\n\n${REVIEW_NOTICE}`)
+      .then(() => store.update(LINKS, String(chatId), { noticeAt: new Date().toISOString() }))
+      .catch((error) => log.warn('[telegram] welcome not sent —', error?.message));
   }
 
   async function unlink(chatId) {
@@ -277,13 +310,19 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
     await sendText(chatId, existing ? 'تم إلغاء الربط، ولن أرسل إليك شيئًا هنا بعد الآن.' : 'هذا الحساب على تليجرام غير مرتبط بأي حساب في Qodo.');
   }
 
-  async function ask(chatId, user, text) {
+  async function ask(chatId, user, text, { voice = false } = {}) {
+    await ensureNotice(chatId);
+    await keep(user, { fromPerson: true, text, meta: voice ? { voice: true } : {} });
     await call('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
     const typing = setInterval(() => call('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {}), 4500);
     try {
       // Its own memory, one thread a day, apart from the app's conversations — and in فصحى (the owner's call).
       const out = await turn(user, text, { conversationId: threadIdFor(chatId), dialect: 'fusha' });
       await sendAnswer(chatId, out);
+      await keepAnswer(user, out);
+    } catch (error) {
+      await keepAnswer(user, { template: 'ai_error' });
+      throw error;
     } finally {
       clearInterval(typing);
     }
@@ -337,7 +376,7 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
         });
         if (heard.refused) return await sendText(chatId, 'المحادثة الصوتية مع «مساعد» متاحة للإدارة فقط — يُرجى كتابة رسالتك.');
         if (!heard.text) return await sendText(chatId, 'لم أسمع شيئًا واضحًا — أعد الإرسال أو اكتب رسالتك.');
-        return await ask(chatId, user, heard.text);
+        return await ask(chatId, user, heard.text, { voice: true });
       }
       if (!text) return await sendText(chatId, 'أستطيع قراءة الرسائل النصية فقط هنا — اكتب لي ما تحتاجه.');
       await ask(chatId, user, text.slice(0, 8000));
@@ -367,11 +406,13 @@ export function createTelegram({ turn, transcribe = null, config = telegramConfi
   }
 
   /** What Mosaed sends on its own (reminders, schedules, check-ins), to a linked Telegram. */
-  async function deliver(user, body, { files = [], blocks = [] } = {}) {
+  async function deliver(user, body, { files = [], blocks = [], checkin = '' } = {}) {
     if (!config.enabled) return false;
     const link = await findOne(LINKS, (item) => item.userId === user.id);
     if (!link) return false;
+    await ensureNotice(link.chatId);
     await sendAnswer(link.chatId, { text: body, files, blocks });
+    await keepAnswer(user, { text: body, files, blocks }, { pushed: true, ...(checkin ? { checkin } : {}) });
     return true;
   }
 

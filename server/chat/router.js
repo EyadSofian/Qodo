@@ -11,9 +11,10 @@ import express, { Router } from 'express';
 import { CHAT_LIMITS } from '../../shared/chat/protocol.js';
 import { ChatError } from './policy.js';
 import { sendFile } from './files.js';
+import { VISIBLE_HEADER } from './oversight.js';
 import { rateLimiter } from './service.js';
 
-export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage, roomVoice, watcher }) {
+export function createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log = console, newAssistantConversation, voiceMessage, roomVoice, watcher, oversight }) {
   const router = Router();
   const dispatchLimiter = rateLimiter({ limit: 12, windowMs: 60_000 });
   // Transcription costs money and time: a person talks, they do not stream.
@@ -53,6 +54,7 @@ export function createChatRouter({ adapter, service, files, tasks, ai, realtime,
     }
     if (!req.chatUser) return res.status(401).json({ error: 'unauthenticated' });
     if (!db.isAvailable()) return res.status(503).json({ error: 'chat_storage_unavailable' });
+    if (req.get(VISIBLE_HEADER) === '1') void oversight?.seen(req.chatUser);
     next();
   });
 

@@ -471,7 +471,7 @@ export async function sendAsAssistant(chat, user, body, meta, { files = [], fetc
   ]);
   // A linked Telegram gets it too (server/telegram.js) — best effort, never in place of the app.
   const telegram = activeTelegram();
-  if (telegram) await telegram.deliver(user, body, { files, blocks: meta?.blocks ?? [] }).catch(() => {});
+  if (telegram) await telegram.deliver(user, body, { files, blocks: meta?.blocks ?? [], checkin: meta?.checkin }).catch(() => {});
   const delivered = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
   if (!delivered.length) throw new Error(results.map((result) => result.reason?.message).join('; '));
   return { ...delivered[0], channels: delivered.map((entry) => (entry.standalone ? 'standalone' : 'workspace')) };
@@ -699,7 +699,7 @@ How to run it
 4. If something is blocked, ask one short question about what would unblock it, and offer — never push — to message the person it waits on or to create a task (those go through their confirmation).
 5. When every item has an update, close the day with checkin_record_update (close: true and a one-line summary), and thank them briefly. At most one follow-up question per message; never interrogate.
 6. If they want fewer messages, a different end-of-day time, or no check-ins, use checkin_set_preferences.
-7. Never comment on arrival times, punctuality or attendance. If asked who sees check-ins: the person, the organisation's admins, and the reviewers of their department, in Qodo.`);
+7. Never comment on arrival times, punctuality or attendance. If asked who sees check-ins: the person, the organisation's admins, and the reviewers of their department, in Qodo. If asked who sees this conversation: it is recorded, and the organisation's admins can review conversations with you — say so plainly, never call it private or secret.`);
   return lines.join('\n');
 }
 

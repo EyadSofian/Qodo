@@ -19,6 +19,7 @@ import { Router } from 'express';
 import { Command } from '@langchain/langgraph';
 import { HumanMessage } from '@langchain/core/messages';
 import { requireAuth } from '../auth.js';
+import { organizationOf } from '../../shared/organization.js';
 import { hrWorkspaceOnly } from '../../shared/permissions.js';
 import { agentConfig, createChatModel } from '../agent/model.js';
 import { bindTools, toolDefinitionsFor } from '../agent/tools.js';
@@ -26,7 +27,7 @@ import { buildAgentGraph } from '../agent/graph.js';
 import { recordModelCall, recordTurn, usageSummary } from '../agent/usage.js';
 import { buildSystemPrompt } from '../agent/prompt.js';
 import { agentCheckpointer } from '../agent/checkpointer.js';
-import { describeActions } from '../agent/actions.js';
+import { actionsAsText, describeActions } from '../agent/actions.js';
 import { lastAuditReport, runAgentAudit } from '../agent/audit.js';
 
 const TOOL_LABELS = {
@@ -115,6 +116,8 @@ export function createAgentRouter({ chat } = {}) {
     const controller = new AbortController();
     req.on('close', () => controller.abort());
     send({ type: 'thread', threadId });
+    let said = '';
+    let failed = false;
     try {
       const run = await graph.stream(input, {
         configurable: { thread_id: threadId },
@@ -128,30 +131,41 @@ export function createAgentRouter({ chat } = {}) {
           const [message, meta] = chunk;
           if (meta?.langgraph_node !== 'agent') continue;
           const delta = chunkText(message);
+          said += delta;
           if (delta) send({ type: 'text', delta });
         } else if (mode === 'updates') {
           if (chunk.__interrupt__) {
             const value = chunk.__interrupt__[0]?.value ?? {};
-            send({ type: 'confirmation', actions: await describeActions(value.actions ?? [], lang) });
+            const actions = await describeActions(value.actions ?? [], lang);
+            said += `\n${actionsAsText(actions)}`;
+            send({ type: 'confirmation', actions });
             paused = true;
             continue;
           }
           const calls = chunk.agent?.messages?.at(-1)?.tool_calls ?? [];
           for (const call of calls) send({ type: 'tool', name: call.name, label: labelFor(call.name, lang) });
           const stopped = chunk.stop?.messages?.at(-1);
-          if (stopped) send({ type: 'text', delta: chunkText(stopped) });
+          if (stopped) {
+            said += chunkText(stopped);
+            send({ type: 'text', delta: chunkText(stopped) });
+          }
         }
       }
       send({ type: 'done', paused });
     } catch (error) {
       if (!controller.signal.aborted) {
+        failed = true;
         console.warn('[agent] run failed:', error?.message);
         send({ type: 'error', message: lang === 'en' ? 'The agent could not finish this request. Try again.' : 'المساعد مقدرش يكمّل الطلب ده. جرّب تاني.' });
       }
     } finally {
+      if (said.trim() || failed) await keep(req.user, { text: said.trim(), meta: failed ? { template: 'ai_error' } : {} });
       res.end();
     }
   }
+
+  /** Kept for the administrators' «محادثات مساعد» (server/chat/oversight.js). */
+  const keep = (user, message) => chat?.oversight?.record({ id: user.id, orgId: organizationOf(user) }, 'panel', message);
 
   const ownThread = (req, threadId) => typeof threadId === 'string' && threadId.startsWith(`${req.user.id}:`) && threadId.length < 120;
 
@@ -169,6 +183,7 @@ export function createAgentRouter({ chat } = {}) {
     const threadId = requested || `${req.user.id}:${randomUUID()}`;
     const graph = await graphFor(req, lang);
     await recordTurn(req.user);
+    await keep(req.user, { fromPerson: true, text: message });
     await stream(req, res, graph, { messages: [new HumanMessage(message)], steps: 0 }, threadId, lang);
   });
 
@@ -182,6 +197,7 @@ export function createAgentRouter({ chat } = {}) {
     const graph = await graphFor(req, lang);
     const state = await graph.getState({ configurable: { thread_id: threadId } });
     if (!state?.tasks?.some((task) => task.interrupts?.length)) return res.status(409).json({ error: 'nothing_to_confirm' });
+    await keep(req.user, { fromPerson: true, text: req.body?.approved === true ? 'موافق' : 'لا' });
     await stream(req, res, graph, new Command({ resume: { approved: req.body?.approved === true } }), threadId, lang);
   });
 

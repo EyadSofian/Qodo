@@ -33,11 +33,14 @@ export function onUnauthorized(listener: Listener) {
   };
 }
 
+/** Told to the server so it counts a day someone had Qodo on screen, not a forgotten background tab (server/presence.js). */
+const visible = (): Record<string, string> => (document.visibilityState === 'visible' ? { 'X-Qodo-Visible': '1' } : {});
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: { ...visible(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 

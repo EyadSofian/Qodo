@@ -14,6 +14,7 @@ import { can, isActiveUser, publicUser } from '../shared/permissions.js';
 import { organizationOf } from '../shared/organization.js';
 import { adoptLegacySession, getSession, isLive, openSession, pruneSessions, revokeSession, touchSession } from './sessions.js';
 import { internalUserId } from './internalCaller.js';
+import { notePresence } from './presence.js';
 
 const SESSION_COOKIE = 'engosoft_session';
 const SSO_TTL = '5m';
@@ -208,6 +209,7 @@ export async function attachUser(req, res, next) {
       req.sessionId = session.id;
     }
     req.user = user;
+    notePresence(req, user);
   } catch {
     /* expired or tampered — treated as signed out */
   }

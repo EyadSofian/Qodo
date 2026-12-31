@@ -65,6 +65,8 @@ if (agentLink.config.enabled) {
   // Mosaed in the background of the chats here (@مساعد, group work, «on leave today»).
   if (process.env.CHAT_WATCH !== 'off') chat.setWatch(agentLink.watchHost);
   app.post('/api/chat/bridge/assistant', ...agentLink.deliveryRoute);
+  // «محادثات مساعد» in Qodo reads this app's conversations with Mosaed here.
+  app.post('/api/chat/bridge/oversight', ...agentLink.oversightRoute);
 }
 console.log(`[chat] Qodo agent link ${agentLink.config.enabled ? `on → ${agentLink.config.hub}` : 'off (needs CHAT_SSO_HUB_ORIGIN and CHAT_SSO_SECRET)'}`);
 // The app's own tabs (leave, attendance, absences, tasks, reminders), from the linked workspace.

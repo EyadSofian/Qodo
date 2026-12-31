@@ -15,6 +15,8 @@ import { createChatAgentHandler, createScheduledActionRunner, createScheduledRep
 import { transcribeAudio, transcriptionConfig } from './agent/transcribe.js';
 import { createTelegram, setTelegram, telegramConfig } from './telegram.js';
 import checkinRoutes from './routes/checkins.js';
+import { createConversationsRouter } from './routes/conversations.js';
+import { setPresenceRecorder } from './presence.js';
 import { createAgentBridgeRouter } from './routes/agentBridge.js';
 import { createCrmBridgeRouter } from './crmBridge.js';
 import { sendAsAssistant } from './agent/checkins.js';
@@ -46,7 +48,7 @@ import * as projectsStorage from './projects/db.js';
 import { ensureDefaults as ensureProjectDefaults } from './projects/metadataService.js';
 import learningProductionRoutes, { learningProductionBodyErrors } from './routes/learningProduction/index.js';
 import * as learningProductionStorage from './learningProduction/db.js';
-import { DEFAULT_ORGANIZATION_ID } from '../shared/organization.js';
+import { DEFAULT_ORGANIZATION_ID, organizationOf } from '../shared/organization.js';
 import hrOperationsRoutes from './routes/hrOperations.js';
 import hrRoutes from './routes/hr.js';
 import hrFormRoutes from './routes/hrForms.js';
@@ -97,6 +99,7 @@ const telegram = telegramConfig().enabled
   ? createTelegram({
       turn: (user, text, options) => (chatAgent ? chatAgent.turn(user, text, options) : Promise.reject(new Error('agent_starting'))),
       transcribe: transcriptionConfig().enabled ? (audio, mimeType) => transcribeAudio(audio, mimeType) : null,
+      record: (user, message) => crmChat?.oversight.record({ id: user.id, orgId: organizationOf(user) }, 'telegram', message),
     })
   : null;
 if (telegram) {
@@ -183,11 +186,14 @@ app.use('/api/mcp-keys', mcpKeyRoutes);
 // without one. See docs/QODO_CHAT.md.
 const chat = createChatModule({ adapter: createQodoAdapter() });
 crmChat = chat;
+setPresenceRecorder((user) => chat.oversight.seen({ id: user.id, orgId: organizationOf(user) }));
 app.use('/api/chat', chat.router);
 // The Qodo agent (LangGraph): answers and acts across the workspace as the
 // signed-in person, with the MCP tools plus Qodo Chat. See docs/AGENT.md.
 app.use('/api/agent', createAgentRouter({ chat }));
 app.use('/api/checkins', checkinRoutes);
+// «محادثات مساعد»: every conversation with Mosaed, for administrators; each read is audited.
+app.use('/api/assistant-conversations', createConversationsRouter({ chat }));
 
 app.get('/api/health', async (_req, res) => {
   const store = await getStore();

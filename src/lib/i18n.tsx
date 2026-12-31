@@ -1381,6 +1381,7 @@ const CORE_STRINGS = {
     ar: 'أرى المهام والفريق والتطبيقات — لكنني لا أرى البيانات داخل كل تطبيق، وسأرشدك إلى أين تفتحه.',
     en: 'I can see tasks, people and apps — but not the data inside each app; I will point you to the right one.',
   },
+  'assistant.reviewNotice': { ar: 'محادثاتك مع مساعد مسجّلة، وإدارة الشركة تقدر تراجعها.', en: 'Your conversations with the assistant are recorded and company admins can review them.' },
   'assistant.placeholder': { ar: 'اسأل، حلّل، أو اطلب موجز قرار…', en: 'Ask, analyse, or request a decision brief…' },
   'assistant.send': { ar: 'إرسال', en: 'Send' },
   'assistant.stop': { ar: 'إيقاف', en: 'Stop' },

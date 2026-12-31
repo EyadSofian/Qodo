@@ -24,6 +24,7 @@ import { Calendar } from './pages/Calendar';
 import { Book } from './pages/Book';
 import { Prices } from './pages/Prices';
 import { TeamCheckins } from './pages/TeamCheckins';
+import { AssistantConversations } from './pages/AssistantConversations';
 import { hrWorkspaceOnly } from '@shared/permissions';
 import { lazyPage } from './lib/lazyPage';
 import { AppErrorBoundary, PageErrorBoundary } from './components/PageErrorBoundary';
@@ -362,6 +363,7 @@ function Gate() {
           </Route>
           <Route path="/prices" element={<Prices />} />
           <Route path="/checkins" element={<TeamCheckins />} />
+          <Route path="/assistant-conversations" element={<AssistantConversations />} />
           {/* The route exists for everybody; the API is what refuses. Hiding it
               from the router instead would mean a bookmarked link lands on the
               launcher with no explanation. */}

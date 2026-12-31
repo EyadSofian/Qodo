@@ -20,6 +20,7 @@ import { createFileService } from './files.js';
 import { createTaskService } from './tasks.js';
 import { createAi, createProvider } from './ai.js';
 import { createChatRouter } from './router.js';
+import { createOversight } from './oversight.js';
 import { createWatcher } from './watcher.js';
 import { fail } from './policy.js';
 
@@ -45,6 +46,7 @@ export function createChatModule({
   const service = createChatService({ db, adapter, realtime, hooks, log });
   const notifier = createNotifier({ db, adapter, realtime, log });
   const files = createFileService({ db, service });
+  const oversight = createOversight({ db, adapter, log });
   const tasks = createTaskService({ db, adapter, service, realtime, log });
   const ai = createAi({ db, service, provider: aiProvider, log });
 
@@ -149,7 +151,7 @@ export function createChatModule({
     return { message };
   }
 
-  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation, voiceMessage, roomVoice, watcher });
+  const router = createChatRouter({ adapter, service, files, tasks, ai, realtime, db, log, newAssistantConversation, voiceMessage, roomVoice, watcher, oversight });
   let sweeper = null;
 
   async function start() {
@@ -200,5 +202,5 @@ export function createChatModule({
     watcher.setHost(host);
   }
 
-  return { router, start, stop, db, service, files, tasks, ai, realtime, adapter, watcher, setAssistantHandler, setTranscriber, setVoiceAccess, setWatch };
+  return { router, start, stop, db, service, oversight, files, tasks, ai, realtime, adapter, watcher, setAssistantHandler, setTranscriber, setVoiceAccess, setWatch };
 }
