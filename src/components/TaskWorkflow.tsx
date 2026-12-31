@@ -746,7 +746,7 @@ export function MoveStageAction({
 
   const canOverride = canMoveAnyStage(user);
   const returning = Boolean(target) && stageWriteVerdict(user, task, department, target) === 'rework';
-  if (!canOverride && !returning) return null;
+  if (task.personalTraining || (!canOverride && !returning)) return null;
 
   const stages = getStages(department);
   // Landing in a done column closes the task, and nothing closes a task without
@@ -869,7 +869,7 @@ export function WorkflowActions({
   const [busy, setBusy] = useState(false);
 
   const state = stateOf(task);
-  const reviewer = isReviewer(user);
+  const reviewer = isReviewer(user, task);
   const doer = isDoer(user, task);
   const marketingTask = (task.department ?? 'general') === 'marketing';
   const ownsAssignment = canRespondToAssignment(user, task);
@@ -1424,6 +1424,7 @@ function ReviewGate({
   const { t } = useI18n();
   const { push } = useToast();
   const marketingReview = (task.department ?? 'general') === 'marketing';
+  const scoredReview = !marketingReview && !task.personalTraining;
   const [score, setScore] = useState(task.score ?? 85);
   const { text: note, setText: setNote, clear, restored } = useDraftText({
     taskId: task.id,
@@ -1445,14 +1446,14 @@ function ReviewGate({
    * may still approve, because a score can be low for reasons that have nothing
    * to do with whether the task should stay open.
    */
-  const weak = !marketingReview && band?.id === 'weak';
+  const weak = scoredReview && band?.id === 'weak';
 
   const approve = async () => {
     if (
       await onDecide('review', {
         decision: 'approved',
         note,
-        ...(marketingReview ? {} : { score }),
+        ...(scoredReview ? { score } : {}),
       })
     ) {
       clear();
@@ -1475,11 +1476,11 @@ function ReviewGate({
           {t(marketingReview ? 'flow.marketingReviewTitle' : 'flow.reviewTitle')}
         </h4>
         <p className="mt-1 text-[12px] leading-relaxed text-ink-muted">
-          {t(marketingReview ? 'flow.marketingReviewHint' : 'flow.reviewHint')}
+          {t(task.personalTraining ? 'flow.personalTrainingReviewHint' : marketingReview ? 'flow.marketingReviewHint' : 'flow.reviewHint')}
         </p>
       </div>
 
-      {!marketingReview && (
+      {scoredReview && (
         <ScoreDial score={score} onScore={setScore} reworkCount={task.reworkCount ?? 0} />
       )}
 

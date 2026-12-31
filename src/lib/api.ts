@@ -525,6 +525,18 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
   invalid_url: { ar: 'الرابط غير صحيح. يجب أن يبدأ بـ https://', en: 'Invalid link. It must start with https://' },
   invalid_protocol: { ar: 'الرابط يجب أن يكون http أو https.', en: 'The link must be http or https.' },
   invalid_department: { ar: 'هذا القسم غير معروف.', en: 'That department is not recognised.' },
+  personal_task_owner: {
+    ar: 'مهمة الـ E-learning الشخصية بتتسجل باسمك فقط.',
+    en: 'A personal E-learning task can only be assigned to you.',
+  },
+  personal_task_manager_missing: {
+    ar: 'التسليم محتاج مدير مباشر مسجل في أودو وعنده حساب نشط في Qodo بصلاحية مشاهدة المهام.',
+    en: 'To submit, your direct manager in Odoo needs an active Qodo account with access to Tasks.',
+  },
+  task_changed: {
+    ar: 'المهمة اتحدّثت. افتحها تاني قبل ما تكمل.',
+    en: 'This task changed. Reopen it before continuing.',
+  },
   forbidden_team: {
     ar: 'لا يمكنك الوصول إلى فريق آخر.',
     en: 'You cannot access another team.',

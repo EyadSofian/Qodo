@@ -14,6 +14,7 @@
  */
 
 import { find, findOne, getStore, create, now } from '../store.js';
+import { canViewTask } from '../taskAccess.js';
 import { can, PERMISSIONS, performanceOnly } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
 import { scoreScorecard } from '../../shared/kpi.js';
@@ -77,7 +78,8 @@ export async function performanceOverview(user, { period, quarter } = {}) {
     organizationState(organizationId),
     hrSettingsFor(organizationId),
     find('kpiScorecards', (card) => organizationOf(card) === organizationId),
-    find('tasks', (task) => organizationOf(task) === organizationId && task.score !== null && task.score !== undefined),
+    find('tasks', (task) => organizationOf(task) === organizationId && task.score !== null &&
+      task.score !== undefined && (task.department !== 'training' || canViewTask(user, task))),
     find('performanceReviews', (review) => organizationOf(review) === organizationId),
     requestsFor(organizationId),
     find('recruitmentKpiEvents', (event) => organizationOf(event) === organizationId),

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -45,8 +46,25 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 
 let dataDirectory;
 let server;
+let odoo;
 
 before(async () => {
+  const employees = [
+    { id: 1, active: true, name: 'Training Reviewer', work_email: 'training-reviewer@test.local', parent_id: false },
+    { id: 2, active: true, name: 'Training Owner', work_email: 'training-owner@test.local', parent_id: [1, 'Training Reviewer'] },
+  ];
+  odoo = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const rpc = JSON.parse(body);
+    const [, , , model, method] = rpc.params.args;
+    const records = model === 'hr.employee' ? employees : [];
+    const result = method === 'fields_get'
+      ? Object.fromEntries(records.flatMap((row) => Object.keys(row).map((field) => [field, {}])))
+      : method === 'search_read' ? records : [];
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result }));
+  });
+  await new Promise((resolve) => odoo.listen(0, '127.0.0.1', resolve));
   dataDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'engosoft-task-test-'));
   server = spawn(process.execPath, ['server/index.js'], {
     cwd: ROOT,
@@ -59,6 +77,11 @@ before(async () => {
       SESSION_SECRET: 'test-session-secret-123456789012345',
       SSO_SECRET: 'test-sso-secret-123456789012345678',
       GOOGLE_CLIENT_ID: '',
+      ODOO_URL: `http://127.0.0.1:${odoo.address().port}`,
+      ODOO_DB: 'test',
+      ODOO_LOGIN: 'app',
+      ODOO_API_KEY: 'test-key',
+      ODOO_UID: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -83,6 +106,7 @@ before(async () => {
 
 after(async () => {
   if (server && !server.killed) server.kill();
+  odoo?.close();
   if (dataDirectory?.startsWith(os.tmpdir())) {
     await fs.rm(dataDirectory, { recursive: true, force: true });
   }
@@ -2337,19 +2361,19 @@ test('a viewer does the work they are named on, and nothing else', async () => {
   const admin = await login('admin@test.local', 'AdminPass123!');
   const { user: viewer } = await create('/users', {
     name: 'Read only trainee', email: 'readonly-trainee@test.local', password: 'ViewerPass123!',
-    role: 'viewer', department: 'training', permissions: ['apps.view', 'tasks.view'],
+    role: 'viewer', department: 'it', permissions: ['apps.view', 'tasks.view'],
     appIds: ['tasks', 'chat', 'mail'], visibilityScope: 'own',
   }, admin);
   // A second viewer in the same department who can read the whole board.
   const { user: onlooker } = await create('/users', {
     name: 'Department onlooker', email: 'onlooker@test.local', password: 'ViewerPass123!',
-    role: 'viewer', department: 'training', permissions: ['apps.view', 'tasks.view', 'tasks.view_team'],
+    role: 'viewer', department: 'it', permissions: ['apps.view', 'tasks.view', 'tasks.view_team'],
     visibilityScope: 'department',
   }, admin);
   const cookie = await login(viewer.email, 'ViewerPass123!');
   const onlookerCookie = await login(onlooker.email, 'ViewerPass123!');
   const { task } = await create('/tasks', {
-    title: 'Review the Solar lectures', department: 'training', assigneeIds: [viewer.id],
+    title: 'Review the Solar lectures', department: 'it', assigneeIds: [viewer.id],
   }, admin);
 
   assert.equal(isDoer(viewer, task), true);
@@ -2367,7 +2391,7 @@ test('a viewer does the work they are named on, and nothing else', async () => {
   const seen = await request(`/tasks/${task.id}`, { cookie: onlookerCookie });
   assert.equal(seen.status, 200);
   for (const [method, pathname, body] of [
-    ['POST', '/tasks', { title: 'Forbidden new task', department: 'training' }],
+    ['POST', '/tasks', { title: 'Forbidden new task', department: 'it' }],
     ['PATCH', `/tasks/${task.id}`, { notes: 'Forbidden note', progress: 100 }],
     ['POST', `/tasks/${task.id}/assignment`, { action: 'accept' }],
     ['POST', `/tasks/${task.id}/start`, {}],
@@ -2404,7 +2428,7 @@ test('a viewer does the work they are named on, and nothing else', async () => {
 
   // Still not the commissioning side: the brief, the plan and the board are not theirs.
   for (const [method, pathname, body] of [
-    ['POST', '/tasks', { title: 'Forbidden new task', department: 'training' }],
+    ['POST', '/tasks', { title: 'Forbidden new task', department: 'it' }],
     ['PATCH', `/tasks/${task.id}`, { title: 'Forbidden edit' }],
     ['PATCH', `/tasks/${task.id}`, { dueDate: '2030-01-01' }],
     ['POST', `/tasks/${task.id}/review`, { decision: 'approved' }],
@@ -2433,4 +2457,96 @@ test('a viewer does the work they are named on, and nothing else', async () => {
   assert.equal(unchanged.data.task.title, task.title);
   const apps = await request('/apps', { cookie });
   assert.deepEqual(apps.data.apps.map((app) => app.id).sort(), ['chat', 'mail', 'tasks']);
+});
+
+test('personal E-learning tasks go only to the owner and the Odoo direct manager', async () => {
+  const admin = await login('admin@test.local', 'AdminPass123!');
+  const password = 'TrainingPass123!';
+  async function trainingAccount(name, email, role, department = 'training') {
+    const { user } = await create('/users', { name, email, role, department, password }, admin);
+    return { ...user, cookie: await login(email, password) };
+  }
+  const owner = await trainingAccount('Training Owner', 'training-owner@test.local', 'member');
+  const reviewer = await trainingAccount('Training Reviewer', 'training-reviewer@test.local', 'viewer', 'operations');
+  const peer = await trainingAccount('Other Training Manager', 'training-peer@test.local', 'manager');
+  const viewer = await trainingAccount('Training Viewer', 'training-viewer@test.local', 'viewer');
+  const { task: viewerTask } = await create('/tasks', { title: 'Personal E-learning task for viewer' }, viewer.cookie);
+  assert.deepEqual(viewerTask.assigneeIds, [viewer.id]);
+  const anotherAssignee = await request('/tasks', {
+    method: 'POST', cookie: viewer.cookie, body: { title: 'Assign to a colleague', assigneeIds: [peer.id] },
+  });
+  assert.equal(anotherAssignee.status, 400);
+  assert.equal(anotherAssignee.data.error, 'personal_task_owner');
+
+  const title = 'Private storyboard draft';
+  const { task } = await create('/tasks', {
+    title, department: 'training', reviewManagerId: peer.id,
+  }, owner.cookie);
+  assert.deepEqual(task.assigneeIds, [owner.id]);
+  assert.equal(task.reviewManagerId, null);
+  assert.equal((await request(`/tasks/${task.id}`, { cookie: reviewer.cookie })).status, 404);
+  assert.equal((await request(`/tasks/${task.id}`, {
+    method: 'PATCH', cookie: owner.cookie, body: { assigneeIds: [peer.id] },
+  })).status, 403);
+  const file = await upload(task.id, { name: 'storyboard.pdf' }, owner.cookie);
+  assert.equal(file.status, 201);
+  const submitted = await request(`/tasks/${task.id}/submit`, {
+    method: 'POST', cookie: owner.cookie, body: { note: 'Storyboard ready' },
+  });
+  assert.equal(submitted.status, 200, JSON.stringify(submitted.data));
+  assert.equal(submitted.data.task.reviewManagerId, reviewer.id);
+  for (const cookie of [peer.cookie, viewer.cookie, admin]) {
+    for (const path of ['', '/attachments', '/comments']) {
+      assert.equal((await request(`/tasks/${task.id}${path}`, { cookie })).status, 404);
+    }
+    for (const path of ['/tasks', '/tasks?includeReviews=1', '/search?q=private+storyboard', '/notifications']) {
+      const result = await request(path, { cookie });
+      assert.equal(result.status, 200);
+      assert.ok(!result.text.includes(title), path);
+    }
+  }
+  for (const cookie of [peer.cookie, admin]) {
+    for (const path of ['/notifications/activity?action=task', '/tasks/export.csv']) {
+      const result = await request(path, { cookie });
+      assert.equal(result.status, 200);
+      assert.ok(!result.text.includes(title), path);
+    }
+  }
+  const personalBoard = await request('/tasks', { cookie: reviewer.cookie });
+  assert.equal(personalBoard.status, 200);
+  assert.ok(!personalBoard.data.tasks.some((candidate) => candidate.id === task.id));
+  const ownBoard = await request('/tasks', { cookie: viewer.cookie });
+  assert.deepEqual(ownBoard.data.tasks.map((candidate) => candidate.id), [viewerTask.id]);
+  const reviewBoard = await request('/tasks?includeReviews=1', { cookie: reviewer.cookie });
+  assert.ok(reviewBoard.data.tasks.some((candidate) => candidate.id === task.id));
+  const managerNotices = await request('/notifications', { cookie: reviewer.cookie });
+  assert.ok(managerNotices.data.notifications.some((notice) => notice.link === `/tasks?task=${task.id}`));
+  const managerCounts = await request('/tasks/counts', { cookie: reviewer.cookie });
+  assert.equal(managerCounts.data.awaitingMyReview, 1);
+  assert.equal((await request(`/tasks/${task.id}/review`, {
+    method: 'POST', cookie: owner.cookie, body: { decision: 'approved' },
+  })).status, 403);
+  const returned = await request(`/tasks/${task.id}/review`, {
+    method: 'POST', cookie: reviewer.cookie, body: { decision: 'changes_requested', note: 'Update slide one.' },
+  });
+  assert.equal(returned.status, 200, JSON.stringify(returned.data));
+  assert.equal(returned.data.task.reviewNote, 'Update slide one.');
+  assert.equal((await request(`/tasks/${task.id}/submit`, {
+    method: 'POST', cookie: owner.cookie, body: { note: 'Updated slide one.' },
+  })).status, 200);
+  const approved = await request(`/tasks/${task.id}/review`, {
+    method: 'POST', cookie: reviewer.cookie, body: { decision: 'approved' },
+  });
+  assert.equal(approved.status, 200, JSON.stringify(approved.data));
+  assert.equal(taskState(approved.data.task), 'approved');
+  assert.equal(approved.data.task.score, null);
+
+  const { task: unrouted } = await create('/tasks', { title: 'Waiting for manager mapping' }, peer.cookie);
+  const failed = await request(`/tasks/${unrouted.id}/submit`, {
+    method: 'POST', cookie: peer.cookie, body: { note: 'Done' },
+  });
+  assert.equal(failed.status, 409);
+  assert.equal(failed.data.error, 'personal_task_manager_missing');
+  const draft = await request(`/tasks/${unrouted.id}`, { cookie: peer.cookie });
+  assert.equal(taskState(draft.data.task), 'assigned');
 });

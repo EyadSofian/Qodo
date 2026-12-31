@@ -40,12 +40,13 @@ import {
   canAssignUser,
   canManagePerformance,
   canUseDepartment,
+  canViewTask,
   livePredicate,
   visiblePeople,
 } from '../taskAccess.js';
 import { APP_DATA_EXECUTORS, APP_DATA_LABELS, APP_DATA_TOOLS } from './appData.js';
 import { organizationOf } from '../../shared/organization.js';
-import { assigneesOf, assignmentFor } from '../../shared/workflow.js';
+import { assigneesOf, assignmentFor, canCreatePersonalTrainingTask, personalTrainingFields } from '../../shared/workflow.js';
 import { internalHeaders, selfOrigin } from '../internalCaller.js';
 
 const PRIORITY_LABELS = {
@@ -566,7 +567,10 @@ const EXECUTORS = {
   },
 
   async create_task(input, user, lang) {
-    if (!can(user, PERMISSIONS.TASKS_CREATE)) return { error: DENIED.create[lang] };
+    const canCreate = can(user, PERMISSIONS.TASKS_CREATE);
+    if (!canCreate && !canCreatePersonalTrainingTask(user, input.department || user.department)) {
+      return { error: DENIED.create[lang] };
+    }
 
     const title = String(input.title || '').trim();
     if (!title) {
@@ -577,7 +581,7 @@ const EXECUTORS = {
     if (externalRef) {
       const existing = await findOne(
         'tasks',
-        (t) => organizationOf(t) === organizationOf(user) && t.externalRef === externalRef
+        (t) => t.externalRef === externalRef && canViewTask(user, t)
       );
       if (existing) return { created: false, duplicate: true, task: await shapeTask(existing, lang) };
     }
@@ -619,6 +623,8 @@ const EXECUTORS = {
     // Without an explicit board, assigned work goes where the assignee works.
     const department =
       explicitDepartment ?? (assignee ? (assignee.department ?? DEFAULT_DEPARTMENT) : (user.department ?? DEFAULT_DEPARTMENT));
+    const personalTraining = canCreatePersonalTrainingTask(user, department);
+    if (!personalTraining && !canCreate) return { error: DENIED.create[lang] };
     if (!canUseDepartment(user, department)) {
       return {
         error:
@@ -629,7 +635,14 @@ const EXECUTORS = {
     }
 
     let assigneeId = null;
-    if (assignee) {
+    if (personalTraining) {
+      if (assignee && assignee.id !== user.id) {
+        return { error: lang === 'en'
+          ? 'A personal E-learning task can only be assigned to you.'
+          : 'مهمة الـ E-learning الشخصية بتتسجل باسمك فقط.' };
+      }
+      assigneeId = user.id;
+    } else if (assignee) {
       if (!canAssignUser(user, assignee, department)) {
         return {
           error:
@@ -662,7 +675,8 @@ const EXECUTORS = {
       (t) =>
         organizationOf(t) === organizationOf(user) &&
         t.department === department &&
-        t.stage === stage
+        t.stage === stage &&
+        (!personalTraining || canViewTask(user, t))
     );
     const assignedAt = assigneeId ? new Date().toISOString() : null;
     // Assigning work opens a question the other person has to answer. Taking it
@@ -672,6 +686,7 @@ const EXECUTORS = {
     const selfAssigned = Boolean(assigneeId) && assigneeId === user.id;
     const task = await create('tasks', {
       organizationId: organizationOf(user),
+      ...(personalTraining ? personalTrainingFields(user) : {}),
       reference: `TSK-${Date.now().toString(36).toUpperCase()}-${Math.random()
         .toString(36)
         .slice(2, 6)
@@ -788,7 +803,7 @@ const EXECUTORS = {
     }
 
     const taskId = typeof input.taskId === 'string' ? input.taskId.trim() : '';
-    let task = taskId ? await findOne('tasks', (t) => t.id === taskId && organizationOf(t) === organizationOf(user)) : null;
+    let task = taskId ? await findOne('tasks', (t) => t.id === taskId && canViewTask(user, t)) : null;
     if (!task) {
       const title = String(input.title || '').trim().toLowerCase();
       if (!title) {

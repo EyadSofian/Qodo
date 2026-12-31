@@ -21,6 +21,7 @@ import { isArchived, taskPredicate } from '../taskAccess.js';
 import {
   MAX_ATTACHMENTS_PER_TASK,
   MAX_ATTACHMENT_BYTES,
+  isAssignee,
   isDoer,
   isReviewer,
   taskState,
@@ -44,6 +45,7 @@ async function loadTask(req, res) {
 /** Who may add evidence: the person doing the work, whoever filed it, or a manager. */
 function canAttach(user, task) {
   if (isArchived(task)) return false;
+  if (task.personalTraining) return isAssignee(user, task) && ['assigned', 'working'].includes(taskState(task));
   if (taskState(task) === 'approved' && !isReviewer(user)) return false;
   return isDoer(user, task) || isReviewer(user) || task.createdBy === user.id;
 }
@@ -55,6 +57,7 @@ function canAttach(user, task) {
  */
 function canRemove(user, task, attachment) {
   if (isArchived(task)) return false;
+  if (task.personalTraining) return attachment.userId === user.id && canAttach(user, task);
   if (isReviewer(user)) return true;
   if (taskState(task) === 'approved') return false;
   return attachment.userId === user.id;

@@ -445,6 +445,18 @@ const CORE_STRINGS = {
     ar: 'المهمة تُسند لشخص واحد ويصله إشعار ليقبلها أو يطلب تعديل الإسناد. التقييم يأتي لاحقاً — بعد أن يسلّم عمله وتراجعه.',
     en: 'A task goes to one person, who can accept or request an assignment change. The score comes later — after delivery and review.',
   },
+  'tasks.personalTrainingHint': {
+    ar: 'المهمة هتتسجل باسمك. لما تسلّمها، مديرك المباشر هيوصله إشعار للمراجعة.',
+    en: 'This task is assigned to you. Your direct manager is notified when you submit it.',
+  },
+  'tasks.personalTrainingBoard': {
+    ar: 'مهامك الشخصية في قسم الـ E-Learning.',
+    en: 'Your tasks in the E-Learning department.',
+  },
+  'tasks.personalTrainingEmpty': {
+    ar: 'أضف أول مهمة لنفسك.',
+    en: 'Add your first task.',
+  },
   'tasks.comments': { ar: 'التعليقات', en: 'Comments' },
   'tasks.noComments': { ar: 'لا توجد تعليقات بعد.', en: 'No comments yet.' },
   'tasks.commentPlaceholder': { ar: 'اكتب تعليقاً…', en: 'Write a comment…' },
@@ -748,6 +760,10 @@ const CORE_STRINGS = {
   'flow.reviewHint': {
     ar: 'افتح المرفقات، حدّد التقييم، ثم اختر: تروح «منجزة» ولا ترجع «إعادة عمل» مع سبب واضح.',
     en: 'Open the deliverables, set the score, then choose: it goes to Done, or back to Rework with a clear reason.',
+  },
+  'flow.personalTrainingReviewHint': {
+    ar: 'اعتمد المهمة أو ارجعها لصاحبها مع توضيح التعديلات المطلوبة.',
+    en: 'Approve the task or send it back with the changes needed.',
   },
   'flow.marketingReviewTitle': { ar: 'مراجعة التسليم', en: 'Review deliverables' },
   'flow.marketingReviewHint': {

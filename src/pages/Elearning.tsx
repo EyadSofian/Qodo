@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   BarChart3,
@@ -22,6 +23,7 @@ import {
   CircleSlash2,
   Clock,
   Layers,
+  ListTodo,
   PlayCircle,
   RefreshCw,
   Search,
@@ -30,6 +32,8 @@ import {
   Users,
 } from 'lucide-react';
 import { errorMessage } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { canCreatePersonalTrainingTask } from '@shared/workflow';
 import {
   elearningKindLabel,
   fetchElearning,
@@ -98,6 +102,7 @@ function previousDaysHint(current: number | null, previous: number | null): stri
 type Tab = 'courses' | 'analysis';
 
 export function Elearning() {
+  const { user } = useAuth();
   const { push } = useToast();
   const [data, setData] = useState<ElearningOverview | null>(null);
   const [problem, setProblem] = useState<{ message: string; missing: string[] } | null>(null);
@@ -158,15 +163,23 @@ export function Elearning() {
             الكورسات المسجلة اللي شغالة دلوقتي: إيه اللي اتباع، ومين اشترك، ومين بدأ أو خلّص.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={busy || !data}
-          className="btn-ghost btn-sm gap-1.5"
-        >
-          {busy ? <Spinner size={15} /> : <RefreshCw size={15} />}
-          مزامنة مباشرة
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canCreatePersonalTrainingTask(user, 'training') && (
+            <Link to="/tasks?department=training" className="btn-primary btn-sm gap-1.5">
+              <ListTodo size={15} />
+              مهامي في الـ E-Learning
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={busy || !data}
+            className="btn-ghost btn-sm gap-1.5"
+          >
+            {busy ? <Spinner size={15} /> : <RefreshCw size={15} />}
+            مزامنة مباشرة
+          </button>
+        </div>
       </header>
 
       {problem && (
