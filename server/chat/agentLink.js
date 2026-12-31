@@ -20,7 +20,7 @@
 import { cleanBlocks } from '../../shared/chat/blocks.js';
 import express from 'express';
 import { ASSISTANT_ID, plainText } from '../../shared/chat/protocol.js';
-import { AGENT_BRIDGE_AUDIENCE, CHAT_BRIDGE_AUDIENCE, keepRawBody, signBridgeRequest, verifyBridgeRequest } from './bridge.js';
+import { AGENT_BRIDGE_AUDIENCE, CHAT_BRIDGE_AUDIENCE, OVERSIGHT_BRIDGE_AUDIENCE, keepRawBody, signBridgeRequest, verifyBridgeRequest } from './bridge.js';
 
 const S = 'qodo_chat';
 
@@ -144,6 +144,45 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     },
   ];
 
+  /**
+   * POST /api/chat/bridge/oversight — the workspace reading conversations with
+   * Mosaed for one of its administrators (it checks the role and writes the
+   * audit log before asking). People are named by e-mail: ids differ here.
+   *   { op: 'day', day } · { op: 'thread', email, from, to }
+   */
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const oversightRoute = [
+    express.json({ limit: '4kb', verify: keepRawBody }),
+    async (req, res) => {
+      const viewer = await verifyBridgeRequest(config.secret, { audience: OVERSIGHT_BRIDGE_AUDIENCE, authorization: req.get('authorization'), rawBody: req.rawBody });
+      if (!viewer) return res.status(401).json({ error: 'unauthorized' });
+      try {
+        const { op, day, email, from, to } = req.body ?? {};
+        const orgId = chat.adapter.orgId;
+        const accounts = await chat.db.rows(`SELECT id, email, name FROM ${S}.accounts WHERE org_id = $1`, [orgId]);
+        const byId = new Map(accounts.map((row) => [row.id, row]));
+        const named = ({ userId, ...rest }) => ({ ...rest, email: byId.get(userId)?.email ?? '', name: byId.get(userId)?.name ?? '' });
+        if (op === 'day' && DAY.test(String(day))) {
+          const [found, presence] = await Promise.all([
+            chat.oversight.messages({ orgId, from: day, to: day, source: 'app', limit: 20_000, textLimit: 200 }),
+            chat.oversight.presence({ orgId, day }),
+          ]);
+          return res.json({ messages: found.messages.map(named), truncated: found.truncated, presence: { since: presence.since, people: presence.people.map(named) } });
+        }
+        if (op === 'thread' && DAY.test(String(from)) && DAY.test(String(to))) {
+          const account = accounts.find((row) => String(row.email).toLowerCase() === String(email || '').toLowerCase());
+          if (!account) return res.json({ messages: [], truncated: false });
+          const found = await chat.oversight.messages({ orgId, from, to, userId: account.id, source: 'app' });
+          return res.json({ messages: found.messages.map(named), truncated: found.truncated });
+        }
+        res.status(400).json({ error: 'invalid_request' });
+      } catch (error) {
+        log.warn('[chat] bridge oversight failed —', error?.message);
+        res.status(500).json({ error: 'oversight_failed' });
+      }
+    },
+  ];
+
   /** "New conversation" in the app: the workspace agent starts a fresh thread for this person. */
   onAssistantMessage.reset = async (user) => {
     if (!config.enabled || !user?.email) return;
@@ -215,5 +254,5 @@ export function createAgentLink({ chat, config = agentLinkConfig(), fetchImpl = 
     },
   };
 
-  return { onAssistantMessage, deliveryRoute, config, transcribe, voiceAccess, watchHost };
+  return { onAssistantMessage, deliveryRoute, oversightRoute, config, transcribe, voiceAccess, watchHost };
 }

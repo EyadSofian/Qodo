@@ -564,6 +564,7 @@ export function ConversationView({ id, onBack, target }: { id: string; onBack: (
             ))}
           </div>
         )}
+        {conversation.kind === 'assistant' && <p className="bg-qc-bg px-4 pb-0.5 pt-1.5 text-center text-[11.5px] leading-snug text-qc-muted">{t('assistantReviewNotice')}</p>}
         <Composer
           conversation={conversation}
           memberIds={memberIds}

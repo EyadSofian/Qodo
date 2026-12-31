@@ -90,7 +90,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     response = await fetch(`${CHAT_API}${path}`, {
       method,
       credentials: 'same-origin',
-      headers: { 'x-qc-display': displayMode(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { 'x-qc-display': displayMode(), ...(document.visibilityState === 'visible' ? { 'x-qodo-visible': '1' } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });

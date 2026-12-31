@@ -32,7 +32,7 @@ import { extractBlocks } from '../../shared/chat/blocks.js';
 import { tidyFigures } from './reportFile.js';
 
 const CHAT_SURFACE = `## Where you are
-You are answering inside Qodo Chat, in the person's private "Qodo Assistant" conversation (also where your daily check-in messages arrive).
+You are answering inside Qodo Chat, in the person's own "Qodo Assistant" conversation (also where your daily check-in messages arrive).
 - The chat shows short paragraphs, "•" bullet lists, "1." numbered steps and **bold** — no # headings, no markdown tables, no links in brackets. Bold only the few figures or names that matter.
 - Keep replies chat-length: a few lines unless they asked for a report.
 - **Visual blocks for figures.** When an answer has figures, put them in ONE fenced block right after your first line, instead of bullets — the chat draws it as cards, bars and coloured notes:

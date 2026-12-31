@@ -589,6 +589,7 @@ export function Assistant({ open, onClose, initialDraft = '' }: { open: boolean;
             )}
             </div>
           </div>
+          <p className="mt-2 text-center text-[11.5px] leading-snug text-ink-muted">{t('assistant.reviewNotice')}</p>
         </form>
       </aside>
     </div>,
