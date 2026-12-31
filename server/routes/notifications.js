@@ -5,6 +5,7 @@ import { PERMISSIONS, can } from '../../shared/permissions.js';
 import { organizationOf } from '../../shared/organization.js';
 import { subscribeToNotifications } from '../notificationStream.js';
 import { notificationSettings, setNotificationPrefs } from '../notificationPrefs.js';
+import { canViewTask } from '../taskAccess.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -45,12 +46,13 @@ router.put('/preferences', async (req, res) => {
 });
 
 router.get('/', async (req, res) => {
-  const allMine = (
-    await find(
-      'notifications',
-      (n) => n.userId === req.user.id && n.type !== 'insights.updated'
-    )
-  ).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  const notices = await find(
+    'notifications',
+    (n) => n.userId === req.user.id && n.type !== 'insights.updated'
+  );
+  const restricted = await hiddenTrainingTasks(req.user, notices.map(noticeTaskId));
+  const allMine = notices.filter((notice) => !restricted.has(noticeTaskId(notice)))
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   const mine = allMine.slice(0, 50);
   const requestedId = typeof req.query.notice === 'string' ? req.query.notice.slice(0, 220) : '';
   const requested = requestedId ? allMine.find((notification) => notification.id === requestedId) : null;
@@ -78,13 +80,18 @@ router.post('/:id/read', async (req, res) => {
   const store = await getStore();
   const item = await findOne('notifications', (n) => n.id === req.params.id);
   if (!item || item.userId !== req.user.id) return res.status(404).json({ error: 'not_found' });
+  if ((await hiddenTrainingTasks(req.user, [noticeTaskId(item)])).size) {
+    return res.status(404).json({ error: 'not_found' });
+  }
   const updated = await store.update('notifications', item.id, { read: true });
   res.json({ notification: updated });
 });
 
 router.post('/read-all', async (req, res) => {
   const store = await getStore();
-  const mine = await find('notifications', (n) => n.userId === req.user.id && !n.read);
+  const unread = await find('notifications', (n) => n.userId === req.user.id && !n.read);
+  const restricted = await hiddenTrainingTasks(req.user, unread.map(noticeTaskId));
+  const mine = unread.filter((notice) => !restricted.has(noticeTaskId(notice)));
   for (const item of mine) await store.update('notifications', item.id, { read: true });
   res.json({ ok: true, marked: mine.length });
 });
@@ -107,12 +114,14 @@ router.get('/activity', async (req, res) => {
   }
   const prefix =
     typeof req.query.action === 'string' ? req.query.action.trim().replace(/\.+$/, '') : '';
-  const entries = (await find(
+  const matching = await find(
     'activity',
     (entry) =>
       organizationOf(entry) === organizationOf(req.user) &&
       (!prefix || entry.action === prefix || String(entry.action).startsWith(`${prefix}.`))
-  ))
+  );
+  const hidden = await hiddenTrainingTasks(req.user, matching.filter((entry) => entry.subject === 'task').map((entry) => entry.subjectId));
+  const entries = matching.filter((entry) => entry.subject !== 'task' || !hidden.has(entry.subjectId))
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .slice(0, 100);
 
@@ -132,5 +141,17 @@ router.get('/activity', async (req, res) => {
 
   res.json({ activity: entries, actors });
 });
+
+function noticeTaskId(notice) {
+  return String(notice.link ?? '').match(/^\/tasks\?task=([^&]+)/)?.[1];
+}
+
+async function hiddenTrainingTasks(user, ids) {
+  const wanted = new Set(ids.filter(Boolean));
+  if (!wanted.size) return new Set();
+  const hidden = await find('tasks', (task) => wanted.has(task.id) &&
+    task.department === 'training' && !canViewTask(user, task));
+  return new Set(hidden.map((task) => task.id));
+}
 
 export default router;

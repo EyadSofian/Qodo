@@ -30,7 +30,7 @@ import {
   getSubteams,
   translateStage,
 } from '@shared/departments';
-import {assigneesOf, assignmentRows, isAssignee, isDoer, isReviewer, mayWriteTask} from '@shared/workflow';
+import {assigneesOf, assignmentRows, canCreatePersonalTrainingTask, isAssignee, isDoer, isReviewer, mayWriteTask, taskState} from '@shared/workflow';
 import { equalCreditShares, splitsCredit } from '@shared/taskCredit';
 import {
   formDraftPayload,
@@ -172,6 +172,7 @@ export function TaskDialog({
 
   // Which draft slot this opening writes to: the task itself, or — for a task
   // not created yet — the blank form or the template it started from.
+  const newPersonalTraining = !task && canCreatePersonalTrainingTask(user, prefill?.department ?? defaultDepartment);
   const draftId = task ? task.id : newTaskDraftId(prefill);
   const formDraftKey = useDraftKey(draftId, 'form');
   const pendingFormDraft = useRef<{ key: string; payload: ReturnType<typeof formDraftPayload> } | null>(null);
@@ -208,7 +209,9 @@ export function TaskDialog({
       const archivedNow = Boolean(task.archivedAt);
       const stored = readDraft(draftStorage(), formDraftKey);
       const { form, restored } = restoreFormDraft(server, stored?.value, {
-        canEditPlan: !archivedNow && can(PERMISSIONS.TASKS_ASSIGN),
+        canEditPlan: task.personalTraining
+          ? !archivedNow && isAssignee(user, task) && ['assigned', 'working'].includes(taskState(task))
+          : !archivedNow && can(PERMISSIONS.TASKS_ASSIGN),
         canEditWork:
           mayWriteTask(user, task) &&
           !archivedNow &&
@@ -241,7 +244,7 @@ export function TaskDialog({
     };
     // Nothing is sent anywhere until Add. What was typed into this same blank
     // form (or this same template) last time and never added comes back.
-    const allowed = (can(PERMISSIONS.TASKS_VIEW_ALL)
+    const allowed = newPersonalTraining ? [nextDepartment] : (can(PERMISSIONS.TASKS_VIEW_ALL)
       ? DEPARTMENTS
       : DEPARTMENTS.filter((item) => item.id === (user?.department ?? DEFAULT_DEPARTMENT))
     ).map((item) => item.id);
@@ -333,6 +336,7 @@ export function TaskDialog({
   // `live` can briefly hold the previously opened task until the effect above
   // runs; never let that one stand in for the task that was asked for.
   const current = task && live?.id === task.id ? live : task;
+  const personalTraining = current?.personalTraining ?? (!current && canCreatePersonalTrainingTask(user, department));
 
   /**
    * Changing department mid-edit can't keep a stage id that doesn't exist over
@@ -380,24 +384,27 @@ export function TaskDialog({
 
   const editable = useMemo(() => {
     // A viewer works only on what they are named on; nothing else is theirs.
-    if (current ? !mayWriteTask(user, current) : user?.role === 'viewer') return false;
+    if (current?.personalTraining) {
+      return !current.archivedAt && isAssignee(user, current) && ['assigned', 'working'].includes(taskState(current));
+    }
+    if (current ? !mayWriteTask(user, current) : user?.role === 'viewer' && !personalTraining) return false;
     if (!current) return true;
     if (current.archivedAt) return false;
     if (can(PERMISSIONS.TASKS_EDIT_ANY)) return true;
     return current.createdBy === user?.id || isAssignee(user, current);
-  }, [current, can, user]);
+  }, [current, can, user, personalTraining]);
 
   // The brief and the plan are the commissioning side of the contract. Having
   // filed the task grants nothing here — only `tasks.assign` does.
   const planEditable = useMemo(
-    () => !current || (!current.archivedAt && can(PERMISSIONS.TASKS_ASSIGN)),
-    [current, can]
+    () => !current || (current.personalTraining ? editable : !current.archivedAt && can(PERMISSIONS.TASKS_ASSIGN)),
+    [current, can, editable]
   );
 
   // Clearing a task away is archiving, not deleting: the card leaves the board
   // and the record of it stays. Permanent deletion is an administrator's
   // retention decision and does not belong on this dialog at all.
-  const archivable = Boolean(current) && !archived && can(PERMISSIONS.TASKS_ARCHIVE);
+  const archivable = Boolean(current) && !personalTraining && !archived && can(PERMISSIONS.TASKS_ARCHIVE);
   const restorable = archived && can(PERMISSIONS.TASKS_ARCHIVE);
 
   // Every server answer lands here. The merge effect above carries the new
@@ -440,7 +447,7 @@ export function TaskDialog({
           subteam: subteam || null,
           stage,
           priority,
-          assigneeIds,
+          assigneeIds: personalTraining && user ? [user.id] : assigneeIds,
           // Sent only when the split itself was edited. Left out, the server
           // keeps what it stores — or re-splits equally when the people
           // changed — so an ordinary save never touches a scored task's split.
@@ -511,7 +518,13 @@ export function TaskDialog({
           rather than a dropdown: a <select multiple> hides how many are picked
           behind a scrollbar, and "who is on this" is the question the field
           exists to answer at a glance. */}
-      <Field
+      {personalTraining ? (
+        <Field label={t('tasks.assignees')}>
+          <p className="text-[13px] text-ink">
+            {current ? directory.find((person) => person.id === assigneeIds[0])?.name ?? current.ownerName ?? '—' : user?.name}
+          </p>
+        </Field>
+      ) : <Field
         label={t('tasks.assignees')}
         hint={
           assigneeIds.length > 1
@@ -559,7 +572,7 @@ export function TaskDialog({
             );
           })}
         </div>
-      </Field>
+      </Field>}
 
       {splitActive && (
         <CreditSplitEditor
@@ -655,7 +668,7 @@ export function TaskDialog({
           className="field"
           value={department}
           onChange={(event) => changeDepartment(event.target.value)}
-          disabled={!planEditable}
+          disabled={!planEditable || newPersonalTraining || Boolean(current?.personalTraining)}
         >
           {availableDepartments.map((d) => (
             <option key={d.id} value={d.id}>
@@ -869,7 +882,7 @@ export function TaskDialog({
         <form id="task-form" onSubmit={submit} className="grid gap-3.5">
           {draftRestored ? draftBanner : (
             <p className="rounded-xl bg-brand-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-brand-700">
-              {t('tasks.newHint')}
+              {t(personalTraining ? 'tasks.personalTrainingHint' : 'tasks.newHint')}
             </p>
           )}
 
@@ -1128,7 +1141,7 @@ function TaskHeading({
           <span className="h-2 w-2 rounded-full" style={{ background: department.color }} />
           {lang === 'en' ? department.en : department.ar}
         </span>
-        <StateBadge task={task} forReviewer={isReviewer(user) && !isDoer(user, task)} />
+        <StateBadge task={task} forReviewer={isReviewer(user, task) && !isDoer(user, task)} />
         {task.priority !== 'normal' && (
           <span className={cx('chip', priority.className)}>{t(priority.key)}</span>
         )}

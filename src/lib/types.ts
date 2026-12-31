@@ -229,6 +229,9 @@ export interface WorkspaceApp {
 
 export interface Task {
   id: string;
+  personalTraining?: boolean;
+  reviewManagerId?: string | null;
+  ownerName?: string;
   organizationId: string;
   title: string;
   reference: string;

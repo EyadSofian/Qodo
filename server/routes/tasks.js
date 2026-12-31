@@ -25,6 +25,7 @@ import {
   TASK_STATES,
   hasSignoffStage,
   canApproveWork,
+  canCreatePersonalTrainingTask,
   canPublish,
   canResetToPending,
   canReopen,
@@ -40,6 +41,7 @@ import {
   isDoer,
   isReviewer,
   mayWriteTask,
+  personalTrainingFields,
   scoreBand,
   stageForApproval,
   stageForReturn,
@@ -60,6 +62,7 @@ import {
   canUseDepartment,
   canViewTask,
   isArchived,
+  liveBoardPredicate,
   livePredicate,
   taskForUser,
   taskPredicate,
@@ -68,6 +71,7 @@ import {
 import attachmentRoutes, { syncAttachmentCount } from './taskFiles.js';
 import { organizationOf } from '../../shared/organization.js';
 import { hrTaskById } from '../../shared/hrPeriodicTasks.js';
+import { directTaskManager } from '../hr/directManager.js';
 import {
   creditShareOf,
   isCreditSplit,
@@ -102,14 +106,18 @@ const VIEWER_ASSIGNEE_WRITES = [
 router.use(requireAuth);
 router.use(async (req, res, next) => {
   if (req.user.role !== 'viewer' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (req.method === 'POST' && req.path === '/' &&
+    canCreatePersonalTrainingTask(req.user, req.body?.department ?? req.user.department)) return next();
   // Acknowledging a return only ever touches the viewer's own assigned tasks.
   if (req.method === 'POST' && req.path === '/rework/acknowledge') return next();
-  const taskId = VIEWER_ASSIGNEE_WRITES.map(([method, pattern]) =>
+  const reviewId = req.method === 'POST' && req.path.match(/^\/([^/]+)\/(?:review|reopen)\/?$/)?.[1];
+  const taskId = reviewId || VIEWER_ASSIGNEE_WRITES.map(([method, pattern]) =>
     req.method === method ? req.path.match(pattern)?.[1] : null
   ).find(Boolean);
   try {
     const task = taskId ? await findOne('tasks', (t) => t.id === taskId) : null;
-    if (task && mayWriteTask(req.user, task)) return next();
+    if (task && canViewTask(req.user, task) &&
+      (reviewId ? task.personalTraining && isReviewer(req.user, task) : mayWriteTask(req.user, task))) return next();
   } catch (error) {
     return next(error);
   }
@@ -123,9 +131,8 @@ router.get('/', async (req, res) => {
   if (!can(req.user, PERMISSIONS.TASKS_VIEW)) {
     return res.status(403).json({ error: 'forbidden', missing: PERMISSIONS.TASKS_VIEW });
   }
-  const tasks = (await find('tasks', livePredicate(req.user))).sort(
-    (a, b) => (a.order ?? 0) - (b.order ?? 0)
-  );
+  const visible = req.query.includeReviews === '1' ? livePredicate : liveBoardPredicate;
+  const tasks = (await find('tasks', visible(req.user))).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   res.json({ tasks: tasks.map((task) => taskForUser(req.user, task)), priorities: PRIORITIES });
 });
 
@@ -174,10 +181,8 @@ router.get('/counts', async (req, res) => {
     }));
 
   // What a reviewer needs to act on — theirs to clear, not theirs to do.
-  const awaitingMyReview = isReviewer(req.user)
-    ? visible.filter((task) => taskState(task) === 'submitted' && !isAssignee(req.user, task))
-        .length
-    : 0;
+  const awaitingMyReview = visible.filter((task) =>
+    canReview(req.user, task) && !isAssignee(req.user, task)).length;
 
   res.json({
     mine: mine.length,
@@ -229,8 +234,9 @@ router.get('/overview', async (req, res) => {
     return res.status(403).json({ error: 'forbidden', missing: PERMISSIONS.TASKS_VIEW });
   }
 
-  const managesTeam = canManagePerformance(req.user);
-  let tasks = await find('tasks', livePredicate(req.user));
+  const requestedDepartment = String(req.query.department || '');
+  const managesTeam = requestedDepartment !== 'training' && canManagePerformance(req.user);
+  let tasks = await find('tasks', liveBoardPredicate(req.user));
   let people = visiblePeople(req.user, await find('users', isActiveUser));
   const period = parseOverviewPeriod(req.query);
   if (period === false) return res.status(400).json({ error: 'invalid_date_range' });
@@ -242,7 +248,6 @@ router.get('/overview', async (req, res) => {
     people = people.filter((person) => person.id === req.user.id);
   }
 
-  const requestedDepartment = String(req.query.department || '');
   if (requestedDepartment) {
     if (!DEPARTMENT_IDS.includes(requestedDepartment)) {
       return res.status(400).json({ error: 'invalid_department' });
@@ -284,7 +289,7 @@ router.get('/overview', async (req, res) => {
 });
 
 router.get('/export.csv', requirePermission(PERMISSIONS.TASKS_EXPORT), async (req, res) => {
-  let tasks = await find('tasks', livePredicate(req.user));
+  let tasks = await find('tasks', liveBoardPredicate(req.user));
   const requestedDepartment = String(req.query.department || '');
   if (requestedDepartment) {
     if (!DEPARTMENT_IDS.includes(requestedDepartment)) {
@@ -378,8 +383,12 @@ router.get('/:id', async (req, res) => {
   res.json({ task: taskForUser(req.user, task) });
 });
 
-router.post('/', requirePermission(PERMISSIONS.TASKS_CREATE), async (req, res) => {
+router.post('/', async (req, res) => {
   const requestedDepartment = req.body?.department ?? req.user.department ?? DEFAULT_DEPARTMENT;
+  const personalTraining = canCreatePersonalTrainingTask(req.user, requestedDepartment);
+  if (!personalTraining && !can(req.user, PERMISSIONS.TASKS_CREATE)) {
+    return res.status(403).json({ error: 'forbidden', missing: PERMISSIONS.TASKS_CREATE });
+  }
   if (!canUseDepartment(req.user, requestedDepartment)) {
     return res.status(403).json({ error: 'forbidden_team' });
   }
@@ -393,8 +402,14 @@ router.post('/', requirePermission(PERMISSIONS.TASKS_CREATE), async (req, res) =
   if (parsed.error) return res.status(400).json({ error: parsed.error });
 
   const department = parsed.value.department ?? req.user.department ?? DEFAULT_DEPARTMENT;
-  for (const id of parsed.value.assigneeIds ?? []) {
-    if (!(await validAssignee(req.user, id, department))) {
+  if (personalTraining) {
+    if ((parsed.value.assigneeIds ?? []).some((id) => id !== req.user.id)) {
+      return res.status(400).json({ error: 'personal_task_owner' });
+    }
+    parsed.value.assigneeIds = [req.user.id];
+  } else {
+    for (const id of parsed.value.assigneeIds ?? []) {
+      if (await validAssignee(req.user, id, department)) continue;
       return res.status(400).json({ error: 'assignee_team_mismatch' });
     }
   }
@@ -405,7 +420,7 @@ router.post('/', requirePermission(PERMISSIONS.TASKS_CREATE), async (req, res) =
     requested: req.body?.creditShares,
   });
   if (credit.error) return res.status(400).json({ error: credit.error });
-  const stage = parsed.value.stage ?? firstStage(department);
+  const stage = personalTraining ? firstStage(department) : parsed.value.stage ?? firstStage(department);
   const initialState = taskState({ department, stage });
   // Review and completion are events with evidence and a verdict. Accepting a
   // stage id for either one here would let API callers create work after those
@@ -421,7 +436,8 @@ router.post('/', requirePermission(PERMISSIONS.TASKS_CREATE), async (req, res) =
     (t) =>
       organizationOf(t) === organizationOf(req.user) &&
       t.department === department &&
-      t.stage === stage
+      t.stage === stage &&
+      (!personalTraining || canViewTask(req.user, t))
   );
 
   const task = await create('tasks', {
@@ -445,6 +461,7 @@ router.post('/', requirePermission(PERMISSIONS.TASKS_CREATE), async (req, res) =
     ...assignmentLifecycle(parsed.value.assigneeIds ?? [], req.user.id),
     completedAt: isSettledStage(department, stage) ? new Date().toISOString() : null,
     ...parsed.value,
+    ...(personalTraining ? personalTrainingFields(req.user) : {}),
     creditShares: credit.value,
     organizationId: organizationOf(req.user),
     department,
@@ -505,6 +522,10 @@ router.patch('/:id', async (req, res) => {
   }
   const currentAssignees = assigneesOf(task);
   const nextAssignees = patch.assigneeIds !== undefined ? patch.assigneeIds : currentAssignees;
+  if (task.personalTraining && (nextDepartment !== task.department ||
+    nextAssignees.length !== 1 || nextAssignees[0] !== task.createdBy)) {
+    return res.status(403).json({ error: 'personal_task_owner' });
+  }
   // Only re-check the assignment when it is actually being decided: the people
   // are changing, or the team is moving under them. A partner editing their own
   // progress is not assigning anybody, and asking them to prove they *could*
@@ -648,7 +669,8 @@ router.patch('/:id', async (req, res) => {
   const nowDone = isSettledStage(nextDepartment, nextStage);
   if (wasDone !== nowDone) patch.completedAt = nowDone ? new Date().toISOString() : null;
 
-  const updated = await store.update('tasks', task.id, patch);
+  const updated = await store.update('tasks', task.id, patch, task.personalTraining ? task : undefined);
+  if (!updated) return res.status(409).json({ error: 'task_changed' });
 
   if (assignmentChanged) {
     await recordAssignment(
@@ -944,7 +966,8 @@ router.post('/:id/start', async (req, res) => {
     // already there keeps whatever it was.
     startedAtInferred: task.startedAt ? (task.startedAtInferred ?? false) : false,
     progress: Math.max(task.progress ?? 0, 1),
-  });
+  }, task.personalTraining ? task : undefined);
+  if (!updated) return res.status(409).json({ error: 'task_changed' });
 
   await logActivity({
     actorId: req.user.id,
@@ -990,29 +1013,42 @@ router.post('/:id/submit', async (req, res) => {
    */
   if (count === 0 && !note) return res.status(400).json({ error: 'submission_empty' });
 
+  const manager = task.personalTraining ? await directTaskManager(req.user) : null;
+  if (task.personalTraining && !manager) {
+    return res.status(409).json({ error: 'personal_task_manager_missing' });
+  }
   const now = new Date().toISOString();
+  // Attachment sync can have updated the stored count since loadLive.
+  const expected = task.personalTraining ? await store.get('tasks', task.id) : undefined;
+  if (task.personalTraining && (!expected || isArchived(expected) || !canSubmit(req.user, expected) ||
+    expected.reworkCount !== task.reworkCount)) {
+    return res.status(409).json({ error: 'task_changed' });
+  }
+  const current = expected ?? task;
   const updated = await store.update('tasks', task.id, {
+    ...(manager ? { reviewManagerId: manager.id } : {}),
     stage: stageForState(department, 'submitted', task.stage),
     // A task handed in without ever being started leaves no cycle time to
     // measure, so the hand-in stands in for the moment work began — and says
     // so, because an invented start reads as a task finished in zero days and
     // drags every average that counts it.
-    startedAt: task.startedAt ?? now,
-    startedAtInferred: task.startedAt ? (task.startedAtInferred ?? false) : true,
+    startedAt: current.startedAt ?? now,
+    startedAtInferred: current.startedAt ? (current.startedAtInferred ?? false) : true,
     submittedAt: now,
     // The first hand-in, kept out of reach of the send-back below. Punctuality
     // is a fact about a delivery that already happened; rewriting it every time
     // the work comes back means a task that was on time can only ever be late.
-    firstSubmittedAt: task.firstSubmittedAt ?? now,
+    firstSubmittedAt: current.firstSubmittedAt ?? now,
     submittedBy: req.user.id,
     submissionNote: note,
     // A resubmission answers the last review, so the old verdict stops applying.
     reviewDecision: null,
     completedAt: null,
     progress: 100,
-  });
+  }, expected);
+  if (!updated) return res.status(409).json({ error: 'task_changed' });
 
-  for (const userId of await reviewAudience(task, req.user.id)) {
+  for (const userId of manager ? [manager.id] : await reviewAudience(updated, req.user.id)) {
     await notify(userId, req.user.id, {
       type: 'task.submitted',
       title: { ar: 'تم تسليم مهمة للمراجعة', en: 'Task completed and submitted' },
@@ -1043,7 +1079,7 @@ router.post('/:id/review', async (req, res) => {
   const store = await getStore();
   const task = await loadLive(req, res);
   if (!task) return;
-  if (!isReviewer(req.user)) return res.status(403).json({ error: 'review_forbidden' });
+  if (!isReviewer(req.user, task)) return res.status(403).json({ error: 'review_forbidden' });
   if (!canReview(req.user, task)) return res.status(409).json({ error: 'not_submitted' });
 
   const decision = req.body?.decision;
@@ -1052,13 +1088,14 @@ router.post('/:id/review', async (req, res) => {
   const stamp = new Date().toISOString();
 
   if (decision === 'approved') {
-    if (!canApproveWork(req.user)) return res.status(403).json({ error: 'approve_forbidden' });
+    if (!task.personalTraining && !canApproveWork(req.user)) return res.status(403).json({ error: 'approve_forbidden' });
     const awaitsFinalApproval = department === 'marketing';
+    const scored = !awaitsFinalApproval && !task.personalTraining;
     let roundedScore = null;
     let effectiveScore = null;
-    const scorePenaltyPercent = reworkPenaltyPercent(task.reworkCount ?? 0);
+    const scorePenaltyPercent = task.personalTraining ? 0 : reworkPenaltyPercent(task.reworkCount ?? 0);
 
-    if (!awaitsFinalApproval) {
+    if (scored) {
       if (!canScoreWork(req.user)) return res.status(403).json({ error: 'score_forbidden' });
       const score = Number(req.body?.score);
       if (!Number.isFinite(score) || score < 0 || score > 100) {
@@ -1073,15 +1110,16 @@ router.post('/:id/review', async (req, res) => {
       score: effectiveScore,
       scoreBeforeReworkPenalty: roundedScore,
       scorePenaltyPercent,
-      scoreBy: awaitsFinalApproval ? null : req.user.id,
-      scoredAt: awaitsFinalApproval ? null : stamp,
+      scoreBy: scored ? req.user.id : null,
+      scoredAt: scored ? stamp : null,
       reviewDecision: 'approved',
       reviewedAt: stamp,
       reviewedBy: req.user.id,
       reviewNote: note,
       completedAt: awaitsFinalApproval ? null : stamp,
       progress: 100,
-    });
+    }, task.personalTraining ? task : undefined);
+    if (!updated) return res.status(409).json({ error: 'task_changed' });
 
     if (awaitsFinalApproval) {
       await notifyPartners(task, req.user.id, {
@@ -1113,7 +1151,7 @@ router.post('/:id/review', async (req, res) => {
               ar: `${updated.title} — ${updated.score}/100 بعد خصم ${scorePenaltyPercent}% لإعادة العمل.`,
               en: `${updated.title} — ${updated.score}/100 after a ${scorePenaltyPercent}% rework deduction.`,
             }
-          : `${updated.title} — ${updated.score}/100`,
+          : scored ? `${updated.title} — ${updated.score}/100` : updated.title,
         link: `/tasks?task=${updated.id}`,
       });
     }
@@ -1138,7 +1176,8 @@ router.post('/:id/review', async (req, res) => {
   const updated = await store.update('tasks', task.id, {
     stage: stageForReturn(department, task.stage),
     ...reworkStamps(task, req.user.id, note, stamp),
-  });
+  }, task.personalTraining ? task : undefined);
+  if (!updated) return res.status(409).json({ error: 'task_changed' });
   const { reworkCount, scorePenaltyPercent } = updated;
   await notifyReturn(updated, req.user.id);
   await logActivity({
@@ -1308,7 +1347,8 @@ router.post('/:id/reopen', async (req, res) => {
   const updated = await store.update('tasks', task.id, {
     stage: stageForReturn(department, task.stage),
     ...reworkStamps(task, req.user.id, note),
-  });
+  }, task.personalTraining ? task : undefined);
+  if (!updated) return res.status(409).json({ error: 'task_changed' });
   const { reworkCount, scorePenaltyPercent } = updated;
   await notifyReturn(updated, req.user.id);
   await logActivity({
@@ -1350,7 +1390,7 @@ router.post('/:id/comments', async (req, res) => {
   });
 
   // Tell the other side of the task — never yourself.
-  const audience = new Set([...assigneesOf(task), task.createdBy].filter(Boolean));
+  const audience = new Set([...assigneesOf(task), task.createdBy, task.reviewManagerId].filter(Boolean));
   audience.delete(req.user.id);
   for (const userId of audience) {
     await notify(userId, req.user.id, {
@@ -2021,7 +2061,7 @@ function reworkStamps(task, actorId, note, stamp = new Date().toISOString()) {
     reviewedBy: actorId,
     reviewNote: note,
     reworkCount,
-    scorePenaltyPercent: reworkPenaltyPercent(reworkCount),
+    scorePenaltyPercent: task.personalTraining ? 0 : reworkPenaltyPercent(reworkCount),
     submittedAt: null,
     completedAt: null,
     publishedAt: null,
@@ -2039,7 +2079,7 @@ async function notifyReturn(task, actorId) {
   await notifyPartners(task, actorId, {
     type: 'task.returned',
     title: { ar: 'مهمة رجعت إليك للتعديل', en: 'A task was sent back to you' },
-    body: {
+    body: task.personalTraining ? `${task.title} — ${note}` : {
       ar: `${task.title} — ${note}. خصم التقييم التراكمي الآن ${task.scorePenaltyPercent}%.`,
       en: `${task.title} — ${note}. The cumulative score deduction is now ${task.scorePenaltyPercent}%.`,
     },

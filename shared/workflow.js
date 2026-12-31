@@ -208,9 +208,25 @@ export function canMoveAnyStage(user) {
   return can(user, PERMISSIONS.TASKS_MOVE_ANY);
 }
 
-/** A reviewer is whoever may pass judgement on submitted work. */
-export function isReviewer(user) {
+/** A reviewer is whoever may pass judgement on submitted work.
+ * @param {any} user
+ * @param {{ personalTraining?: boolean, reviewManagerId?: string | null, createdBy?: string, assigneeIds?: string[], assigneeId?: string | null }} [task]
+ */
+export function isReviewer(user, task) {
+  if (task?.personalTraining) {
+    return can(user, PERMISSIONS.TASKS_VIEW) && user.id === task.reviewManagerId &&
+      user.id !== task.createdBy && !isAssignee(user, task);
+  }
   return canReviewWork(user);
+}
+
+export function canCreatePersonalTrainingTask(user, department) {
+  return department === 'training' && user?.department === department &&
+    can(user, PERMISSIONS.TASKS_VIEW);
+}
+
+export function personalTrainingFields(user) {
+  return { personalTraining: true, reviewManagerId: null, ownerName: user.name };
 }
 
 /**
@@ -262,6 +278,7 @@ export function assignmentFor(task, userId) {
  */
 export function mayWriteTask(user, task) {
   if (!user) return false;
+  if (task?.personalTraining) return isAssignee(user, task) || isReviewer(user, task);
   return user.role !== 'viewer' || isAssignee(user, task);
 }
 
@@ -334,7 +351,7 @@ export function canSubmit(user, task) {
 }
 
 export function canReview(user, task) {
-  return taskState(task) === 'submitted' && canReviewWork(user);
+  return taskState(task) === 'submitted' && isReviewer(user, task);
 }
 
 /**
@@ -363,7 +380,8 @@ export function canResetToPending(user, task) {
  */
 export function canReopen(user, task) {
   const state = taskState(task);
-  return (state === 'approved' || state === 'signed_off') && canApproveWork(user);
+  return (state === 'approved' || state === 'signed_off') &&
+    (task.personalTraining ? isReviewer(user, task) : canApproveWork(user));
 }
 
 export function canScore(user) {
@@ -401,6 +419,12 @@ export function canScore(user) {
  * ordinary move and allowed it.
  */
 export function stageWriteVerdict(user, task, nextDepartment, nextStage) {
+  if (task.personalTraining && (nextDepartment !== departmentOfTask(task) || nextStage !== task.stage)) {
+    if (nextDepartment !== departmentOfTask(task)) return 'forbidden';
+    if (canStart(user, task) && stageType(nextDepartment, nextStage) === 'active') return 'start';
+    if (canSubmit(user, task) && stageType(nextDepartment, nextStage) === 'review') return 'submit';
+    return 'forbidden';
+  }
   if (
     nextStage === 'rework' && stageType(nextDepartment, nextStage) === 'active' &&
     (task.stage !== nextStage || departmentOfTask(task) !== nextDepartment)

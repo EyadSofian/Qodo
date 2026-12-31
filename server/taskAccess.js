@@ -1,7 +1,7 @@
 import { PERMISSIONS, can, visibilityFor } from '../shared/permissions.js';
 import { DEFAULT_DEPARTMENT } from '../shared/departments.js';
 import { organizationOf, sameOrganization } from '../shared/organization.js';
-import { isAssignee, mayWriteTask } from '../shared/workflow.js';
+import { isAssignee, isReviewer, mayWriteTask, taskState } from '../shared/workflow.js';
 
 export const departmentOf = (record) => record?.department ?? DEFAULT_DEPARTMENT;
 export const subteamOf = (record) => record?.subteam ?? null;
@@ -40,7 +40,9 @@ export const isOwnTask = (user, task) =>
 export function canViewTask(user, task) {
   if (!can(user, PERMISSIONS.TASKS_VIEW)) return false;
   if (!sameOrganization(user, task)) return false;
+  if (task.personalTraining) return isOwnTask(user, task) || isReviewer(user, task);
   if (isOwnTask(user, task)) return true;
+  if (departmentOf(task) === 'training') return false;
 
   switch (visibilityFor(user)) {
     case 'all':
@@ -75,6 +77,11 @@ export function livePredicate(user) {
   return (task) => visible(task) && !isArchived(task);
 }
 
+export function liveBoardPredicate(user) {
+  const live = livePredicate(user);
+  return (task) => live(task) && (departmentOf(task) !== 'training' || isOwnTask(user, task));
+}
+
 /**
  * Taking a task off the board. A supervisor's correction, never the doer's
  * undo: an assignee who could archive their own work could make a task that
@@ -82,6 +89,7 @@ export function livePredicate(user) {
  */
 export function canArchiveTask(user, task) {
   if (!canViewTask(user, task)) return false;
+  if (task.personalTraining) return false;
   if (!can(user, PERMISSIONS.TASKS_ARCHIVE)) return false;
   return can(user, PERMISSIONS.TASKS_VIEW_ALL) || sameDepartment(user, task);
 }
@@ -94,6 +102,8 @@ export function canArchiveTask(user, task) {
 export function canEditTask(user, task) {
   if (!mayWriteTask(user, task)) return false;
   if (!canViewTask(user, task)) return false;
+  if (task.personalTraining) return isAssignee(user, task) &&
+    ['assigned', 'working'].includes(taskState(task));
   if (can(user, PERMISSIONS.TASKS_VIEW_ALL) && can(user, PERMISSIONS.TASKS_EDIT_ANY)) return true;
   if (sameDepartment(user, task) && can(user, PERMISSIONS.TASKS_EDIT_ANY)) return true;
   return task.createdBy === user.id || isAssignee(user, task);
@@ -112,6 +122,7 @@ export function canEditTask(user, task) {
  */
 export function canDeleteTask(user, task) {
   if (!canViewTask(user, task)) return false;
+  if (task.personalTraining) return false;
   return can(user, PERMISSIONS.TASKS_DELETE_ANY) && can(user, PERMISSIONS.TASKS_VIEW_ALL);
 }
 
@@ -126,6 +137,7 @@ export function canDeleteTask(user, task) {
  */
 export function canManageTaskPlan(user, task) {
   if (!canViewTask(user, task)) return false;
+  if (task.personalTraining) return canEditTask(user, task);
   if (!can(user, PERMISSIONS.TASKS_ASSIGN)) return false;
   return can(user, PERMISSIONS.TASKS_VIEW_ALL) || sameDepartment(user, task);
 }
@@ -222,7 +234,7 @@ function maySeePerson(actor, person) {
  * work together on it.
  */
 export function taskForUser(user, task) {
-  if (canManagePerformance(user) || isAssignee(user, task)) return task;
+  if (task.personalTraining || canManagePerformance(user) || isAssignee(user, task)) return task;
   return {
     ...task,
     score: null,

@@ -52,7 +52,9 @@ import {
 import { mergePolledTasks } from '@shared/taskDrafts';
 import {
   assigneesOf,
+  canCreatePersonalTrainingTask,
   canMoveAnyStage,
+  canReview,
   canResetToPending,
   isAssignee,
   isReviewer,
@@ -140,8 +142,6 @@ export function Tasks() {
   const [overview, setOverview] = useState<PerformanceOverview | null>(null);
   const [overviewFrom, setOverviewFrom] = useState(() => `${localDateValue().slice(0, 7)}-01`);
   const [overviewTo, setOverviewTo] = useState(() => localDateValue());
-  // '' = every department, which falls back to the canonical progress columns.
-  const [department, setDepartment] = useState<string>(user?.department ?? DEFAULT_DEPARTMENT);
   const [assignee, setAssignee] = useState('');
   const [query, setQuery] = useState('');
   const [dialogTask, setDialogTask] = useState<Task | null>(null);
@@ -164,13 +164,33 @@ export function Tasks() {
   const seesAll = can(PERMISSIONS.TASKS_VIEW_ALL);
   const seesTeam = can(PERMISSIONS.TASKS_VIEW_TEAM) || seesAll;
   /** Managers and admins — the people a submitted task is actually waiting on. */
-  const reviews = isReviewer(user);
+  const trainingReviews = tasks?.some((task) => task.personalTraining && isReviewer(user, task)) ?? false;
+  const reviews = isReviewer(user) || trainingReviews;
   const availableDepartments = seesAll
     ? DEPARTMENTS
     : DEPARTMENTS.filter((item) => item.id === (user?.department ?? DEFAULT_DEPARTMENT));
+  const requestedDepartment = params.get('department');
+  // An empty filter uses the shared columns for all departments.
+  const department = requestedDepartment !== null && (
+    (requestedDepartment === '' && seesAll) ||
+    availableDepartments.some((item) => item.id === requestedDepartment)
+  )
+    ? requestedDepartment
+    : user?.department ?? DEFAULT_DEPARTMENT;
+  const personalBoard = department === 'training';
+  const canCreate = canCreatePersonalTrainingTask(user, department || user?.department) ||
+    can(PERMISSIONS.TASKS_CREATE);
   const filterDirectory = department
     ? directory.filter((person) => person.department === department)
     : directory;
+  const selectDepartment = (nextDepartment: string) => {
+    setAssignee('');
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('department', nextDepartment);
+      return next;
+    }, { replace: true });
+  };
 
   /**
    * Server answers to this page's own writes, stamped with a local counter.
@@ -196,7 +216,7 @@ export function Tasks() {
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     const sentAt = writeClock.current;
-    const data = await api.get<{ tasks: Task[] }>('/tasks');
+    const data = await api.get<{ tasks: Task[] }>('/tasks?includeReviews=1');
     // Two polls can overlap; the older one finishing last must not win.
     if (sequence < appliedLoad.current) return data.tasks;
     appliedLoad.current = sequence;
@@ -338,10 +358,12 @@ export function Tasks() {
     if (!tasks) return [];
     const term = query.trim().toLowerCase();
     return tasks.filter((task) => {
-      if (department && (task.department ?? DEFAULT_DEPARTMENT) !== department) return false;
+      const taskDepartment = task.department ?? DEFAULT_DEPARTMENT;
+      if (department && taskDepartment !== department) return false;
       if (reworkOnly && (task.stage !== 'rework' || !isAssignee(user, task))) return false;
-      if (scope === 'mine' && !isAssignee(user, task) && task.createdBy !== user?.id) return false;
-      if (assignee && !assigneesOf(task).includes(assignee)) return false;
+      const ownTask = isAssignee(user, task) || task.createdBy === user?.id;
+      if ((scope === 'mine' || taskDepartment === 'training') && !ownTask) return false;
+      if (!personalBoard && assignee && !assigneesOf(task).includes(assignee)) return false;
       if (term) {
         const haystack = [
           task.reference,
@@ -355,7 +377,7 @@ export function Tasks() {
       }
       return true;
     });
-  }, [tasks, scope, assignee, query, user, department, reworkOnly]);
+  }, [tasks, scope, assignee, query, user, department, personalBoard, reworkOnly]);
 
   // One month of work on screen: finished tasks by when they were finished,
   // open ones by their task date. The same period governs the board and the
@@ -460,15 +482,16 @@ export function Tasks() {
     return tasks
       .filter((task) =>
         Boolean(task.submittedAt) &&
+        (!task.personalTraining || isReviewer(user, task)) &&
         ['submitted', 'signed_off', 'approved'].includes(stateOf(task))
       )
-      .filter((task) => !department || (task.department ?? DEFAULT_DEPARTMENT) === department)
+      .filter((task) => task.personalTraining || !department || (task.department ?? DEFAULT_DEPARTMENT) === department)
       .sort((a, b) => {
         const aActive = stateOf(a) === 'submitted' ? 0 : 1;
         const bActive = stateOf(b) === 'submitted' ? 0 : 1;
         return aActive - bActive || (b.submittedAt ?? '').localeCompare(a.submittedAt ?? '');
       });
-  }, [tasks, department]);
+  }, [tasks, department, user]);
   // The queue itself is never narrowed by the period — work waiting on a
   // reviewer is waiting whatever month it is. Only closed history is.
   const awaitingReview = useMemo(
@@ -478,7 +501,7 @@ export function Tasks() {
   // The tab's number is what this reviewer can act on — the same rule as the
   // nav badge (`awaitingMyReview`): nobody reviews their own hand-in.
   const actionableReviews = useMemo(
-    () => awaitingReview.filter((task) => !isAssignee(user, task)).length,
+    () => awaitingReview.filter((task) => canReview(user, task) && !isAssignee(user, task)).length,
     [awaitingReview, user]
   );
   const reviewHistory = useMemo(
@@ -506,9 +529,9 @@ export function Tasks() {
    */
   const canMove = useCallback(
     (task: Task) =>
-      isReviewer(user) ||
+      !task.personalTraining && (isReviewer(user) ||
       canMoveAnyStage(user) ||
-      (stateOf(task) !== 'assigned' && canResetToPending(user, task)),
+      (stateOf(task) !== 'assigned' && canResetToPending(user, task))),
     [user]
   );
 
@@ -856,7 +879,7 @@ export function Tasks() {
         <div>
           <h1 className="text-[20px] font-extrabold text-ink sm:text-[24px]">{t('tasks.title')}</h1>
           <p className="mt-0.5 text-[13px] text-ink-muted">
-            {seesTeam ? t('tasks.teamBoard') : t('tasks.myBoard')}
+            {personalBoard ? t('tasks.personalTrainingBoard') : seesTeam ? t('tasks.teamBoard') : t('tasks.myBoard')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -870,7 +893,7 @@ export function Tasks() {
               {t('tasks.export')}
             </a>
           )}
-          {can(PERMISSIONS.TASKS_CREATE) && (
+          {canCreate && (
             <button type="button" onClick={() => openNew(null)} className="btn-primary btn-sm gap-1.5">
               <Plus size={16} />
               {t('tasks.new')}
@@ -912,7 +935,7 @@ export function Tasks() {
             active={department === ''}
             label={t('tasks.allDepartments')}
             color="#727272"
-            onClick={() => setDepartment('')}
+            onClick={() => selectDepartment('')}
           />
         )}
         {availableDepartments.map((d) => (
@@ -922,7 +945,7 @@ export function Tasks() {
             label={lang === 'en' ? d.en : d.ar}
             color={d.color}
             icon={d.icon}
-            onClick={() => setDepartment(d.id)}
+            onClick={() => selectDepartment(d.id)}
           />
         ))}
       </div>
@@ -944,7 +967,7 @@ export function Tasks() {
             {t('reworkGuard.filter')}
           </button>
         )}
-        {seesTeam && (
+        {seesTeam && !personalBoard && (
           <Segmented
             value={scope}
             onChange={setScope}
@@ -965,7 +988,7 @@ export function Tasks() {
           />
         </label>
 
-        {seesTeam && filterDirectory.length > 1 && (
+        {seesTeam && !personalBoard && filterDirectory.length > 1 && (
           <select
             value={assignee}
             onChange={(event) => setAssignee(event.target.value)}
@@ -1086,10 +1109,10 @@ export function Tasks() {
                     {byColumn[column.id]?.length ?? 0}
                   </span>
                 </h2>
-                {can(PERMISSIONS.TASKS_CREATE) &&
+                {canCreate &&
                   department &&
                   (stageType(department, column.id) === 'open' ||
-                    stageType(department, column.id) === 'active') && (
+                    (!canCreatePersonalTrainingTask(user, department) && stageType(department, column.id) === 'active')) && (
                   <button
                     type="button"
                     onClick={() => openNew(column.id)}
@@ -1161,9 +1184,9 @@ export function Tasks() {
           <EmptyState
             icon={<ListPlus size={26} />}
             title={t('tasks.noMatch')}
-            body={query ? t('tasks.noMatchSearch') : t('tasks.noMatchEmpty')}
+            body={t(query ? 'tasks.noMatchSearch' : personalBoard ? 'tasks.personalTrainingEmpty' : 'tasks.noMatchEmpty')}
             action={
-              can(PERMISSIONS.TASKS_CREATE) ? (
+              canCreate ? (
                 <button type="button" onClick={() => openNew(null)} className="btn-primary btn-sm mt-1">
                   <Plus size={15} />
                   {t('tasks.new')}
@@ -1449,7 +1472,7 @@ function ReviewRow({ task, onOpen }: { task: Task; onOpen: (task: Task) => void 
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-ink-faint">
             <span>
               {owners.length === 0
-                ? t('tasks.unassigned')
+                ? task.ownerName ?? t('tasks.unassigned')
                 : owners.map((person: DirectoryUser) => person.name).join('، ')}
             </span>
             <span style={{ color: department.color }}>
