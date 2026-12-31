@@ -54,6 +54,8 @@ test('one send that reached three places is one message; separate messages stay 
   assert.equal(merged[0].read, true);
   const day = summarise(merged);
   assert.deepEqual([day.sent, day.wrote, day.replied], [2, 1, true]);
+  assert.deepEqual(day.said, { at: '2026-12-31T09:01:00.000Z', text: 'صباح الخير', voice: false });
+  assert.equal(summarise(merged.slice(0, 2)).said, null, 'Mosaed’s words are never shown as theirs');
   assert.equal(summarise([merged[2], merged[1]].map((m, i) => ({ ...m, at: `2026-12-31T0${i + 1}:00:00.000Z` }))).replied, false, 'writing before the message is not an answer to it');
 });
 

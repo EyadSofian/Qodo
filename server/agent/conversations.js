@@ -66,6 +66,7 @@ export function summarise(messages) {
   const pushed = messages.filter((message) => message.pushed);
   const theirs = messages.filter((message) => message.fromPerson);
   const last = messages.at(-1);
+  const words = theirs.filter((message) => !message.deleted).at(-1);
   const at = (kind) => pushed.find((message) => message.checkin === kind)?.at ?? null;
   const reads = pushed.map((message) => message.read).filter((read) => read !== null);
   return {
@@ -79,6 +80,8 @@ export function summarise(messages) {
     replied: Boolean(pushed.length && theirs.some((message) => message.at > pushed[0].at)),
     sources: [...new Set(messages.flatMap((message) => message.sources))],
     last: last ? { at: last.at, fromPerson: last.fromPerson, text: (last.text || last.cards || last.files[0] || '').slice(0, 160), template: last.template, deleted: last.deleted } : null,
+    // What they last said themselves, even when Mosaed spoke after it.
+    said: words ? { at: words.at, text: (words.text || words.files[0] || '').slice(0, 160), voice: Boolean(words.voice) } : null,
   };
 }
 
